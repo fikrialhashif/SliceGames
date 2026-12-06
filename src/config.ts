@@ -24,3 +24,5 @@ export const SIGN_EXTEND_RATIO = 1.3
 export const SIGN_CURL_RATIO = 1.25
 /** After a swipe is emitted, ignore motion for this long (s). */
 export const SWIPE_COOLDOWN_S = 0.25
+/** Angular slack (rad) around the swipe when deciding which objects it covers. */
+export const SWIPE_WEDGE_MARGIN_RAD = 0.05
