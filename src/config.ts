@@ -35,3 +35,10 @@ export const ROAD_SPACING = 30
 export const ROAD_WIDTH = 8
 /** Gap between road edge and any building/tree (m). */
 export const LOT_MARGIN = 2
+
+/**
+ * MediaPipe labels handedness assuming a mirrored (selfie) image. Our webcam
+ * frames are NOT mirrored, so the label is swapped to get the user's real hand.
+ * Verify at manual check: raise your right hand → console must log 'Right'.
+ */
+export const SWAP_HANDEDNESS = true
