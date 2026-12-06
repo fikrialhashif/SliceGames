@@ -1,0 +1,26 @@
+import { SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
+import type { Landmark } from '../types'
+
+const WRIST = 0
+const INDEX = [6, 8] as const
+const MIDDLE = [10, 12] as const
+const RING = [14, 16] as const
+const PINKY = [18, 20] as const
+
+function dist(a: Landmark, b: Landmark): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+/** dist(wrist, tip) / dist(wrist, pip): high when the finger is straight. */
+function ratio(lm: Landmark[], [pip, tip]: readonly [number, number]): number {
+  const d = dist(lm[WRIST], lm[pip])
+  return d > 0 ? dist(lm[WRIST], lm[tip]) / d : 0
+}
+
+/** Right hand with index + middle extended and ring + pinky curled (thumb ignored). */
+export function isSlashSign(lm: Landmark[], handedness: 'Left' | 'Right'): boolean {
+  if (handedness !== 'Right' || lm.length !== 21) return false
+  const extended = (f: readonly [number, number]) => ratio(lm, f) >= SIGN_EXTEND_RATIO
+  const curled = (f: readonly [number, number]) => ratio(lm, f) < SIGN_CURL_RATIO
+  return extended(INDEX) && extended(MIDDLE) && curled(RING) && curled(PINKY)
+}
