@@ -26,7 +26,9 @@ async function start(): Promise<void> {
       lastFrame = tracker.frameId
       count++
       if (hand) console.log(hand.handedness, hand.landmarks[8])
-      overlay.setSignActive(!!hand && isSlashSign(hand.landmarks, hand.handedness))
+      const active = !!hand && isSlashSign(hand.landmarks, hand.handedness)
+      overlay.setSignActive(active)
+      overlay.drawHand(hand, active)
     }
     if (now - windowStart >= 1000) {
       console.log(`tracking: ${count} frames/s`)

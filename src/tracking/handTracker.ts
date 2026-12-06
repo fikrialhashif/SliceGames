@@ -9,6 +9,12 @@ export function nextTimestamp(prev: number, now: number): number {
   return Math.max(now, prev + 1)
 }
 
+/** Map MediaPipe's label to the user's real hand. */
+export function normalizeHandedness(label: 'Left' | 'Right', swap: boolean): 'Left' | 'Right' {
+  if (!swap) return label
+  return label === 'Left' ? 'Right' : 'Left'
+}
+
 const BASE = import.meta.env.BASE_URL
 
 /** MediaPipe Hand Landmarker for one hand, model and wasm served from public/. */
@@ -54,7 +60,7 @@ export class HandTracker {
     if (!lm || (label !== 'Left' && label !== 'Right')) {
       this.last = null
     } else {
-      const handedness = SWAP_HANDEDNESS ? (label === 'Left' ? 'Right' : 'Left') : label
+      const handedness = normalizeHandedness(label, SWAP_HANDEDNESS)
       this.last = { landmarks: lm.map(({ x, y, z }) => ({ x, y, z })), handedness }
     }
     return this.last

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isSlashSign } from '../../src/tracking/sign'
+import { fingerRatios, isSlashSign } from '../../src/tracking/sign'
 import { FIST, OPEN_PALM, POINT_ONE, SLASH_SIGN } from '../fixtures/hands'
 
 test('fixtures have 21 points', () => {
@@ -23,4 +23,12 @@ test('slash sign with the left hand is ignored', () => {
 test('landmark array of wrong length is rejected', () => {
   expect(isSlashSign(SLASH_SIGN.slice(0, 20), 'Right')).toBe(false)
   expect(isSlashSign([], 'Right')).toBe(false)
+})
+
+test('fingerRatios reports straight fingers high and curled fingers low', () => {
+  const r = fingerRatios(SLASH_SIGN)
+  expect(r.index).toBeGreaterThanOrEqual(1.3)
+  expect(r.middle).toBeGreaterThanOrEqual(1.3)
+  expect(r.ring).toBeLessThan(1.25)
+  expect(r.pinky).toBeLessThan(1.25)
 })

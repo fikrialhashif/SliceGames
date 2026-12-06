@@ -37,8 +37,7 @@ export const ROAD_WIDTH = 8
 export const LOT_MARGIN = 2
 
 /**
- * MediaPipe labels handedness assuming a mirrored (selfie) image. Our webcam
- * frames are NOT mirrored, so the label is swapped to get the user's real hand.
- * Verify at manual check: raise your right hand → console must log 'Right'.
+ * Whether to flip MediaPipe's handedness label. Verified on a real webcam:
+ * with our unmirrored feed the label already matches the user's real hand.
  */
-export const SWAP_HANDEDNESS = true
+export const SWAP_HANDEDNESS = false

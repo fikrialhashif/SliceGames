@@ -17,6 +17,11 @@ function ratio(lm: Landmark[], [pip, tip]: readonly [number, number]): number {
   return d > 0 ? dist(lm[WRIST], lm[tip]) / d : 0
 }
 
+/** Straightness ratio of each long finger (≥ SIGN_EXTEND_RATIO = extended, < SIGN_CURL_RATIO = curled). */
+export function fingerRatios(lm: Landmark[]): { index: number; middle: number; ring: number; pinky: number } {
+  return { index: ratio(lm, INDEX), middle: ratio(lm, MIDDLE), ring: ratio(lm, RING), pinky: ratio(lm, PINKY) }
+}
+
 /** Right hand with index + middle extended and ring + pinky curled (thumb ignored). */
 export function isSlashSign(lm: Landmark[], handedness: 'Left' | 'Right'): boolean {
   if (handedness !== 'Right' || lm.length !== 21) return false

@@ -1,4 +1,7 @@
 import type { WebcamError } from '../camera/webcam'
+import { SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
+import { fingerRatios } from '../tracking/sign'
+import type { Landmark } from '../types'
 
 const MESSAGES: Record<WebcamError, string> = {
   denied: 'Izin kamera ditolak. Izinkan kamera di browser lalu klik Coba lagi.',
@@ -14,7 +17,9 @@ const CSS = `
 .tj-card p{margin:8px 0}
 .tj-btn{margin-top:18px;padding:12px 32px;font:600 18px system-ui,sans-serif;border:0;border-radius:8px;background:#f2b33d;color:#1b1b1b;cursor:pointer}
 .tj-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
-.tj-preview{position:fixed;left:12px;bottom:12px;width:200px;border-radius:6px;transform:scaleX(-1);border:2px solid rgba(255,255,255,.6);z-index:5}
+.tj-preview{position:fixed;left:12px;bottom:12px;width:320px;height:240px;object-fit:cover;border-radius:6px;transform:scaleX(-1);border:2px solid rgba(255,255,255,.6);z-index:5}
+.tj-skeleton{position:fixed;left:14px;bottom:14px;width:320px;height:240px;transform:scaleX(-1);z-index:6;pointer-events:none}
+.tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
 .tj-sign.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 16px #f2b33d}
 `
@@ -91,4 +96,93 @@ export function setSignActive(active: boolean): void {
 export function attachPreview(video: HTMLVideoElement): void {
   video.classList.add('tj-preview')
   ensureRoot().appendChild(video)
+}
+
+// Bones between MediaPipe hand landmarks.
+const BONES: [number, number][] = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
+]
+const FINGERS = [
+  { key: 'index', label: 'telunjuk  ', joints: [5, 6, 7, 8], want: 'lurus' },
+  { key: 'middle', label: 'tengah    ', joints: [9, 10, 11, 12], want: 'lurus' },
+  { key: 'ring', label: 'manis     ', joints: [13, 14, 15, 16], want: 'tekuk' },
+  { key: 'pinky', label: 'kelingking', joints: [17, 18, 19, 20], want: 'tekuk' },
+] as const
+
+let skeleton: HTMLCanvasElement | null = null
+let debug: HTMLDivElement | null = null
+
+function fingerState(r: number): 'lurus' | 'tekuk' | '?' {
+  if (r >= SIGN_EXTEND_RATIO) return 'lurus'
+  if (r < SIGN_CURL_RATIO) return 'tekuk'
+  return '?'
+}
+
+/**
+ * Draw the tracked hand as a skeleton over the camera preview, each sign finger
+ * green when in the right pose and red when not, plus a readout of the
+ * straightness ratios used by the sign classifier.
+ */
+export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Right' } | null, signActive: boolean): void {
+  if (!skeleton) {
+    skeleton = document.createElement('canvas')
+    skeleton.className = 'tj-skeleton'
+    skeleton.width = 640
+    skeleton.height = 480
+    debug = document.createElement('div')
+    debug.className = 'tj-debug'
+    ensureRoot().append(skeleton, debug)
+  }
+  const ctx = skeleton.getContext('2d')!
+  const W = skeleton.width
+  const H = skeleton.height
+  ctx.clearRect(0, 0, W, H)
+  if (!hand) {
+    debug!.textContent = 'Tangan tidak terlihat'
+    return
+  }
+  const lm = hand.landmarks
+  const pt = (i: number) => [lm[i].x * W, lm[i].y * H] as const
+  const ratios = fingerRatios(lm)
+  // Bone colour: per sign finger, green when in the wanted pose, red when not; palm/thumb white.
+  const boneColour = new Map<string, string>()
+  for (const f of FINGERS) {
+    const c = fingerState(ratios[f.key]) === f.want ? '#5fdc6a' : '#ff5a5a'
+    for (let i = 0; i < 3; i++) boneColour.set(`${f.joints[i]}-${f.joints[i + 1]}`, c)
+  }
+
+  ctx.lineWidth = 5
+  ctx.lineCap = 'round'
+  for (const [a, b] of BONES) {
+    ctx.strokeStyle = boneColour.get(`${a}-${b}`) ?? '#ffffff'
+    const [ax, ay] = pt(a)
+    const [bx, by] = pt(b)
+    ctx.beginPath()
+    ctx.moveTo(ax, ay)
+    ctx.lineTo(bx, by)
+    ctx.stroke()
+  }
+  for (let i = 0; i < 21; i++) {
+    const [x, y] = pt(i)
+    const tip = signActive && (i === 8 || i === 12)
+    ctx.fillStyle = tip ? '#f2b33d' : '#ffffff'
+    ctx.shadowColor = '#f2b33d'
+    ctx.shadowBlur = tip ? 24 : 0
+    ctx.beginPath()
+    ctx.arc(x, y, tip ? 10 : 5, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.shadowBlur = 0
+
+  const handLabel = hand.handedness === 'Right' ? 'kanan ✓' : 'kiri ✗ (pakai tangan kanan)'
+  const lines = FINGERS.map((f) => {
+    const r = ratios[f.key]
+    const st = fingerState(r)
+    return `${f.label} ${r.toFixed(2)} ${st.padEnd(5)} ${st === f.want ? '✓' : '✗ perlu ' + f.want}`
+  })
+  debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\nlurus ≥ ${SIGN_EXTEND_RATIO}, tekuk < ${SIGN_CURL_RATIO}`
 }
