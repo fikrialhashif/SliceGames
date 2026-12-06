@@ -1,0 +1,80 @@
+import * as THREE from 'three'
+import { PUSH_APART_SPEED, SLICE_PUSH_SPEED } from '../config'
+import type { PhysicsWorld } from '../physics/world'
+import type { Cuttable, Swipe } from '../types'
+import { buildCutPlane, pickTargets } from './cutPlane'
+import { decideFall } from './fallRules'
+import type { PieceManager } from './pieceManager'
+import { sliceMesh } from './sliceMesh'
+
+export type SliceWorld = {
+  scene: THREE.Scene
+  physics: PhysicsWorld
+  objects: Cuttable[]
+  pieces: PieceManager
+}
+
+/** Take a mesh out of scene, physics and the object list (and optionally the piece manager). */
+function detach(w: SliceWorld, mesh: THREE.Mesh, forgetPiece: boolean): void {
+  w.scene.remove(mesh)
+  w.physics.remove(mesh)
+  const i = w.objects.findIndex((c) => c.mesh === mesh)
+  if (i >= 0) w.objects.splice(i, 1)
+  if (forgetPiece) w.pieces.forget(mesh)
+  mesh.geometry.dispose()
+}
+
+/** Remove an expired/overflow piece everywhere (PieceManager's onRemove). */
+export function removePiece(w: SliceWorld, mesh: THREE.Mesh): void {
+  detach(w, mesh, false)
+}
+
+/**
+ * Cut every object the swipe covers: replace it by its two halves, keep a half
+ * resting on the ground static, let the rest fall (pushed apart when both
+ * halves stand). Returns the number of objects cut.
+ */
+export function applySwipe(w: SliceWorld, s: Swipe, camera: THREE.PerspectiveCamera, tSec: number): number {
+  const plane = buildCutPlane(camera, s)
+  if (!plane) return 0
+  // World-space direction of the swipe (from → to), flattened, to knock pieces along it.
+  const a = new THREE.Vector3(s.from.x, s.from.y, -1).unproject(camera)
+  const b = new THREE.Vector3(s.to.x, s.to.y, -1).unproject(camera)
+  const swipeDir = b.sub(a).setY(0)
+  if (swipeDir.lengthSq() < 1e-9) swipeDir.set(0, 0, 0)
+  else swipeDir.normalize()
+  let cut = 0
+  for (const target of pickTargets(plane, s, camera, w.objects)) {
+    const halves = sliceMesh(target.mesh, plane)
+    if (!halves) continue
+    cut++
+    detach(w, target.mesh, target.dynamic)
+    const boxPos = new THREE.Box3().setFromObject(halves.positive)
+    const boxNeg = new THREE.Box3().setFromObject(halves.negative)
+    const fall = decideFall(boxPos, boxNeg)
+    const parts: [THREE.Mesh, THREE.Box3, boolean, number][] = [
+      [halves.positive, boxPos, fall.aDynamic, 1],
+      [halves.negative, boxNeg, fall.bDynamic, -1],
+    ]
+    for (const [mesh, box, dynamic, side] of parts) {
+      mesh.userData = { ...target.mesh.userData }
+      w.scene.add(mesh)
+      w.objects.push({ mesh, cuttable: true, dynamic })
+      if (!dynamic) {
+        w.physics.addStatic(mesh)
+        continue
+      }
+      w.physics.addDynamic(mesh)
+      const top = box.getCenter(new THREE.Vector3()).setY(box.max.y)
+      const push = swipeDir.clone().multiplyScalar(SLICE_PUSH_SPEED)
+      if (fall.pushApart) {
+        const apart = plane.normal.clone().setY(0)
+        if (apart.lengthSq() < 1e-6) apart.set(1, 0, 0)
+        push.addScaledVector(apart.normalize(), side * PUSH_APART_SPEED)
+      }
+      if (push.lengthSq() > 0) w.physics.push(mesh, push, top)
+      w.pieces.add(mesh, tSec)
+    }
+  }
+  return cut
+}

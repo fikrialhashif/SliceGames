@@ -1,7 +1,7 @@
 import type { WebcamError } from '../camera/webcam'
 import { SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
 import { fingerRatios } from '../tracking/sign'
-import type { Landmark } from '../types'
+import type { Landmark, Vec2 } from '../types'
 
 const MESSAGES: Record<WebcamError, string> = {
   denied: 'Izin kamera ditolak. Izinkan kamera di browser lalu klik Coba lagi.',
@@ -19,6 +19,7 @@ const CSS = `
 .tj-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .tj-preview{position:fixed;left:12px;bottom:12px;width:320px;height:240px;object-fit:cover;border-radius:6px;transform:scaleX(-1);border:2px solid rgba(255,255,255,.6);z-index:5}
 .tj-skeleton{position:fixed;left:14px;bottom:14px;width:320px;height:240px;transform:scaleX(-1);z-index:6;pointer-events:none}
+.tj-slash{position:fixed;inset:0;pointer-events:none;z-index:4}
 .tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
 .tj-sign.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 16px #f2b33d}
@@ -185,4 +186,45 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
     return `${f.label} ${r.toFixed(2)} ${st.padEnd(5)} ${st === f.want ? '✓' : '✗ perlu ' + f.want}`
   })
   debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\nlurus ≥ ${SIGN_EXTEND_RATIO}, tekuk < ${SIGN_CURL_RATIO}`
+}
+
+let slashCanvas: HTMLCanvasElement | null = null
+let slashes: { from: Vec2; to: Vec2; born: number }[] = []
+const SLASH_LIFE_MS = 350
+
+/** Remember a swipe so drawSlashes can draw a short fading streak along it. */
+export function addSlash(from: Vec2, to: Vec2, nowMs: number): void {
+  slashes.push({ from, to, born: nowMs })
+}
+
+/** Draw fading slash streaks (screen NDC → pixels) over the game. Call every frame. */
+export function drawSlashes(nowMs: number): void {
+  if (!slashCanvas) {
+    slashCanvas = document.createElement('canvas')
+    slashCanvas.className = 'tj-slash'
+    ensureRoot().appendChild(slashCanvas)
+  }
+  const c = slashCanvas
+  if (c.width !== innerWidth || c.height !== innerHeight) {
+    c.width = innerWidth
+    c.height = innerHeight
+  }
+  const ctx = c.getContext('2d')!
+  ctx.clearRect(0, 0, c.width, c.height)
+  slashes = slashes.filter((s) => nowMs - s.born < SLASH_LIFE_MS)
+  const px = (p: Vec2) => [((p.x + 1) / 2) * c.width, ((1 - p.y) / 2) * c.height] as const
+  for (const s of slashes) {
+    const k = 1 - (nowMs - s.born) / SLASH_LIFE_MS
+    const [ax, ay] = px(s.from)
+    const [bx, by] = px(s.to)
+    ctx.strokeStyle = `rgba(255, 236, 170, ${k})`
+    ctx.shadowColor = '#ffd25a'
+    ctx.shadowBlur = 20
+    ctx.lineWidth = 2 + 10 * k
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(ax, ay)
+    ctx.lineTo(bx, by)
+    ctx.stroke()
+  }
 }

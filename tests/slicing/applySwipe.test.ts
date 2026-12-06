@@ -1,0 +1,104 @@
+import * as THREE from 'three'
+import { expect, test } from 'vitest'
+import { PhysicsWorld } from '../../src/physics/world'
+import { applySwipe, removePiece, type SliceWorld } from '../../src/slicing/applySwipe'
+import { PieceManager } from '../../src/slicing/pieceManager'
+import type { Cuttable, Swipe } from '../../src/types'
+
+function tower(x: number, z: number, h = 30): Cuttable {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(8, h, 8).translate(0, h / 2, 0), new THREE.MeshStandardMaterial({ flatShading: true }))
+  m.position.set(x, 0, z)
+  m.userData.kind = 'building'
+  m.updateMatrixWorld()
+  return { mesh: m, cuttable: true, dynamic: false }
+}
+
+async function setup(objs: Cuttable[]): Promise<{ w: SliceWorld; removed: THREE.Mesh[] }> {
+  const scene = new THREE.Scene()
+  const physics = await PhysicsWorld.create()
+  const removed: THREE.Mesh[] = []
+  for (const o of objs) {
+    scene.add(o.mesh)
+    physics.addStatic(o.mesh)
+  }
+  return { w: { scene, physics, objects: [...objs], pieces: new PieceManager(40, 6, (m) => removed.push(m)) }, removed }
+}
+
+function cam(): THREE.PerspectiveCamera {
+  const c = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 400)
+  c.position.set(0, 1.7, 0)
+  c.updateMatrixWorld()
+  return c
+}
+
+const H: Swipe = { from: { x: -0.6, y: 0 }, to: { x: 0.6, y: 0 }, speed: 5 }
+const V: Swipe = { from: { x: 0, y: 0.6 }, to: { x: 0, y: -0.6 }, speed: 5 }
+
+test('horizontal swipe at a tower: top half falls, bottom half stays', async () => {
+  const t = tower(0, -20)
+  const { w } = await setup([t])
+  expect(applySwipe(w, H, cam(), 1)).toBe(1)
+  expect(t.mesh.parent).toBeNull()
+  expect(w.objects).not.toContain(t)
+  expect(w.objects).toHaveLength(2)
+  const minY = (o: Cuttable) => new THREE.Box3().setFromObject(o.mesh).min.y
+  const [top, bottom] = [...w.objects].sort((a, b) => minY(b) - minY(a))
+  expect(top.dynamic).toBe(true)
+  expect(bottom.dynamic).toBe(false)
+  expect(top.cuttable && bottom.cuttable).toBe(true)
+  expect(top.mesh.userData.kind).toBe('building')
+  expect(w.pieces.count()).toBe(1)
+  for (const o of w.objects) expect(o.mesh.parent).toBe(w.scene)
+})
+
+test('vertical swipe: both halves become dynamic pieces', async () => {
+  const { w } = await setup([tower(0, -20)])
+  expect(applySwipe(w, V, cam(), 1)).toBe(1)
+  expect(w.objects.every((o) => o.dynamic)).toBe(true)
+  expect(w.pieces.count()).toBe(2)
+})
+
+test('tower out of reach is not cut', async () => {
+  const t = tower(0, -70)
+  const { w } = await setup([t])
+  expect(applySwipe(w, H, cam(), 1)).toBe(0)
+  expect(w.objects).toEqual([t])
+})
+
+test('a falling piece can be cut again and is replaced in the piece manager', async () => {
+  const { w } = await setup([tower(0, -20)])
+  applySwipe(w, V, cam(), 1)
+  const firstHalves = w.objects.map((o) => o.mesh)
+  expect(w.pieces.count()).toBe(2)
+  expect(applySwipe(w, H, cam(), 2)).toBe(2)
+  // Each standing half → grounded stub (static) + falling top (dynamic); old halves forgotten.
+  expect(w.objects).toHaveLength(4)
+  expect(w.objects.filter((o) => o.dynamic)).toHaveLength(2)
+  expect(w.pieces.count()).toBe(2)
+  for (const m of firstHalves) expect(w.objects.some((o) => o.mesh === m)).toBe(false)
+})
+
+test('pieces expiring are removed from scene and objects via removePiece', async () => {
+  const scene = new THREE.Scene()
+  const physics = await PhysicsWorld.create()
+  const w: SliceWorld = { scene, physics, objects: [], pieces: new PieceManager(40, 6, (m) => removePiece(w, m)) }
+  const t = tower(0, -20)
+  scene.add(t.mesh)
+  physics.addStatic(t.mesh)
+  w.objects.push(t)
+  applySwipe(w, V, cam(), 0)
+  w.pieces.update(7)
+  expect(w.objects).toHaveLength(0)
+  expect(scene.children).toHaveLength(0)
+})
+
+test('after a horizontal cut the top half visibly topples off in the swipe direction', async () => {
+  const { w } = await setup([tower(0, -20)])
+  applySwipe(w, H, cam(), 0)
+  const top = w.objects.find((o) => o.dynamic)!
+  for (let i = 0; i < 120; i++) w.physics.step(1 / 60)
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(top.mesh.quaternion)
+  expect(up.y).toBeLessThan(0.9)
+  top.mesh.updateMatrixWorld()
+  expect(new THREE.Box3().setFromObject(top.mesh).getCenter(new THREE.Vector3()).x).toBeGreaterThan(0.3)
+})

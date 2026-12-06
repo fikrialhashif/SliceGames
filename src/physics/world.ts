@@ -54,6 +54,14 @@ export class PhysicsWorld {
     if (impulse) body.applyImpulse({ x: impulse.x, y: impulse.y, z: impulse.z }, true)
   }
 
+  /** Change a dynamic body's velocity by `deltaV` (m/s), applied at world `point` (adds spin off-centre). */
+  push(mesh: THREE.Mesh, deltaV: THREE.Vector3, point: THREE.Vector3): void {
+    const body = this.bodies.get(mesh)
+    if (!body || !this.dynamic.has(mesh)) return
+    const m = body.mass()
+    body.applyImpulseAtPoint({ x: deltaV.x * m, y: deltaV.y * m, z: deltaV.z * m }, { x: point.x, y: point.y, z: point.z }, true)
+  }
+
   remove(mesh: THREE.Mesh): void {
     const body = this.bodies.get(mesh)
     if (!body) return

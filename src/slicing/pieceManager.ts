@@ -28,6 +28,11 @@ export class PieceManager {
     this.pieces = keep
   }
 
+  /** Stop tracking a piece (e.g. it was sliced and replaced) without calling onRemove. */
+  forget(m: THREE.Mesh): void {
+    this.pieces = this.pieces.filter((p) => p.mesh !== m)
+  }
+
   count(): number {
     return this.pieces.length
   }

@@ -25,3 +25,14 @@ test('pieces are removed after their lifetime', () => {
   expect(removed).toEqual([m])
   expect(pm.count()).toBe(0)
 })
+
+test('forget drops a piece without calling onRemove', () => {
+  const removed: THREE.Mesh[] = []
+  const pm = new PieceManager(3, 6, (m) => removed.push(m))
+  const m = mesh()
+  pm.add(m, 0)
+  pm.forget(m)
+  pm.update(10)
+  expect(pm.count()).toBe(0)
+  expect(removed).toEqual([])
+})

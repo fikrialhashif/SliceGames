@@ -22,3 +22,13 @@ test('a removed body no longer moves its mesh', async () => {
   for (let i = 0; i < 30; i++) w.step(1 / 60)
   expect(m.position.y).toBe(5)
 })
+
+test('push at the top of a standing box makes it topple', async () => {
+  const w = await PhysicsWorld.create()
+  const m = new THREE.Mesh(new THREE.BoxGeometry(1, 6, 1).translate(0, 3, 0))
+  w.addDynamic(m)
+  w.push(m, new THREE.Vector3(2, 0, 0), new THREE.Vector3(0, 6, 0))
+  for (let i = 0; i < 120; i++) w.step(1 / 60)
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.quaternion)
+  expect(up.y).toBeLessThan(0.7)
+})
