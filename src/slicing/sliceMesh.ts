@@ -1,0 +1,83 @@
+import * as THREE from 'three'
+import { Brush, computeMeshVolume, Evaluator, INTERSECTION, SUBTRACTION } from 'three-bvh-csg'
+
+const CUTTER_SIZE = 1000
+const MIN_TRIANGLES = 4
+const MIN_VOLUME_FRACTION = 0.01
+const CAP_DARKEN = 0.75
+
+const evaluator = new Evaluator()
+evaluator.useGroups = true
+
+// One cap material per base material (a re-sliced mesh's material[0] is the
+// original), so repeated slicing doesn't grow material arrays.
+const capCache = new WeakMap<THREE.Material, THREE.Material>()
+
+function baseMaterial(mesh: THREE.Mesh): THREE.Material {
+  const m = mesh.material
+  return Array.isArray(m) ? m[0] : m
+}
+
+function capMaterial(base: THREE.Material): THREE.Material {
+  let cap = capCache.get(base)
+  if (!cap) {
+    cap = base.clone()
+    const c = (cap as THREE.MeshStandardMaterial).color
+    if (c) c.multiplyScalar(CAP_DARKEN)
+    capCache.set(base, cap)
+  }
+  return cap
+}
+
+function triangles(g: THREE.BufferGeometry): number {
+  return (g.index ? g.index.count : g.attributes.position.count) / 3
+}
+
+function toMesh(b: Brush): THREE.Mesh {
+  const m = new THREE.Mesh(b.geometry, b.material)
+  m.position.copy(b.position)
+  m.quaternion.copy(b.quaternion)
+  m.scale.copy(b.scale)
+  m.updateMatrixWorld()
+  return m
+}
+
+/**
+ * Split `mesh` by a world-space plane. `positive` is the part on the plane's
+ * normal side. Both keep the original world transform and get a closed cap
+ * face in a darker material. Returns null when the plane misses or only grazes
+ * the mesh (either side < 4 triangles or < 1% of the volume). Does not mutate
+ * the input; assumes the mesh sits directly in world space (scene root).
+ */
+export function sliceMesh(mesh: THREE.Mesh, plane: THREE.Plane): { positive: THREE.Mesh; negative: THREE.Mesh } | null {
+  mesh.updateMatrixWorld()
+  const totalVolume = computeMeshVolume(mesh)
+  if (!(totalVolume > 0)) return null
+
+  const a = new Brush(mesh.geometry, mesh.material)
+  mesh.matrixWorld.decompose(a.position, a.quaternion, a.scale)
+  a.updateMatrixWorld()
+
+  const base = baseMaterial(mesh)
+  const cutter = new Brush(new THREE.BoxGeometry(CUTTER_SIZE, CUTTER_SIZE, CUTTER_SIZE), capMaterial(base))
+  const n = plane.normal.clone().normalize()
+  cutter.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)
+  plane.coplanarPoint(cutter.position).addScaledVector(n, CUTTER_SIZE / 2)
+  cutter.updateMatrixWorld()
+
+  const [pos, neg] = evaluator.evaluate(a, cutter, [INTERSECTION, SUBTRACTION], [new Brush(), new Brush()])
+  a.disposeCacheData()
+  cutter.geometry.dispose()
+
+  const tooSmall = (r: Brush) => {
+    if (triangles(r.geometry) < MIN_TRIANGLES) return true
+    r.updateMatrixWorld()
+    return computeMeshVolume(r) < MIN_VOLUME_FRACTION * totalVolume
+  }
+  if (tooSmall(pos) || tooSmall(neg)) {
+    pos.geometry.dispose()
+    neg.geometry.dispose()
+    return null
+  }
+  return { positive: toMesh(pos), negative: toMesh(neg) }
+}
