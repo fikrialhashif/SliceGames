@@ -1,0 +1,24 @@
+// All tunables in one place.
+
+/** Max distance (m) from the player at which objects can be sliced. */
+export const SLICE_REACH = 50
+/** Max objects cut by a single swipe. */
+export const MAX_TARGETS_PER_SWIPE = 5
+/** Max simultaneously active dynamic pieces; oldest removed first. */
+export const MAX_DYNAMIC_PIECES = 40
+/** Seconds before a dynamic piece is removed. */
+export const PIECE_LIFETIME_S = 6
+
+/** Player eye height (m). */
+export const EYE_HEIGHT = 1.7
+/** Height of one building floor (m). */
+export const FLOOR_HEIGHT = 3
+
+/** Minimum fingertip speed (screen-NDC units/s) for a swipe to cut. */
+export const SWIPE_MIN_SPEED = 1.8
+/** Time window (s) of fingertip samples used to measure a swipe. */
+export const SWIPE_WINDOW_S = 0.12
+/** Finger counts as extended when dist(wrist,tip)/dist(wrist,pip) ≥ this. Plan said 1.6; lowered to 1.3 by user decision (real straight fingers ≈ 1.3–1.4). */
+export const SIGN_EXTEND_RATIO = 1.3
+/** Finger counts as curled when dist(wrist,tip)/dist(wrist,pip) < this. */
+export const SIGN_CURL_RATIO = 1.25
