@@ -26,3 +26,12 @@ export const SIGN_CURL_RATIO = 1.25
 export const SWIPE_COOLDOWN_S = 0.25
 /** Angular slack (rad) around the swipe when deciding which objects it covers. */
 export const SWIPE_WEDGE_MARGIN_RAD = 0.05
+
+/** City is a square of this side (m), centred on the origin. */
+export const CITY_SIZE = 200
+/** Distance between road centre lines (m); a road runs through x=0 and z=0. */
+export const ROAD_SPACING = 30
+/** Road width (m). */
+export const ROAD_WIDTH = 8
+/** Gap between road edge and any building/tree (m). */
+export const LOT_MARGIN = 2
