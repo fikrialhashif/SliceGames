@@ -52,3 +52,7 @@ export const CAMERA_ASPECT = 640 / 480
 export const PUSH_APART_SPEED = 2
 /** Speed (m/s) given to every falling half along the swipe direction, at its top, so it topples. */
 export const SLICE_PUSH_SPEED = 3
+/** A tracking/sign gap shorter than this (s) is treated as the same swipe (motion blur). */
+export const SWIPE_LOSS_GRACE_S = 0.2
+/** MediaPipe detection / presence / tracking confidence (lower keeps blurred fast hands). */
+export const HAND_MIN_CONFIDENCE = 0.3

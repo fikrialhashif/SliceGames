@@ -52,31 +52,46 @@ test('slow move never emits', () => {
   expect([...a.out, ...b.out]).toHaveLength(0)
 })
 
-test('hand lost mid-swipe discards the stale trail', () => {
+test('hand lost during a fast stroke cuts immediately up to the last seen point', () => {
   const d = new SwipeDetector()
   const a = move(d, -0.5, 0, 0, 0.05)
-  expect(d.push(null, a.t + DT, true)).toBeNull()
-  const b = hold(d, { x: 0.5, y: 0 }, a.t + DT, 10)
-  expect([...a.out, ...b.out]).toHaveLength(0)
+  expect(a.out).toHaveLength(0)
+  const r = d.push(null, a.t + DT, true)
+  expect(r).not.toBeNull()
+  expect(r!.from.x).toBeCloseTo(-0.5)
+  expect(r!.to.x).toBeCloseTo(0)
 })
 
-test('a fresh stroke after hand loss starts from the new position', () => {
+test('sign flickering off during a fast stroke also cuts immediately', () => {
   const d = new SwipeDetector()
   const a = move(d, -0.5, 0, 0, 0.05)
-  d.push(null, a.t + DT, true)
-  const b = move(d, 0.2, 0.9, a.t + 2 * DT, 0.08)
-  const c = hold(d, { x: 0.9, y: 0 }, b.t, 10)
-  const all = [...a.out, ...b.out, ...c.out]
+  expect(d.push({ x: 0.1, y: 0 }, a.t + DT, false)).not.toBeNull()
+})
+
+test('a short tracking gap at the start of a swipe still counts as one stroke', () => {
+  const d = new SwipeDetector()
+  const h = hold(d, { x: -0.6, y: 0 }, 0, 5)
+  d.push(null, h.t + DT, true)
+  d.push(null, h.t + 2 * DT, true)
+  const b = move(d, 0.1, 0.6, h.t + 4 * DT, 0.05)
+  const c = hold(d, { x: 0.6, y: 0 }, b.t, 5)
+  const all = [...h.out, ...b.out, ...c.out]
   expect(all).toHaveLength(1)
-  expect(all[0].from.x).toBeGreaterThanOrEqual(0.2)
+  expect(all[0].from.x).toBeCloseTo(-0.6)
 })
 
-test('releasing the sign mid-swipe discards the stroke', () => {
+test('a long tracking gap discards the stale trail', () => {
   const d = new SwipeDetector()
-  const a = move(d, -0.5, 0, 0, 0.05)
-  const b = move(d, 0, 0.5, a.t + DT, 0.05, false)
-  const c = hold(d, { x: 0.5, y: 0 }, b.t, 10)
-  expect([...a.out, ...b.out, ...c.out]).toHaveLength(0)
+  const h = hold(d, { x: -0.6, y: 0 }, 0, 5)
+  for (let i = 1; i <= 20; i++) d.push(null, h.t + i * DT, true)
+  const b = hold(d, { x: 0.6, y: 0 }, h.t + 21 * DT, 10)
+  expect([...h.out, ...b.out]).toHaveLength(0)
+})
+
+test('hand lost while moving slowly does not cut', () => {
+  const d = new SwipeDetector()
+  const a = move(d, -0.5, -0.4, 0, 0.5)
+  expect(d.push(null, a.t + DT, true)).toBeNull()
 })
 
 test('two fast moves within 0.25 s: only the first emits', () => {

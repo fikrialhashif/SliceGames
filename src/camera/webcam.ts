@@ -9,15 +9,18 @@ export function cameraErrorReason(e: unknown): WebcamError {
   return 'unknown'
 }
 
+/** Front camera, 640×480, 60 fps requested (shorter exposure → less blur on fast swipes). */
+export const WEBCAM_CONSTRAINTS: MediaStreamConstraints = {
+  video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: 'user' },
+  audio: false,
+}
+
 /** Open the front webcam (640×480 ideal) into a playing, muted <video>. */
 export async function startWebcam(): Promise<WebcamResult> {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return { ok: false, reason: 'insecure' }
   let stream: MediaStream
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-      audio: false,
-    })
+    stream = await navigator.mediaDevices.getUserMedia(WEBCAM_CONSTRAINTS)
   } catch (e) {
     return { ok: false, reason: cameraErrorReason(e) }
   }

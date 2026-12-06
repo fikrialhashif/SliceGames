@@ -1,11 +1,12 @@
 import * as THREE from 'three'
-import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S } from './config'
+import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } from './config'
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
 import { bindKeys, updatePlayer, type PlayerState } from './player/tankControls'
 import { applySwipe, removePiece, type SliceWorld } from './slicing/applySwipe'
 import { toScreen } from './slicing/cutPlane'
 import { PieceManager } from './slicing/pieceManager'
+import { HandHold } from './tracking/handHold'
 import type { HandTracker } from './tracking/handTracker'
 import { OneEuroFilter } from './tracking/oneEuro'
 import { isSlashSign } from './tracking/sign'
@@ -70,10 +71,15 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker): 
   let player: PlayerState = { x: 0, z: 0, yaw: 0 }
   const smoother = new LandmarkSmoother()
   const swipes = new SwipeDetector()
+  const hold = new HandHold(SWIPE_LOSS_GRACE_S)
+  let shown: Landmark[] | null = null
   let lastFrameId = tracker.frameId
   let smoothed: Landmark[] | null = null
   let signActive = false
   let last = performance.now()
+  let fpsWindow = last
+  let renderFrames = 0
+  let trackFrames = 0
 
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.1)
@@ -88,15 +94,20 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker): 
     const result = tracker.detect(video, now)
     if (tracker.frameId !== lastFrameId) {
       lastFrameId = tracker.frameId
+      trackFrames++
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
         signActive = isSlashSign(smoothed, result.handedness)
-      } else {
+      }
+      // Brief dropouts (motion blur) keep the last hand on screen; longer ones reset.
+      shown = hold.update(result ? smoothed : null, t)
+      if (hold.lost()) {
         smoother.reset()
         smoothed = null
         signActive = false
       }
-      const swipe = swipes.push(smoothed ? toScreen(smoothed[8]) : null, t, signActive)
+      const tip = result && smoothed ? toScreen(smoothed[8]) : null
+      const swipe = swipes.push(tip, t, !!result && signActive)
       if (swipe) {
         applySwipe(world, swipe, camera, t)
         overlay.addSlash(swipe.from, swipe.to, now)
@@ -105,11 +116,17 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker): 
       overlay.drawHand(result, signActive)
     }
 
-    hand.update(smoothed, smoothed ? toScreen(smoothed[8]) : { x: 0, y: 0 }, camera, signActive)
+    hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
     physics.step(dt)
     world.pieces.update(t)
     renderer.render(scene, camera)
     overlay.drawSlashes(now)
+    renderFrames++
+    if (now - fpsWindow >= 1000) {
+      overlay.setFps(trackFrames, renderFrames)
+      trackFrames = renderFrames = 0
+      fpsWindow = now
+    }
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)

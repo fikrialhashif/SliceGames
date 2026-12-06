@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { SWAP_HANDEDNESS } from '../../src/config'
-import { nextTimestamp, normalizeHandedness } from '../../src/tracking/handTracker'
+import { nextTimestamp, normalizeHandedness, trackerOptions } from '../../src/tracking/handTracker'
 
 test('timestamp never goes backwards', () => {
   expect(nextTimestamp(100, 50)).toBe(101)
@@ -25,4 +25,13 @@ test('handedness label is flipped when swap is on', () => {
 
 test('config does not swap: the real right hand arrives labelled Right (verified on device)', () => {
   expect(SWAP_HANDEDNESS).toBe(false)
+})
+
+test('tracker options keep a blurred fast hand (low confidence thresholds)', () => {
+  const o = trackerOptions('GPU', '/')
+  expect(o.numHands).toBe(1)
+  expect(o.runningMode).toBe('VIDEO')
+  expect(o.minHandDetectionConfidence).toBeLessThanOrEqual(0.3)
+  expect(o.minHandPresenceConfidence).toBeLessThanOrEqual(0.3)
+  expect(o.minTrackingConfidence).toBeLessThanOrEqual(0.3)
 })

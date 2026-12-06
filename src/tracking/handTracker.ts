@@ -1,5 +1,5 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
-import { SWAP_HANDEDNESS } from '../config'
+import { HAND_MIN_CONFIDENCE, SWAP_HANDEDNESS } from '../config'
 import type { Landmark } from '../types'
 
 export type HandResult = { landmarks: Landmark[]; handedness: 'Left' | 'Right' }
@@ -17,6 +17,18 @@ export function normalizeHandedness(label: 'Left' | 'Right', swap: boolean): 'Le
 
 const BASE = import.meta.env.BASE_URL
 
+/** HandLandmarker options: one hand, VIDEO mode, low thresholds so a blurred fast hand stays tracked. */
+export function trackerOptions(delegate: 'GPU' | 'CPU', base = BASE) {
+  return {
+    baseOptions: { modelAssetPath: `${base}models/hand_landmarker.task`, delegate },
+    runningMode: 'VIDEO' as const,
+    numHands: 1,
+    minHandDetectionConfidence: HAND_MIN_CONFIDENCE,
+    minHandPresenceConfidence: HAND_MIN_CONFIDENCE,
+    minTrackingConfidence: HAND_MIN_CONFIDENCE,
+  }
+}
+
 /** MediaPipe Hand Landmarker for one hand, model and wasm served from public/. */
 export class HandTracker {
   /** Increments every time a new camera frame is actually processed. */
@@ -32,16 +44,11 @@ export class HandTracker {
 
   static async create(): Promise<HandTracker> {
     const fileset = await FilesetResolver.forVisionTasks(`${BASE}wasm`)
-    const options = (delegate: 'GPU' | 'CPU') => ({
-      baseOptions: { modelAssetPath: `${BASE}models/hand_landmarker.task`, delegate },
-      runningMode: 'VIDEO' as const,
-      numHands: 1,
-    })
     try {
-      return new HandTracker(await HandLandmarker.createFromOptions(fileset, options('GPU')))
+      return new HandTracker(await HandLandmarker.createFromOptions(fileset, trackerOptions('GPU')))
     } catch (e) {
       console.warn('GPU delegate unavailable, falling back to CPU', e)
-      return new HandTracker(await HandLandmarker.createFromOptions(fileset, options('CPU')))
+      return new HandTracker(await HandLandmarker.createFromOptions(fileset, trackerOptions('CPU')))
     }
   }
 

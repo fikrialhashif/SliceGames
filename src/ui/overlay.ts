@@ -20,6 +20,7 @@ const CSS = `
 .tj-preview{position:fixed;left:12px;bottom:12px;width:320px;height:240px;object-fit:cover;border-radius:6px;transform:scaleX(-1);border:2px solid rgba(255,255,255,.6);z-index:5}
 .tj-skeleton{position:fixed;left:14px;bottom:14px;width:320px;height:240px;transform:scaleX(-1);z-index:6;pointer-events:none}
 .tj-slash{position:fixed;inset:0;pointer-events:none;z-index:4}
+.tj-fps{position:fixed;right:12px;top:12px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
 .tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
 .tj-sign.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 16px #f2b33d}
@@ -227,4 +228,16 @@ export function drawSlashes(nowMs: number): void {
     ctx.lineTo(bx, by)
     ctx.stroke()
   }
+}
+
+let fpsBox: HTMLDivElement | null = null
+
+/** Show tracking (camera frames processed) and render frames per second. */
+export function setFps(trackingFps: number, renderFps: number): void {
+  if (!fpsBox) {
+    fpsBox = document.createElement('div')
+    fpsBox.className = 'tj-fps'
+    ensureRoot().appendChild(fpsBox)
+  }
+  fpsBox.textContent = `tracking ${trackingFps} fps · render ${renderFps} fps`
 }
