@@ -41,3 +41,10 @@ export const LOT_MARGIN = 2
  * with our unmirrored feed the label already matches the user's real hand.
  */
 export const SWAP_HANDEDNESS = false
+
+/** Distance (m) in front of the camera at which the 3D hand is drawn. */
+export const HAND_DISTANCE = 0.6
+/** Wrist → middle knuckle length (m) of the 3D hand. */
+export const HAND_SIZE = 0.1
+/** Webcam image width / height, to undo MediaPipe's per-axis normalisation. */
+export const CAMERA_ASPECT = 640 / 480
