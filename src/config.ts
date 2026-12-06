@@ -22,3 +22,5 @@ export const SWIPE_WINDOW_S = 0.12
 export const SIGN_EXTEND_RATIO = 1.3
 /** Finger counts as curled when dist(wrist,tip)/dist(wrist,pip) < this. */
 export const SIGN_CURL_RATIO = 1.25
+/** After a swipe is emitted, ignore motion for this long (s). */
+export const SWIPE_COOLDOWN_S = 0.25
