@@ -63,3 +63,5 @@ export const SWIPE_MIN_LENGTH = 0.15
 /** One Euro filter for landmarks (normalised 0..1 units): base cutoff (Hz) and speed coefficient. */
 export const ONE_EURO_MIN_CUTOFF = 1.5
 export const ONE_EURO_BETA = 10
+/** How long (s) each fingertip point of the glowing blade trail stays visible. */
+export const BLADE_TRAIL_LIFE_S = 0.15

@@ -119,3 +119,14 @@ test('a tiny fast twitch right after making the sign does not cut', () => {
   const b = hold(d, { x: 0.06, y: 0 }, h.t + 2 * DT, 10)
   expect([...out.filter(Boolean), ...b.out]).toHaveLength(0)
 })
+
+test('stroking is true while a fast stroke is in progress and false after it is emitted', () => {
+  const d = new SwipeDetector()
+  expect(d.stroking).toBe(false)
+  const n = 6
+  for (let i = 0; i <= n; i++) d.push({ x: -0.6 + (0.6 * i) / n, y: 0 }, i * DT, true)
+  expect(d.stroking).toBe(true)
+  const r = hold(d, { x: 0, y: 0 }, n * DT, 3)
+  expect(r.out).toHaveLength(1)
+  expect(d.stroking).toBe(false)
+})

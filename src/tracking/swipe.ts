@@ -21,6 +21,11 @@ export class SwipeDetector {
   private cooldownUntil = -Infinity
   private gapStart: number | null = null
 
+  /** True while a fast stroke is in progress (started, not yet emitted). */
+  get stroking(): boolean {
+    return this.strokeStart !== null
+  }
+
   push(p: Vec2 | null, tSec: number, signActive: boolean): Swipe | null {
     if (tSec < this.cooldownUntil) {
       this.clear()

@@ -17,6 +17,7 @@ import { LandmarkSmoother } from './tracking/smoother'
 import { SwipeDetector } from './tracking/swipe'
 import type { Landmark } from './types'
 import { startLoop } from './loop'
+import { BladeTrail } from './ui/bladeTrail'
 import * as overlay from './ui/overlay'
 import { generateCity } from './world/city'
 import { Debris, Shake } from './world/effects'
@@ -98,6 +99,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const smoother = new LandmarkSmoother()
   const swipes = new SwipeDetector()
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
+  const blade = new BladeTrail()
   let shown: Landmark[] | null = null
   let lastFrameId = tracker.frameId
   let smoothed: Landmark[] | null = null
@@ -156,6 +158,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       }
       const tip = result && smoothed ? toScreen(smoothed[8]) : null
       const swipe = swipes.push(tip, t, !!result && signActive)
+      blade.push(tip, t, !!result && signActive)
       if (swipe) {
         sound?.whoosh(swipe.speed)
         let biggest = 0
@@ -185,7 +188,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     camera.position.y += jitter.y
     camera.updateMatrixWorld()
     renderer.render(scene, camera)
-    overlay.drawSlashes(now)
+    overlay.drawSlashes(now, blade.points(t), swipes.stroking)
     renderFrames++
     if (now - fpsWindow >= 1000) {
       overlay.setFps(trackFrames, renderFrames)

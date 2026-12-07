@@ -1,3 +1,4 @@
+import type { TrailPoint } from './bladeTrail'
 import type { WebcamError } from '../camera/webcam'
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../tracking/calibration'
 import { fingerRatios } from '../tracking/sign'
@@ -227,8 +228,12 @@ export function addSlash(from: Vec2, to: Vec2, nowMs: number): void {
   slashes.push({ from, to, born: nowMs })
 }
 
-/** Draw fading slash streaks (screen NDC → pixels) over the game. Call every frame. */
-export function drawSlashes(nowMs: number): void {
+/**
+ * Draw the glowing blade trail (while the sign is held; brighter and wider
+ * during a fast stroke) and fading slash streaks, screen NDC → pixels.
+ * Call every frame.
+ */
+export function drawSlashes(nowMs: number, blade: TrailPoint[] = [], hot = false): void {
   if (!slashCanvas) {
     slashCanvas = document.createElement('canvas')
     slashCanvas.className = 'tj-slash'
@@ -243,6 +248,20 @@ export function drawSlashes(nowMs: number): void {
   ctx.clearRect(0, 0, c.width, c.height)
   slashes = slashes.filter((s) => nowMs - s.born < SLASH_LIFE_MS)
   const px = (p: Vec2) => [((p.x + 1) / 2) * c.width, ((1 - p.y) / 2) * c.height] as const
+  ctx.lineCap = 'round'
+  ctx.shadowColor = hot ? '#9fe8ff' : '#ffd25a'
+  ctx.shadowBlur = hot ? 24 : 12
+  for (let i = 1; i < blade.length; i++) {
+    const a = blade[i].a
+    const [ax, ay] = px(blade[i - 1].p)
+    const [bx, by] = px(blade[i].p)
+    ctx.strokeStyle = hot ? `rgba(225, 250, 255, ${a})` : `rgba(255, 240, 190, ${0.6 * a})`
+    ctx.lineWidth = (hot ? 3 + 9 * a : 1.5 + 4 * a)
+    ctx.beginPath()
+    ctx.moveTo(ax, ay)
+    ctx.lineTo(bx, by)
+    ctx.stroke()
+  }
   for (const s of slashes) {
     const k = 1 - (nowMs - s.born) / SLASH_LIFE_MS
     const [ax, ay] = px(s.from)
