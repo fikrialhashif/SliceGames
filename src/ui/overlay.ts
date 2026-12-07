@@ -20,11 +20,28 @@ const CSS = `
 .tj-preview{position:fixed;left:12px;bottom:12px;width:320px;height:240px;object-fit:cover;border-radius:6px;transform:scaleX(-1);border:2px solid rgba(255,255,255,.6);z-index:5}
 .tj-skeleton{position:fixed;left:14px;bottom:14px;width:320px;height:240px;transform:scaleX(-1);z-index:6;pointer-events:none}
 .tj-slash{position:fixed;inset:0;pointer-events:none;z-index:4}
+.tj-hidden{display:none!important}
+.tj-help{position:fixed;right:12px;bottom:12px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.45);color:#eee;font:12px/1.4 system-ui,sans-serif;z-index:5}
+.tj-help kbd{font:600 11px ui-monospace,monospace;background:#eee;color:#222;border-radius:3px;padding:0 4px}
+.tj-sign-img{display:block;margin:4px auto 0;width:120px;height:140px}
 .tj-fps{position:fixed;right:12px;top:12px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
 .tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
 .tj-sign.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 16px #f2b33d}
 `
+
+// Back of a right hand making the slash sign: index + middle up, ring + pinky folded.
+const SIGN_SVG = `<svg class="tj-sign-img" viewBox="0 0 120 140" aria-label="Contoh sign: telunjuk dan jari tengah lurus, jari manis dan kelingking ditekuk">
+  <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round">
+    <rect x="30" y="66" width="60" height="58" rx="16"/>
+    <rect x="38" y="10" width="16" height="66" rx="8"/>
+    <rect x="57" y="4" width="16" height="72" rx="8"/>
+    <rect x="72" y="62" width="15" height="22" rx="7"/>
+    <rect x="86" y="68" width="13" height="19" rx="6"/>
+    <path d="M32 92 Q12 84 14 66 Q16 58 24 62 L36 80 Z"/>
+  </g>
+  <g fill="#ffd25a"><circle cx="46" cy="14" r="6"/><circle cx="65" cy="8" r="6"/></g>
+</svg>`
 
 let root: HTMLDivElement | null = null
 let panel: HTMLDivElement | null = null
@@ -69,6 +86,7 @@ export function hide(): void {
 export function showStart(onStart: () => void): void {
   showPanel(
     `<h1>Tebas Jari</h1>
+     ${SIGN_SVG}
      <p>Angkat tangan kanan di depan kamera.</p>
      <p>Telunjuk + jari tengah lurus, jari manis + kelingking ditekuk, lalu kibaskan cepat untuk menebas.</p>
      <p>W/S maju-mundur, A/D putar badan.</p>`,
@@ -115,6 +133,7 @@ const FINGERS = [
   { key: 'pinky', label: 'kelingking', joints: [17, 18, 19, 20], want: 'tekuk' },
 ] as const
 
+let debugVisible = false
 let skeleton: HTMLCanvasElement | null = null
 let debug: HTMLDivElement | null = null
 
@@ -136,7 +155,7 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
     skeleton.width = 640
     skeleton.height = 480
     debug = document.createElement('div')
-    debug.className = 'tj-debug'
+    debug.className = debugVisible ? 'tj-debug' : 'tj-debug tj-hidden'
     ensureRoot().append(skeleton, debug)
   }
   const ctx = skeleton.getContext('2d')!
@@ -236,8 +255,27 @@ let fpsBox: HTMLDivElement | null = null
 export function setFps(trackingFps: number, renderFps: number): void {
   if (!fpsBox) {
     fpsBox = document.createElement('div')
-    fpsBox.className = 'tj-fps'
+    fpsBox.className = debugVisible ? 'tj-fps' : 'tj-fps tj-hidden'
     ensureRoot().appendChild(fpsBox)
   }
   fpsBox.textContent = `tracking ${trackingFps} fps · render ${renderFps} fps`
+}
+
+/** Show/hide the debug readouts (finger ratios, FPS). Hidden by default. */
+export function setDebugVisible(v: boolean): void {
+  debugVisible = v
+  debug?.classList.toggle('tj-hidden', !v)
+  fpsBox?.classList.toggle('tj-hidden', !v)
+}
+
+export function isDebugVisible(): boolean {
+  return debugVisible
+}
+
+/** Small key legend, bottom-right. */
+export function showHelp(): void {
+  const el = document.createElement('div')
+  el.className = 'tj-help'
+  el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> maju/mundur · <kbd>A</kbd><kbd>D</kbd> putar · <kbd>M</kbd> suara · <kbd>C</kbd> kalibrasi · <kbd>H</kbd> info'
+  ensureRoot().appendChild(el)
 }

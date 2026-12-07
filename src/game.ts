@@ -63,11 +63,13 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const hand = new HandModel()
   scene.add(hand.group)
   const keys = bindKeys(window)
+  overlay.showHelp()
   const highlighter = new Highlighter()
   const debris = new Debris(scene)
   const shake = new Shake()
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyM' && sound) sound.setMuted(!sound.muted)
+    if (e.code === 'KeyH') overlay.setDebugVisible(!overlay.isDebugVisible())
   })
   let player: PlayerState = { x: 0, z: 0, yaw: 0 }
   const smoother = new LandmarkSmoother()
