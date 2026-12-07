@@ -42,20 +42,3 @@ export class PostRenderer {
     else this.renderer.render(this.scene, this.camera)
   }
 }
-
-/** Vertical sky gradient (deep blue above → pale haze at the horizon, screen centre). */
-export function skyTexture(top: number, horizon: number): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = 2
-  c.height = 256
-  const g = c.getContext('2d')!
-  const grad = g.createLinearGradient(0, 0, 0, 256)
-  grad.addColorStop(0, `#${new THREE.Color(top).getHexString()}`)
-  grad.addColorStop(0.5, `#${new THREE.Color(horizon).getHexString()}`)
-  grad.addColorStop(1, `#${new THREE.Color(horizon).getHexString()}`)
-  g.fillStyle = grad
-  g.fillRect(0, 0, 2, 256)
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
-}

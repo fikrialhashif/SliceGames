@@ -6,7 +6,8 @@ import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
 import { FpsGuard } from './render/fpsGuard'
 import { FrameProfiler } from './render/frameProfiler'
-import { PostRenderer, skyTexture } from './render/post'
+import { PostRenderer } from './render/post'
+import { SunShadow } from './render/sunShadow'
 import { collide, obstacleBoxes } from './player/collision'
 import { bindKeys, updatePlayer, type PlayerState } from './player/tankControls'
 import { applySwipe, fadePiece, fadeWarmUpSample, removePiece, type SliceWorld } from './slicing/applySwipe'
@@ -28,13 +29,14 @@ import { generateCity } from './world/city'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
+import { Clouds, mountainRing, SkyDome, sunDirection, sunDisc } from './world/sky'
 
 const CITY_SEED = 1337
 /** Minimum time (s) between two ground-impact rumbles (a bigger piece may cut in). */
 const RUMBLE_GAP_S = 0.35
 const PLAYER_RADIUS = 0.4
-const SKY_TOP = 0x8cc0ec
-const HAZE = 0xcfe0ea
+/** Golden hour: low sun ahead-right of the starting view. */
+const SUN_DIR = sunDirection(21, -55)
 /** Below this render FPS for a few seconds, bloom switches itself off. */
 const BLOOM_MIN_FPS = 45
 
@@ -45,16 +47,27 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   renderer.setSize(innerWidth, innerHeight)
   document.querySelector('#app')!.replaceChildren(renderer.domElement)
 
-  const scene = new THREE.Scene()
-  scene.background = skyTexture(SKY_TOP, HAZE)
-  // Soft haze: far blocks melt into the horizon colour.
-  scene.fog = new THREE.Fog(HAZE, 45, 210)
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6a50, 1.4))
-  const sun = new THREE.DirectionalLight(0xfff1d6, 1.6)
-  sun.position.set(60, 120, 40)
-  scene.add(sun)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  // Rendered on demand only (SunShadow): the city is static until something is cut.
+  renderer.shadowMap.autoUpdate = false
 
-  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 400)
+  const scene = new THREE.Scene()
+  const sky = new SkyDome(SUN_DIR)
+  sky.mesh.add(sunDisc(SUN_DIR, 420))
+  scene.add(sky.mesh)
+  const haze = sky.hazeColor()
+  scene.background = haze
+  // Soft haze: far blocks melt into the horizon colour; mountains and clouds sit beyond it, unfogged.
+  scene.fog = new THREE.Fog(haze, 50, 230)
+  scene.add(mountainRing(CITY_SEED))
+  const clouds = new Clouds(scene, CITY_SEED)
+  scene.add(new THREE.HemisphereLight(0xffe4c8, 0x5d5468, 1.15))
+  const sun = new THREE.DirectionalLight(0xffcf96, 2.7)
+  scene.add(sun, sun.target)
+  const shadows = new SunShadow(sun, SUN_DIR, () => (renderer.shadowMap.needsUpdate = true))
+
+  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 600)
   const post = new PostRenderer(renderer, scene, camera)
   const bloomGuard = new FpsGuard(BLOOM_MIN_FPS, 3, 2)
   addEventListener('resize', () => {
@@ -66,7 +79,11 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
 
   const physics = await PhysicsWorld.create()
   const objects = generateCity(CITY_SEED, scene)
-  for (const o of objects) if (o.cuttable) physics.addStatic(o.mesh)
+  for (const o of objects) {
+    if (o.cuttable) physics.addStatic(o.mesh)
+    o.mesh.receiveShadow = true
+    o.mesh.castShadow = o.mesh.userData.kind !== 'ground'
+  }
   const impacts = new ImpactWatcher<THREE.Mesh>()
   let lastRumble = -Infinity
   let rumbleSpan = 0
@@ -126,6 +143,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     if (e.code === 'KeyH') overlay.setDebugVisible(!overlay.isDebugVisible())
     if (e.code === 'KeyB') {
       post.bloom = !post.bloom
+      shadows.enabled = post.bloom
       bloomGuard.userChose()
       overlay.showBanner(post.bloom ? 'Efek cahaya: nyala' : 'Efek cahaya: mati', undefined, 1500)
     }
@@ -155,6 +173,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   energy.group.visible = true
   runes.warmUp(true)
   renderer.compile(scene, camera)
+  shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
   renderer.render(scene, camera)
   post.render(0)
@@ -171,6 +190,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
     const t = now / 1000
+    let cutThisFrame = false
 
     player = updatePlayer(player, keys, dt)
     player = { ...player, ...collide(player, PLAYER_RADIUS, obstacles) }
@@ -232,6 +252,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         })
         if (cut > 0) {
           cuts++
+          cutThisFrame = true
           runes.spawn(biggestAt, biggest, camera)
           sound?.runeBoom(biggest)
           overlay.flashScreen(Math.min(0.55, 0.2 + biggest / 80))
@@ -287,6 +308,9 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     debris.update(dt)
     dust.update(dt)
     runes.update(dt, camera)
+    clouds.update(dt)
+    sky.update(camera)
+    shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame)
     // Shake only the rendered view, after hand/cut maths used the steady camera.
     camera.position.x += jitter.x
     camera.position.y += jitter.y
@@ -303,6 +327,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       worstGap = 0
       if (post.bloom && bloomGuard.feed(renderFrames)) {
         post.bloom = false
+        shadows.enabled = false
         overlay.showBanner('Efek cahaya dimatikan agar game tetap lancar (B untuk menyalakan)', undefined, 3500)
       }
       trackFrames = renderFrames = 0
