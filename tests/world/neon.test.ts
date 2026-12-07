@@ -152,3 +152,79 @@ test('neon city: dark towers trimmed with glowing neon, dark streets, coloured l
   // billboards: some towers carry a glowing sign
   expect(towers.some((o) => o.mesh.userData.sign === true)).toBe(true)
 })
+
+import { StuntSmoke, thrustJets } from '../../src/world/neon'
+
+const torque = (jets: ReturnType<typeof thrustJets>) => {
+  // thrust is opposite to the exhaust; torque = r × F about the car's centre (0, 0.5, 0)
+  const t = new THREE.Vector3()
+  for (const j of jets) {
+    const r = new THREE.Vector3(j.at[0], j.at[1] - 0.5, j.at[2])
+    const f = new THREE.Vector3(...j.dir).multiplyScalar(-j.power)
+    t.add(r.cross(f))
+  }
+  return t
+}
+
+test('stunt jets: blast down on take-off, push the car round its trick in the air, cushion the landing', () => {
+  for (const trick of ['roll', 'spin', 'flip'] as const) {
+    const launch = thrustJets(0.05, trick)
+    expect(launch.length).toBeGreaterThanOrEqual(2)
+    const down = launch.filter((j) => j.dir[1] < -0.9)
+    expect(down.length).toBeGreaterThanOrEqual(2)
+    expect(down.every((j) => j.power > 0.5)).toBe(true)
+
+    const mid = thrustJets(0.5, trick)
+    expect(mid.length).toBeGreaterThanOrEqual(2)
+    const tq = torque(mid)
+    const axis = trick === 'roll' ? tq.x : trick === 'spin' ? tq.y : tq.z
+    expect(axis).toBeGreaterThan(0.5) // turns the same way stuntPose rotates
+
+    const land = thrustJets(0.95, trick)
+    expect(land.some((j) => j.dir[1] < -0.9)).toBe(true)
+    for (const j of [...launch, ...mid, ...land]) {
+      expect(Math.hypot(...j.dir)).toBeCloseTo(1)
+      expect(j.power).toBeGreaterThan(0)
+      expect(j.power).toBeLessThanOrEqual(1)
+    }
+  }
+  expect(thrustJets(-0.1, 'roll')).toHaveLength(0)
+  expect(thrustJets(1.1, 'roll')).toHaveLength(0)
+})
+
+test('stunt smoke: jets puff out smoke along their exhaust that spreads, grows and clears', () => {
+  const scene = new THREE.Scene()
+  const smoke = new StuntSmoke(scene)
+  const car = new THREE.Mesh(new THREE.BoxGeometry())
+  car.position.set(10, 0, 5)
+  car.updateMatrixWorld()
+  for (let i = 0; i < 10; i++) {
+    smoke.emit(car, thrustJets(0.05, 'roll'), 1 / 60)
+    smoke.update(1 / 60)
+  }
+  expect(smoke.count).toBeGreaterThan(10)
+  const ps = smoke.positions()
+  // blown downwards and outwards from the car's nozzles, near the car
+  expect(ps.every((p) => p.distanceTo(car.position) < 6)).toBe(true)
+  const sizes0 = smoke.sizes()
+  for (let i = 0; i < 20; i++) smoke.update(1 / 60)
+  expect(Math.max(...smoke.sizes())).toBeGreaterThan(Math.max(...sizes0))
+  const spread = smoke.positions().reduce((m, p) => Math.max(m, Math.hypot(p.x - 10, p.z - 5)), 0)
+  expect(spread).toBeGreaterThan(1.5)
+  for (let i = 0; i < 60 * 5; i++) smoke.update(1 / 60)
+  expect(smoke.count).toBe(0)
+})
+
+test('stunt traffic reports its jets while a car is in the air', () => {
+  const seen: number[] = []
+  const t = new Traffic(new THREE.Scene(), 3, roadCentres(), 8, () => {}, {
+    make: roadsterMesh,
+    stunts: true,
+    onThrust: (mesh, jets) => {
+      if (jets.length) seen.push(mesh.position.y)
+    },
+  })
+  for (let i = 0; i < 60 * 20; i++) t.update(1 / 60, new THREE.Vector3(1e4, 0, 1e4))
+  expect(seen.length).toBeGreaterThan(30)
+  expect(Math.max(...seen)).toBeGreaterThan(2)
+})

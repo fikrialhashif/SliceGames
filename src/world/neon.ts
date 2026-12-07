@@ -43,6 +43,184 @@ export function stuntPose(u: number, trick: Trick): StuntPose {
   }
 }
 
+export interface Jet {
+  /** nozzle, in the car's local frame (nose +x, wheels on y=0) */
+  at: [number, number, number]
+  /** exhaust direction (local, unit): the jet pushes the car the opposite way */
+  dir: [number, number, number]
+  /** 0..1 */
+  power: number
+}
+
+const DOWN: [number, number, number] = [0, -1, 0]
+const UPW: [number, number, number] = [0, 1, 0]
+const UNDER = [
+  [1.3, 0.15, 0.75],
+  [1.3, 0.15, -0.75],
+  [-1.3, 0.15, 0.75],
+  [-1.3, 0.15, -0.75],
+] as [number, number, number][]
+
+/**
+ * The air jets that drive a stunt `u` (0..1) of the way through: a downward
+ * blast lifts the car off, paired jets on opposite sides turn it round the
+ * trick's axis in the air, and a downward puff cushions the landing.
+ */
+export function thrustJets(u: number, trick: Trick): Jet[] {
+  if (u < 0 || u > 1) return []
+  const out: Jet[] = []
+  if (u < 0.2) {
+    const power = 1 - (u / 0.2) * 0.6
+    for (const at of UNDER) out.push({ at, dir: DOWN, power })
+  }
+  if (u > 0.1 && u < 0.9) {
+    const power = Math.min(1, Math.max(0.25, (6 * u * (1 - u)) / 1.5))
+    if (trick === 'roll') {
+      out.push({ at: [0, 0.3, -0.95], dir: DOWN, power }, { at: [0, 0.8, 0.95], dir: UPW, power })
+    } else if (trick === 'spin') {
+      out.push({ at: [2.05, 0.5, 0], dir: [0, 0, 1], power }, { at: [-2.05, 0.5, 0], dir: [0, 0, -1], power })
+    } else {
+      out.push({ at: [2.05, 0.3, 0], dir: DOWN, power }, { at: [-2.05, 0.8, 0], dir: UPW, power })
+    }
+  }
+  if (u > 0.8) {
+    const power = 0.15 + ((u - 0.8) / 0.2) * 0.85
+    for (const at of UNDER) out.push({ at, dir: DOWN, power })
+  }
+  return out
+}
+
+interface JetPuff {
+  p: THREE.Vector3
+  v: THREE.Vector3
+  /** where the car was: smoke hitting the road spreads away from it */
+  from: THREE.Vector3
+  age: number
+  life: number
+  size: number
+}
+
+const jm4 = new THREE.Matrix4()
+const jq = new THREE.Quaternion()
+const je = new THREE.Euler()
+const js = new THREE.Vector3()
+const jAt = new THREE.Vector3()
+const jDir = new THREE.Vector3()
+
+/**
+ * Smoke blown out of the roadsters' stunt jets: billowing puffs that shoot out
+ * along the exhaust, slow down, swell, roll along the road and clear, plus a
+ * short bright flare at each nozzle.
+ */
+export class StuntSmoke {
+  private readonly smoke: THREE.InstancedMesh
+  private readonly flare: THREE.InstancedMesh
+  private readonly puffs: JetPuff[] = []
+  private readonly flares: JetPuff[] = []
+  private readonly max: number
+
+  constructor(scene: THREE.Scene, max = 520) {
+    this.max = max
+    const geo = new THREE.IcosahedronGeometry(1, 1)
+    this.smoke = new THREE.InstancedMesh(
+      geo,
+      new THREE.MeshStandardMaterial({ color: 0xe6e8f0, emissive: 0x2e2c44, flatShading: true, roughness: 1 }),
+      max,
+    )
+    this.flare = new THREE.InstancedMesh(
+      geo,
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.2, 2.6), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }),
+      96,
+    )
+    for (const m of [this.smoke, this.flare]) {
+      m.frustumCulled = false
+      m.castShadow = false
+      // keep one (invisible) instance so the shader compiles with the scene, not at the first stunt
+      m.setMatrixAt(0, jm4.makeScale(0, 0, 0))
+      m.count = 1
+      scene.add(m)
+    }
+  }
+
+  get count(): number {
+    return this.puffs.length
+  }
+
+  positions(): THREE.Vector3[] {
+    return this.puffs.map((f) => f.p.clone())
+  }
+
+  sizes(): number[] {
+    return this.puffs.map((f) => this.scaleOf(f))
+  }
+
+  /** Blow smoke out of `car`'s `jets` for one frame of `dt` seconds. */
+  emit(car: THREE.Object3D, jets: Jet[], dt: number): void {
+    const from = new THREE.Vector3().setFromMatrixPosition(car.matrixWorld)
+    for (const j of jets) {
+      jAt.set(...j.at).applyMatrix4(car.matrixWorld)
+      jDir.set(...j.dir).transformDirection(car.matrixWorld)
+      const n = Math.floor(j.power * 75 * dt + Math.random())
+      for (let k = 0; k < n && this.puffs.length < this.max; k++) {
+        const speed = (6 + Math.random() * 5) * (0.4 + 0.6 * j.power)
+        const v = jDir.clone().multiplyScalar(speed)
+        v.x += (Math.random() - 0.5) * 2
+        v.y += (Math.random() - 0.5) * 2
+        v.z += (Math.random() - 0.5) * 2
+        this.puffs.push({ p: jAt.clone(), v, from, age: 0, life: 0.9 + Math.random() * 0.8, size: 0.14 + Math.random() * 0.12 })
+      }
+      if (this.flares.length < 96 && Math.random() < j.power * 60 * dt) {
+        this.flares.push({ p: jAt.clone(), v: jDir.clone().multiplyScalar(10), from, age: 0, life: 0.12, size: 0.2 + 0.15 * j.power })
+      }
+    }
+  }
+
+  private scaleOf(f: JetPuff): number {
+    const k = f.age / f.life
+    const grow = f.size * (1 + f.age * 2.6)
+    return grow * (k > 0.65 ? 1 - (k - 0.65) / 0.35 : 1)
+  }
+
+  update(dt: number): void {
+    const drag = Math.exp(-3.2 * dt)
+    for (const list of [this.puffs, this.flares]) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const f = list[i]
+        f.age += dt
+        if (f.age >= f.life) {
+          list[i] = list[list.length - 1]
+          list.pop()
+          continue
+        }
+        f.v.multiplyScalar(drag)
+        f.v.y += 0.7 * dt // warm smoke drifts up once it has slowed
+        f.p.addScaledVector(f.v, dt)
+        if (f.p.y < 0.15) {
+          // hits the road: the downward push turns into an outward roll
+          const out = js.set(f.p.x - f.from.x, 0, f.p.z - f.from.z)
+          if (out.lengthSq() < 1e-6) out.set(Math.random() - 0.5, 0, Math.random() - 0.5)
+          out.normalize().multiplyScalar(Math.max(2, -f.v.y * 0.8))
+          f.v.set(f.v.x + out.x, Math.abs(f.v.y) * 0.1, f.v.z + out.z)
+          f.p.y = 0.15
+        }
+      }
+    }
+    this.puffs.forEach((f, i) => {
+      jq.setFromEuler(je.set(f.age * 0.7, f.age * 1.1, 0))
+      this.smoke.setMatrixAt(i, jm4.compose(f.p, jq, js.setScalar(this.scaleOf(f))))
+    })
+    this.flares.forEach((f, i) => {
+      this.flare.setMatrixAt(i, jm4.compose(f.p, jq.identity(), js.setScalar(f.size * (1 - f.age / f.life))))
+    })
+    if (this.puffs.length === 0) this.smoke.setMatrixAt(0, jm4.makeScale(0, 0, 0))
+    if (this.flares.length === 0) this.flare.setMatrixAt(0, jm4.makeScale(0, 0, 0))
+    this.smoke.count = Math.max(1, this.puffs.length)
+    this.flare.count = Math.max(1, this.flares.length)
+    this.smoke.instanceMatrix.needsUpdate = true
+    this.flare.instanceMatrix.needsUpdate = true
+  }
+}
+
 // ---------------------------------------------------------------- vehicles
 
 const flat = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) =>

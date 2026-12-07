@@ -3,7 +3,7 @@ import type { MapId, QualityProfile } from '../settings'
 import type { Cuttable } from '../types'
 import { generateCity, roadCentres } from './city'
 import { Birds, Smoke, Traffic } from './life'
-import { NightSky, roadsterMesh, skylineRing, SkyTraffic } from './neon'
+import { NightSky, roadsterMesh, skylineRing, SkyTraffic, StuntSmoke } from './neon'
 import { Clouds, mountainRing, SkyDome, sunDirection, sunDisc } from './sky'
 
 export const CITY_SEED = 1337
@@ -75,7 +75,14 @@ export function buildEnvironment(
     o.mesh.castShadow = o.mesh.userData.kind !== 'ground'
   }
   if (map === 'neon') {
-    traffic = new Traffic(scene, CITY_SEED, roadCentres(), quality.traffic, onMove, { make: roadsterMesh, stunts: true })
+    // Roadsters hop and turn over on air jets that blow out smoke.
+    const jetSmoke = new StuntSmoke(scene)
+    traffic = new Traffic(scene, CITY_SEED, roadCentres(), quality.traffic, onMove, {
+      make: roadsterMesh,
+      stunts: true,
+      onThrust: (m, jets, dt) => jetSmoke.emit(m, jets, dt),
+    })
+    updates.push((dt) => jetSmoke.update(dt))
     const flyers = new SkyTraffic(scene, CITY_SEED, quality.flyers, onMove)
     movers.push(...flyers.objects)
     updates.push((dt) => flyers.update(dt))

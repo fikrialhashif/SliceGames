@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { CITY_SIZE } from '../config'
 import type { Cuttable } from '../types'
 import { mulberry32 } from './city'
-import { stuntPose, STUNT_TIME, TRICKS, type Trick } from './neon'
+import { stuntPose, STUNT_TIME, thrustJets, TRICKS, type Jet, type Trick } from './neon'
 import { carMesh } from './street'
 
 const m4 = new THREE.Matrix4()
@@ -286,6 +286,8 @@ export interface TrafficOptions {
   make?: (rand: () => number) => THREE.Mesh
   /** cars hop now and then and turn over in the air (neon roadsters) */
   stunts?: boolean
+  /** each frame of a stunt: the air jets driving it (for the smoke) */
+  onThrust?: (mesh: THREE.Mesh, jets: Jet[], dt: number) => void
 }
 
 const STUNT_GAP_MIN = 4
@@ -306,12 +308,14 @@ export class Traffic {
   private drivers: Driver[] = []
   private readonly onMove: (mesh: THREE.Mesh) => void
   private readonly stunts: boolean
+  private readonly onThrust: TrafficOptions['onThrust']
   private readonly rand: () => number
 
   constructor(scene: THREE.Scene, seed: number, roads: number[], n = 10, onMove: (mesh: THREE.Mesh) => void = () => {}, opts: TrafficOptions = {}) {
     const rand = mulberry32(seed)
     this.rand = mulberry32(seed + 1)
     this.stunts = opts.stunts ?? false
+    this.onThrust = opts.onThrust
     const make = opts.make ?? carMesh
     this.onMove = onMove
     const half = CITY_SIZE / 2
@@ -396,6 +400,8 @@ export class Traffic {
     qTrick.setFromEuler(eTrick.set(pose.roll, pose.yaw, pose.pitch))
     m.quaternion.copy(qYaw).multiply(qTrick)
     m.position.y = pose.y
+    m.updateMatrixWorld()
+    this.onThrust?.(m, thrustJets(u, d.stunt.trick), dt)
     if (u >= 1) {
       m.position.y = 0
       m.quaternion.copy(qYaw)
