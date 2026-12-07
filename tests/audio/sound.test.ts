@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collapseLayers, layerEnd, sliceLayers, whooshLayers, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, layerEnd, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -63,4 +63,23 @@ test('a collapse has crumbling bursts spread over time and only deep tones', () 
   expect(crumbs.length).toBeGreaterThanOrEqual(4)
   expect(Math.max(...crumbs.map((l) => l.delay))).toBeGreaterThan(0.5)
   for (const l of c) if (l.source === 'sine') expect(Math.max(l.freqFrom, l.freqTo)).toBeLessThan(100)
+})
+
+test('the recorded swing gets louder and a touch higher for faster swipes, within safe limits', () => {
+  const slow = whooshSampleParams(2, 0.5)
+  const fast = whooshSampleParams(12, 0.5)
+  expect(fast.gain).toBeGreaterThan(slow.gain)
+  expect(fast.rate).toBeGreaterThan(slow.rate)
+  for (const v of [0, 50, Number.NaN])
+    for (const r of [0, 1]) {
+      const p = whooshSampleParams(v, r)
+      expect(p.gain).toBeGreaterThan(0)
+      expect(p.gain).toBeLessThanOrEqual(1)
+      expect(p.rate).toBeGreaterThanOrEqual(0.9)
+      expect(p.rate).toBeLessThanOrEqual(1.15)
+    }
+})
+
+test('the recorded swing varies slightly so repeats do not sound identical', () => {
+  expect(whooshSampleParams(6, 0).rate).not.toBe(whooshSampleParams(6, 1).rate)
 })

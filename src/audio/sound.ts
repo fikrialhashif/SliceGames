@@ -47,6 +47,19 @@ export function whooshLayers(speed: number): NoiseLayer[] {
   ]
 }
 
+/** Silence at the start of the recorded swing file (s), skipped so it plays without delay. */
+export const WHOOSH_SAMPLE_OFFSET_S = 0.04
+
+/**
+ * Playback of the recorded swing: faster swipes are louder and a touch higher;
+ * `rand` (0..1) adds a small pitch wobble so repeats don't sound identical.
+ */
+export function whooshSampleParams(speed: number, rand: number): { gain: number; rate: number } {
+  const k = speedK(speed)
+  const r = Math.min(1, Math.max(0, Number.isFinite(rand) ? rand : 0.5))
+  return { gain: 0.6 + 0.4 * k, rate: 0.95 + 0.1 * k + (r - 0.5) * 0.06 }
+}
+
 /**
  * Blade through an object: a sharp "krak" of a few very short splintering
  * bursts, a short tearing tail and a soft low thump for weight. Noise only:
@@ -96,6 +109,7 @@ export class SlashSound {
   private readonly ctx: AudioContext
   private readonly out: GainNode
   private readonly noise: AudioBuffer
+  private whooshSample: AudioBuffer | null = null
   muted = false
 
   constructor(ctx: AudioContext) {
@@ -115,9 +129,27 @@ export class SlashSound {
     this.out.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.02)
   }
 
-  /** Air whoosh of the blade, on every swipe. */
+  /** Load the recorded swing; until it is ready (or if it fails) a synthesised one is used. */
+  async loadWhoosh(url: string): Promise<void> {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`${url}: ${res.status}`)
+    this.whooshSample = await this.ctx.decodeAudioData(await res.arrayBuffer())
+  }
+
+  /** Blade swing, on every swipe. */
   whoosh(speed: number): void {
-    this.play(whooshLayers(speed))
+    if (!this.whooshSample) {
+      this.play(whooshLayers(speed))
+      return
+    }
+    const p = whooshSampleParams(speed, Math.random())
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.whooshSample
+    src.playbackRate.value = p.rate
+    const g = this.ctx.createGain()
+    g.gain.value = p.gain
+    src.connect(g).connect(this.out)
+    src.start(this.ctx.currentTime, WHOOSH_SAMPLE_OFFSET_S)
   }
 
   /** Sharp crack when the blade cuts something. */

@@ -12,6 +12,7 @@ async function start(): Promise<void> {
       const ctx = new AudioContext()
       void ctx.resume()
       sound = new SlashSound(ctx)
+      sound.loadWhoosh(`${import.meta.env.BASE_URL}sfx/blade-slice.mp3`).catch((e) => console.warn('Suara kibasan gagal dimuat, pakai suara sintetis:', e))
     } catch (e) {
       console.warn('Audio unavailable', e)
     }
