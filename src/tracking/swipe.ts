@@ -1,4 +1,4 @@
-import { SWIPE_COOLDOWN_S, SWIPE_LOSS_GRACE_S, SWIPE_MIN_SPEED, SWIPE_WINDOW_S } from '../config'
+import { SWIPE_COOLDOWN_S, SWIPE_LOSS_GRACE_S, SWIPE_MIN_LENGTH, SWIPE_MIN_SPEED, SWIPE_WINDOW_S } from '../config'
 import type { Swipe, Vec2 } from '../types'
 
 type Sample = { p: Vec2; t: number }
@@ -59,9 +59,12 @@ export class SwipeDetector {
     return this.emit(p, tSec)
   }
 
-  private emit(to: Vec2, tSec: number): Swipe {
-    const swipe: Swipe = { from: this.strokeStart!, to: { ...to }, speed: this.peakSpeed }
+  /** End the stroke; strokes shorter than SWIPE_MIN_LENGTH are twitches and give null. */
+  private emit(to: Vec2, tSec: number): Swipe | null {
+    const from = this.strokeStart!
+    const swipe: Swipe = { from, to: { ...to }, speed: this.peakSpeed }
     this.clear()
+    if (dist(from, to) < SWIPE_MIN_LENGTH) return null
     this.cooldownUntil = tSec + SWIPE_COOLDOWN_S
     return swipe
   }

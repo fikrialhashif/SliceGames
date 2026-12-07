@@ -10,10 +10,11 @@ import { PieceManager } from './slicing/pieceManager'
 import { inReach } from './slicing/targets'
 import { HandHold } from './tracking/handHold'
 import type { HandTracker } from './tracking/handTracker'
-import { OneEuroFilter } from './tracking/oneEuro'
 import { isSlashSign } from './tracking/sign'
+import { LandmarkSmoother } from './tracking/smoother'
 import { SwipeDetector } from './tracking/swipe'
 import type { Landmark } from './types'
+import { startLoop } from './loop'
 import * as overlay from './ui/overlay'
 import { generateCity } from './world/city'
 import { Debris, Shake } from './world/effects'
@@ -21,21 +22,6 @@ import { Highlighter } from './world/highlight'
 
 const CITY_SEED = 1337
 const SKY = 0xa8d4f0
-
-/** Per-landmark, per-axis One Euro smoothing; reset when the hand is lost. */
-class LandmarkSmoother {
-  private readonly f = Array.from({ length: 21 * 3 }, () => new OneEuroFilter())
-  smooth(lm: Landmark[], t: number): Landmark[] {
-    return lm.map((p, i) => ({
-      x: this.f[i * 3].filter(p.x, t),
-      y: this.f[i * 3 + 1].filter(p.y, t),
-      z: this.f[i * 3 + 2].filter(p.z, t),
-    }))
-  }
-  reset(): void {
-    this.f.forEach((f) => f.reset())
-  }
-}
 
 /** Build the 3D world and run the game loop. */
 export async function startGame(video: HTMLVideoElement, tracker: HandTracker, sound: SlashSound | null): Promise<void> {
@@ -159,7 +145,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       trackFrames = renderFrames = 0
       fpsWindow = now
     }
-    requestAnimationFrame(frame)
   }
-  requestAnimationFrame(frame)
+  startLoop(frame)
 }

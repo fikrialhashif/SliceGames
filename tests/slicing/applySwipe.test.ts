@@ -71,10 +71,9 @@ test('a falling piece can be cut again and is replaced in the piece manager', as
   const firstHalves = w.objects.map((o) => o.mesh)
   expect(w.pieces.count()).toBe(2)
   expect(applySwipe(w, H, cam(), 2)).toBe(2)
-  // Each standing half → grounded stub (static) + falling top (dynamic); old halves forgotten.
+  // Halves of falling pieces stay dynamic; old halves forgotten.
   expect(w.objects).toHaveLength(4)
-  expect(w.objects.filter((o) => o.dynamic)).toHaveLength(2)
-  expect(w.pieces.count()).toBe(2)
+  expect(w.pieces.count()).toBe(4)
   for (const m of firstHalves) expect(w.objects.some((o) => o.mesh === m)).toBe(false)
 })
 
@@ -146,4 +145,12 @@ test('onCut reports a point on the cut, the object colour and its size', async (
   expect(cuts[0].point.z).toBeCloseTo(-20, 0)
   expect(cuts[0].color.getHex()).toBe(0x336699)
   expect(cuts[0].size).toBeGreaterThan(20)
+})
+
+test('cutting a falling piece keeps both halves dynamic (no frozen static debris)', async () => {
+  const { w } = await setup([tower(0, -20)])
+  applySwipe(w, V, cam(), 0)
+  applySwipe(w, H, cam(), 1)
+  expect(w.objects.every((o) => o.dynamic)).toBe(true)
+  expect(w.pieces.count()).toBe(4)
 })

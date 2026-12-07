@@ -33,7 +33,13 @@ async function start(): Promise<void> {
     overlay.showLoading('Pelacak tangan gagal dimuat. Muat ulang halaman untuk mencoba lagi.')
     return
   }
-  await startGame(cam.video, tracker, sound)
+  try {
+    await startGame(cam.video, tracker, sound)
+  } catch (e) {
+    console.error(e)
+    overlay.showLoading('Game gagal dimuat (grafis 3D atau physics tidak didukung). Coba Chrome/Edge terbaru lalu muat ulang halaman.')
+    return
+  }
   overlay.hide()
 }
 

@@ -88,7 +88,8 @@ export function applySwipe(
     detach(w, target.mesh, target.dynamic)
     const boxPos = new THREE.Box3().setFromObject(halves.positive)
     const boxNeg = new THREE.Box3().setFromObject(halves.negative)
-    const fall = decideFall(boxPos, boxNeg)
+    // Halves of a falling piece keep falling (a grounded half would freeze as permanent debris).
+    const fall = target.dynamic ? { aDynamic: true, bDynamic: true, pushApart: false } : decideFall(boxPos, boxNeg)
     const parts: [THREE.Mesh, THREE.Box3, boolean, number][] = [
       [halves.positive, boxPos, fall.aDynamic, 1],
       [halves.negative, boxNeg, fall.bDynamic, -1],

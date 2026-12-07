@@ -58,3 +58,8 @@ export const SWIPE_LOSS_GRACE_S = 0.2
 export const HAND_MIN_CONFIDENCE = 0.3
 /** Pieces fade out over this many seconds at the end of their life. */
 export const PIECE_FADE_S = 1
+/** A swipe shorter than this (screen NDC) is a twitch, not a cut. */
+export const SWIPE_MIN_LENGTH = 0.15
+/** One Euro filter for landmarks (normalised 0..1 units): base cutoff (Hz) and speed coefficient. */
+export const ONE_EURO_MIN_CUTOFF = 1.5
+export const ONE_EURO_BETA = 10

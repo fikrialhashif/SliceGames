@@ -111,3 +111,11 @@ test('reset clears an in-progress stroke', () => {
   const b = hold(d, { x: 0, y: 0 }, a.t, 10)
   expect([...a.out, ...b.out]).toHaveLength(0)
 })
+
+test('a tiny fast twitch right after making the sign does not cut', () => {
+  const d = new SwipeDetector()
+  const h = hold(d, { x: 0, y: 0 }, 0, 5, false)
+  const out = [d.push({ x: 0, y: 0 }, h.t + DT, true), d.push({ x: 0.06, y: 0 }, h.t + 2 * DT, true)]
+  const b = hold(d, { x: 0.06, y: 0 }, h.t + 2 * DT, 10)
+  expect([...out.filter(Boolean), ...b.out]).toHaveLength(0)
+})
