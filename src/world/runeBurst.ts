@@ -3,27 +3,65 @@ import { mulberry32 } from './city'
 
 /** Seconds a rune burst stays on screen. */
 export const RUNE_LIFE_S = 1.4
-const OPEN_S = 0.18
 export const RUNE_MIN_RADIUS = 6
 export const RUNE_MAX_RADIUS = 40
+const OPEN_S = 0.22
 const FADE_FROM = 0.55
+const WAVE2_DELAY_S = 0.12
+const FLARE_S = 0.5
 
-export type RuneAnim = { scale: number; opacity: number; spin: number; wave: number; waveOpacity: number }
+/** Purple palette: light lavender line tint, deep violet aura and glow. */
+const LINE_TINT = 0xe2c4ff
+const WAVE_TINT = 0xb57cff
+const FLARE_TINT = 0xf0d8ff
+const AURA_TINT = 0x9b3dff
+const GLOW = '#a24bff'
+
+export type RuneAnim = {
+  /** Circle size (1 = full radius), snapping open with a small overshoot. */
+  scale: number
+  opacity: number
+  spin: number
+  wave: number
+  waveOpacity: number
+  wave2: number
+  wave2Opacity: number
+  /** Centre flare brightness (0..1) and its size. */
+  flare: number
+  flareScale: number
+  /** Breathing aura opacity (0..1). */
+  aura: number
+}
+
+/** Ease-out with overshoot (goes a little past 1, settles at 1). */
+function backOut(x: number): number {
+  const c1 = 1.70158
+  const c3 = c1 + 1
+  return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2
+}
 
 /**
- * Burst timeline: the circle snaps open in OPEN_S (scale → 1), keeps spinning
- * (fast, then slower), holds, then fades; a shockwave ring races outward ahead of it.
+ * Burst timeline: a bright centre flare pops, the circle snaps open with a
+ * little overshoot and keeps spinning (fast, then slower) inside a breathing
+ * aura, two shockwaves race outward, then everything fades.
  */
 export function runeAnim(age: number, life: number): RuneAnim {
   const t = Math.min(1, Math.max(0, age / life))
   const open = Math.min(1, age / OPEN_S)
   const fade = t < FADE_FROM ? 1 : Math.max(0, 1 - (t - FADE_FROM) / (1 - FADE_FROM))
+  const opacity = t >= 1 ? 0 : Math.min(1, age / 0.05) * fade
+  const a2 = age - WAVE2_DELAY_S
   return {
-    scale: 0.2 + 0.8 * (1 - (1 - open) ** 3),
-    opacity: t >= 1 ? 0 : Math.min(1, age / 0.05) * fade,
+    scale: 0.2 + 0.8 * backOut(open),
+    opacity,
     spin: 0.6 * age + 2.5 * (1 - Math.exp(-6 * age)),
     wave: 0.3 + 2.2 * (1 - Math.exp(-7 * age)),
     waveOpacity: Math.max(0, 1 - age / (life * 0.5)),
+    wave2: a2 < 0 ? 0.3 : 0.3 + 1.8 * (1 - Math.exp(-6 * a2)),
+    wave2Opacity: a2 < 0 ? 0 : Math.max(0, 1 - a2 / (life * 0.5)),
+    flare: age < FLARE_S ? (1 - age / FLARE_S) ** 1.5 : 0,
+    flareScale: 0.6 + 1.2 * (1 - Math.exp(-10 * age)),
+    aura: opacity * (0.75 + 0.2 * Math.sin(age * 9)),
   }
 }
 
@@ -58,49 +96,148 @@ export function runeGlyphs(seed: number, n: number): Glyph[] {
   return out
 }
 
-type Burst = { group: THREE.Group; outer: THREE.Mesh; inner: THREE.Mesh; wave: THREE.Mesh; age: number; radius: number }
+type Spark = { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: number; size: number; age: number; life: number; color: THREE.Color }
+
+const SPARK_DARK = new THREE.Color(0xa24bff)
+const SPARK_LIGHT = new THREE.Color(0xf4e6ff)
+
+/** Glowing violet crystal shards flung outward from a rune, in the screen plane. */
+export class RuneSparks {
+  readonly mesh: THREE.InstancedMesh
+  private readonly max: number
+  private parts: Spark[] = []
+  private readonly m = new THREE.Matrix4()
+  private readonly q = new THREE.Quaternion()
+  private readonly s = new THREE.Vector3()
+
+  constructor(scene: THREE.Scene, max = 240) {
+    this.max = max
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false })
+    this.mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), mat, max)
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3)
+    this.mesh.count = 0
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 25
+    scene.add(this.mesh)
+  }
+
+  spawn(at: THREE.Vector3, radius: number, camera: THREE.Camera, n: number): void {
+    const q = camera.getWorldQuaternion(new THREE.Quaternion())
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q)
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q)
+    for (let i = 0; i < n; i++) {
+      if (this.parts.length >= this.max) this.parts.shift()
+      const a = Math.random() * Math.PI * 2
+      const dir = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a))
+      this.parts.push({
+        pos: at.clone().addScaledVector(dir, radius * (0.3 + 0.7 * Math.random())),
+        vel: dir.multiplyScalar(radius * (0.8 + 1.6 * Math.random())).addScaledVector(up, radius * 0.2 * Math.random()),
+        rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0),
+        spin: 4 + Math.random() * 8,
+        size: radius * (0.025 + 0.035 * Math.random()),
+        age: 0,
+        life: 0.7 + 0.6 * Math.random(),
+        color: SPARK_DARK.clone().lerp(SPARK_LIGHT, Math.random()),
+      })
+    }
+    this.sync()
+  }
+
+  update(dt: number): void {
+    const drag = Math.exp(-2.5 * dt)
+    for (const p of this.parts) {
+      p.age += dt
+      p.pos.addScaledVector(p.vel, dt)
+      p.vel.multiplyScalar(drag)
+      p.rot.x += p.spin * dt
+      p.rot.y += p.spin * 0.7 * dt
+    }
+    this.parts = this.parts.filter((p) => p.age < p.life)
+    this.sync()
+  }
+
+  count(): number {
+    return this.parts.length
+  }
+
+  /** Distances of the sparks from a point (for tests). */
+  distances(from: THREE.Vector3): number[] {
+    return this.parts.map((p) => p.pos.distanceTo(from))
+  }
+
+  positions(): THREE.Vector3[] {
+    return this.parts.map((p) => p.pos.clone())
+  }
+
+  private sync(): void {
+    this.parts.forEach((p, i) => {
+      const k = p.age / p.life
+      this.s.setScalar(p.size * (k < 0.6 ? 1 : (1 - k) / 0.4))
+      this.m.compose(p.pos, this.q.setFromEuler(p.rot), this.s)
+      this.mesh.setMatrixAt(i, this.m)
+      this.mesh.setColorAt(i, p.color)
+    })
+    this.mesh.count = this.parts.length
+    this.mesh.instanceMatrix.needsUpdate = true
+    this.mesh.instanceColor!.needsUpdate = true
+  }
+}
+
+export type RuneTextures = { outer: THREE.Texture; band: THREE.Texture; inner: THREE.Texture; aura: THREE.Texture; flare: THREE.Texture }
+
+type Layers = { aura: THREE.Mesh; wave: THREE.Mesh; wave2: THREE.Mesh; outer: THREE.Mesh; band: THREE.Mesh; inner: THREE.Mesh; flare: THREE.Mesh }
+type Burst = Layers & { group: THREE.Group; age: number; radius: number }
+
+const LAYER_ORDER: (keyof Layers)[] = ['aura', 'wave', 'wave2', 'outer', 'band', 'inner', 'flare']
 
 /**
- * Huge glowing rune circles that burst open where a cut lands: an outer glyph
- * ring and an inner star counter-rotating, plus a shockwave ring. Facing the
- * camera, drawn over everything. A small pool, oldest replaced.
+ * Huge glowing violet rune circles that burst open where a cut lands: a
+ * breathing purple aura, an outer glyph ring, a middle band and a star core
+ * spinning at different speeds, a centre flare, two shockwaves and a spray of
+ * crystal sparks. Facing the screen, drawn over everything. Pooled.
  */
 export class RuneBursts {
+  readonly sparks: RuneSparks
   private readonly pool: Burst[] = []
-  private readonly mats: THREE.MeshBasicMaterial[] = []
 
-  constructor(scene: THREE.Scene, outerTex: THREE.Texture, innerTex: THREE.Texture, max = 4) {
+  constructor(scene: THREE.Scene, tex: RuneTextures, max = 4) {
+    this.sparks = new RuneSparks(scene)
     const plane = new THREE.PlaneGeometry(2, 2)
     const ring = new THREE.RingGeometry(0.94, 1, 64)
-    const common = { transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, color: 0xffe3a0 }
+    const common = { transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }
+    const mat = (color: number, map?: THREE.Texture) => new THREE.MeshBasicMaterial({ ...common, color, map: map ?? null })
     for (let i = 0; i < max; i++) {
-      const outerMat = new THREE.MeshBasicMaterial({ ...common, map: outerTex })
-      const innerMat = new THREE.MeshBasicMaterial({ ...common, map: innerTex })
-      const waveMat = new THREE.MeshBasicMaterial({ ...common, color: 0xfff6dc })
-      this.mats.push(outerMat, innerMat, waveMat)
-      const outer = new THREE.Mesh(plane, outerMat)
-      const inner = new THREE.Mesh(plane, innerMat)
-      const wave = new THREE.Mesh(ring, waveMat)
-      outer.renderOrder = 20
-      inner.renderOrder = 21
-      wave.renderOrder = 19
+      const layers: Layers = {
+        aura: new THREE.Mesh(plane, mat(AURA_TINT, tex.aura)),
+        wave: new THREE.Mesh(ring, mat(WAVE_TINT)),
+        wave2: new THREE.Mesh(ring, mat(WAVE_TINT)),
+        outer: new THREE.Mesh(plane, mat(LINE_TINT, tex.outer)),
+        band: new THREE.Mesh(plane, mat(LINE_TINT, tex.band)),
+        inner: new THREE.Mesh(plane, mat(LINE_TINT, tex.inner)),
+        flare: new THREE.Mesh(plane, mat(FLARE_TINT, tex.flare)),
+      }
       const group = new THREE.Group()
-      group.add(wave, outer, inner)
+      LAYER_ORDER.forEach((k, j) => {
+        layers[k].renderOrder = 18 + j
+        group.add(layers[k])
+      })
       group.visible = false
       scene.add(group)
-      this.pool.push({ group, outer, inner, wave, age: Infinity, radius: 1 })
+      this.pool.push({ ...layers, group, age: Infinity, radius: 1 })
     }
   }
 
-  spawn(at: THREE.Vector3, size: number): void {
+  spawn(at: THREE.Vector3, size: number, camera: THREE.Camera): void {
     const b = this.pool.find((p) => p.age >= RUNE_LIFE_S) ?? this.pool.reduce((a, p) => (p.age > a.age ? p : a))
     b.age = 0
     b.radius = runeRadius(size)
     b.group.position.copy(at)
     b.group.visible = true
+    this.sparks.spawn(at, b.radius, camera, 48)
   }
 
   update(dt: number, camera: THREE.Camera): void {
+    this.sparks.update(dt)
     const q = camera.getWorldQuaternion(new THREE.Quaternion())
     for (const b of this.pool) {
       if (b.age >= RUNE_LIFE_S) continue
@@ -110,15 +247,20 @@ export class RuneBursts {
         continue
       }
       const a = runeAnim(b.age, RUNE_LIFE_S)
+      const R = b.radius
       b.group.quaternion.copy(q)
-      b.outer.scale.setScalar(b.radius * a.scale)
-      b.outer.rotation.z = a.spin
-      b.inner.scale.setScalar(b.radius * 0.62 * a.scale)
-      b.inner.rotation.z = -1.6 * a.spin
-      b.wave.scale.setScalar(b.radius * a.wave)
-      ;(b.outer.material as THREE.MeshBasicMaterial).opacity = a.opacity
-      ;(b.inner.material as THREE.MeshBasicMaterial).opacity = a.opacity
-      ;(b.wave.material as THREE.MeshBasicMaterial).opacity = 0.8 * a.waveOpacity
+      const set = (m: THREE.Mesh, scale: number, rot: number, opacity: number) => {
+        m.scale.setScalar(scale)
+        m.rotation.z = rot
+        ;(m.material as THREE.MeshBasicMaterial).opacity = opacity
+      }
+      set(b.aura, R * 1.7 * a.scale, 0, 0.75 * a.aura)
+      set(b.wave, R * a.wave, 0, 0.8 * a.waveOpacity)
+      set(b.wave2, R * a.wave2, 0, 0.6 * a.wave2Opacity)
+      set(b.outer, R * a.scale, a.spin, a.opacity)
+      set(b.band, R * 0.8 * a.scale, -0.7 * a.spin, a.opacity)
+      set(b.inner, R * 0.58 * a.scale, -1.6 * a.spin, a.opacity)
+      set(b.flare, R * 0.9 * a.flareScale, 0.3 * a.spin, a.flare)
     }
   }
 
@@ -128,7 +270,7 @@ export class RuneBursts {
 
   /** All layer meshes (for tests); a layer shows when its burst group is visible. */
   meshes(): THREE.Mesh[] {
-    return this.pool.flatMap((b) => [b.outer, b.inner, b.wave])
+    return this.pool.flatMap((b) => LAYER_ORDER.map((k) => b[k]))
   }
 
   /** Make every layer drawable (true) so its shaders compile at start, then hide again (false). */
@@ -140,19 +282,26 @@ export class RuneBursts {
   }
 }
 
-/** Gold-white strokes with a warm glow on a transparent canvas texture. */
+/**
+ * Light lines with a strong violet glow on a transparent 512² canvas texture
+ * (origin at the centre): drawn twice, a deep violet glowing pass so the lines
+ * stand out against a bright sky, then the bright core on top.
+ */
 function canvasTexture(draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = c.height = 512
   const g = c.getContext('2d')!
   g.translate(256, 256)
-  g.strokeStyle = '#fffaf0'
-  g.fillStyle = '#fffaf0'
-  g.shadowColor = '#ff9a2e'
-  g.shadowBlur = 14
   g.lineCap = 'round'
   g.lineJoin = 'round'
-  draw(g)
+  for (const [color, blur] of [[GLOW, 26], ['#fff7ff', 8]] as const) {
+    g.save()
+    g.strokeStyle = g.fillStyle = color
+    g.shadowColor = GLOW
+    g.shadowBlur = blur
+    draw(g)
+    g.restore()
+  }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   return t
@@ -165,56 +314,107 @@ const circle = (g: CanvasRenderingContext2D, r: number, w: number) => {
   g.stroke()
 }
 
-/** Outer ring of glyphs and ticks, and the inner star, drawn once. */
-export function makeRuneTextures(): { outer: THREE.CanvasTexture; inner: THREE.CanvasTexture } {
+/** Glyphs evenly around a ring at radius r, each w × h px. */
+function glyphRing(g: CanvasRenderingContext2D, glyphs: Glyph[], r: number, w: number, h: number, lineWidth: number): void {
+  g.lineWidth = lineWidth
+  glyphs.forEach((gl, i) => {
+    g.save()
+    g.rotate((i / glyphs.length) * Math.PI * 2)
+    g.translate(0, -r)
+    for (const [x1, y1, x2, y2] of gl) {
+      g.beginPath()
+      g.moveTo(x1 * w, y1 * h)
+      g.lineTo(x2 * w, y2 * h)
+      g.stroke()
+    }
+    g.restore()
+  })
+}
+
+/** Regular polygon / star through `points` vertices at radius r, visiting every `step`-th. */
+function star(g: CanvasRenderingContext2D, points: number, step: number, r: number, rot: number, w: number): void {
+  g.lineWidth = w
+  g.beginPath()
+  for (let k = 0; k <= points; k++) {
+    const a = rot + ((k * step) / points) * Math.PI * 2
+    g[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r)
+  }
+  g.stroke()
+}
+
+/** All rune textures (outer glyph ring, middle band, star core, aura, flare), drawn once. */
+export function makeRuneTextures(): RuneTextures {
   const outer = canvasTexture((g) => {
-    circle(g, 238, 7)
-    circle(g, 224, 2.5)
+    circle(g, 240, 8)
+    circle(g, 226, 2.5)
     circle(g, 172, 2.5)
-    circle(g, 158, 5)
+    circle(g, 160, 5)
     g.lineWidth = 2
-    for (let i = 0; i < 72; i++) {
-      const a = (i / 72) * Math.PI * 2
-      const r0 = i % 6 === 0 ? 150 : 158
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2
+      const r0 = i % 8 === 0 ? 146 : 154
       g.beginPath()
       g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0)
-      g.lineTo(Math.cos(a) * 144, Math.sin(a) * 144)
+      g.lineTo(Math.cos(a) * 160, Math.sin(a) * 160)
       g.stroke()
     }
-    const glyphs = runeGlyphs(1337, 16)
-    g.lineWidth = 4
-    glyphs.forEach((gl, i) => {
-      g.save()
-      g.rotate((i / glyphs.length) * Math.PI * 2)
-      g.translate(0, -198)
-      for (const [x1, y1, x2, y2] of gl) {
-        g.beginPath()
-        g.moveTo(x1 * 11, y1 * 15)
-        g.lineTo(x2 * 11, y2 * 15)
-        g.stroke()
-      }
-      g.restore()
-    })
-  })
-  const inner = canvasTexture((g) => {
-    circle(g, 236, 5)
-    g.lineWidth = 5
-    for (const off of [0, Math.PI]) {
+    glyphRing(g, runeGlyphs(1337, 18), 199, 10, 15, 4)
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2
       g.beginPath()
-      for (let k = 0; k <= 3; k++) {
-        const a = off + (k / 3) * Math.PI * 2 - Math.PI / 2
-        g[k ? 'lineTo' : 'moveTo'](Math.cos(a) * 232, Math.sin(a) * 232)
-      }
-      g.stroke()
-    }
-    circle(g, 116, 3)
-    circle(g, 60, 6)
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 - Math.PI / 2
-      g.beginPath()
-      g.arc(Math.cos(a) * 116, Math.sin(a) * 116, 9, 0, Math.PI * 2)
+      g.arc(Math.cos(a) * 240, Math.sin(a) * 240, 10, 0, Math.PI * 2)
       g.fill()
     }
   })
-  return { outer, inner }
+  const band = canvasTexture((g) => {
+    circle(g, 250, 3)
+    circle(g, 214, 3)
+    glyphRing(g, runeGlyphs(4242, 28), 232, 6, 9, 2.5)
+    star(g, 8, 3, 210, 0, 2.5)
+  })
+  const inner = canvasTexture((g) => {
+    circle(g, 240, 6)
+    star(g, 6, 2, 236, -Math.PI / 2, 5)
+    star(g, 6, 1, 236, -Math.PI / 2, 2)
+    circle(g, 120, 3)
+    circle(g, 70, 7)
+    circle(g, 40, 2)
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 - Math.PI / 2
+      g.beginPath()
+      g.arc(Math.cos(a) * 120, Math.sin(a) * 120, 11, 0, Math.PI * 2)
+      g.fill()
+    }
+  })
+  const aura = canvasTexture((g) => {
+    g.shadowBlur = 0
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, 256)
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)')
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.55)')
+    grad.addColorStop(0.7, 'rgba(255,255,255,0.18)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(-256, -256, 512, 512)
+  })
+  const flare = canvasTexture((g) => {
+    const core = g.createRadialGradient(0, 0, 0, 0, 0, 90)
+    core.addColorStop(0, 'rgba(255,255,255,1)')
+    core.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = core
+    g.fillRect(-90, -90, 180, 180)
+    g.fillStyle = '#fff7ff'
+    for (let k = 0; k < 12; k++) {
+      const long = k % 2 === 0 ? 250 : 150
+      g.save()
+      g.rotate((k / 12) * Math.PI * 2)
+      g.beginPath()
+      g.moveTo(-7, 0)
+      g.lineTo(0, -long)
+      g.lineTo(7, 0)
+      g.closePath()
+      g.fill()
+      g.restore()
+    }
+  })
+  return { outer, band, inner, aura, flare }
 }

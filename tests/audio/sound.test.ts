@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collapseLayers, layerEnd, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -82,4 +82,22 @@ test('the recorded swing gets louder and a touch higher for faster swipes, withi
 
 test('the recorded swing varies slightly so repeats do not sound identical', () => {
   expect(whooshSampleParams(6, 0).rate).not.toBe(whooshSampleParams(6, 1).rate)
+})
+
+test('the rune boom is a deep, sudden blast that rolls on for about a second', () => {
+  const b = runeBoomLayers(20)
+  expect(Math.min(...b.map((l) => l.delay))).toBe(0)
+  const sub = b.filter((l) => l.source === 'sine')
+  expect(sub.length).toBeGreaterThan(0)
+  for (const l of sub) {
+    expect(Math.max(l.freqFrom, l.freqTo)).toBeLessThan(120)
+    expect(l.attack).toBeLessThanOrEqual(0.01)
+  }
+  expect(Math.max(...b.map(layerEnd))).toBeGreaterThanOrEqual(1)
+  expect(Math.max(...b.map(layerEnd))).toBeLessThan(2.5)
+})
+
+test('a bigger rune booms louder, never clipping', () => {
+  expect(loud(runeBoomLayers(35))).toBeGreaterThan(loud(runeBoomLayers(3)))
+  for (const l of runeBoomLayers(1000)) expect(l.gain).toBeLessThanOrEqual(1)
 })

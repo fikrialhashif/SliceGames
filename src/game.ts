@@ -96,8 +96,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const highlighter = new Highlighter()
   const debris = new Debris(scene)
   const dust = new Dust(scene)
-  const runeTex = makeRuneTextures()
-  const runes = new RuneBursts(scene, runeTex.outer, runeTex.inner)
+  const runes = new RuneBursts(scene, makeRuneTextures())
   const biggestAt = new THREE.Vector3()
   const box = new THREE.Box3()
   const boxSize = new THREE.Vector3()
@@ -233,7 +232,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         })
         if (cut > 0) {
           cuts++
-          runes.spawn(biggestAt, biggest)
+          runes.spawn(biggestAt, biggest, camera)
+          sound?.runeBoom(biggest)
           overlay.flashScreen(Math.min(0.55, 0.2 + biggest / 80))
           obstacles = obstacleBoxes(world.objects)
           sound?.hit(cut)

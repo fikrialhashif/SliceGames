@@ -104,6 +104,33 @@ export function collapseLayers(size: number): SoundLayer[] {
   ]
 }
 
+/**
+ * The rune circle bursting open: a deep falling sub-bass blast, a low noise
+ * thump with a short crack of air, a long rolling rumble and a faint magical
+ * sparkle. Bigger runes boom louder.
+ */
+export function runeBoomLayers(size: number): SoundLayer[] {
+  const s = Number.isFinite(size) ? Math.max(0, size) : 0
+  const k = Math.min(1, 0.4 + s / 40)
+  const sine = (freqFrom: number, freqTo: number, gain: number, attack: number, decay: number): ToneLayer => ({
+    source: 'sine',
+    freqFrom,
+    freqTo,
+    gain,
+    delay: 0,
+    attack,
+    decay,
+  })
+  return [
+    sine(95, 28, 0.95 * k, 0.004, 1.1),
+    sine(55, 24, 0.7 * k, 0.01, 1.4),
+    noise('lowpass', 900, 80, 0.7, 0.9 * k, 0, 0.003, 0.5),
+    noise('bandpass', 2500, 600, 0.8, 0.35 * k, 0, 0.002, 0.15),
+    noise('lowpass', 300, 60, 0.7, 0.5 * k, 0.05, 0.08, 1.5),
+    noise('highpass', 6000, 9000, 0.7, 0.12 * k, 0.05, 0.2, 0.6),
+  ]
+}
+
 /** Plays slash / blade-hit / collapse sounds. Create from a user gesture (autoplay rules). */
 export class SlashSound {
   private readonly ctx: AudioContext
@@ -160,6 +187,11 @@ export class SlashSound {
   /** Rumble of a piece (`size` m) hitting the ground, after `delay` seconds. */
   collapse(size: number, delay = 0): void {
     this.play(collapseLayers(size), delay)
+  }
+
+  /** Deep boom as a rune circle bursts open. */
+  runeBoom(size: number): void {
+    this.play(runeBoomLayers(size))
   }
 
   private play(layers: SoundLayer[], delay = 0): void {
