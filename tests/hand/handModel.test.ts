@@ -64,3 +64,43 @@ test('has 20 bone segments, low poly and flat shaded', () => {
     expect(b.geometry.attributes.position.count).toBeLessThan(100)
   }
 })
+
+test('a forearm starts at the wrist and runs away from the fingers, down toward the player', () => {
+  const h = new HandModel()
+  const c = cam()
+  h.update(SLASH_SIGN, { x: 0, y: 0 }, c, false)
+  h.group.updateMatrixWorld(true)
+  const wrist = h.joint(0).getWorldPosition(new THREE.Vector3())
+  const tip = h.joint(8).getWorldPosition(new THREE.Vector3())
+  const elbow = h.elbow.getWorldPosition(new THREE.Vector3())
+  expect(h.forearm.getWorldPosition(new THREE.Vector3()).distanceTo(wrist)).toBeLessThan(0.005)
+  expect(elbow.distanceTo(wrist)).toBeGreaterThan(0.2)
+  expect(elbow.distanceTo(tip)).toBeGreaterThan(wrist.distanceTo(tip))
+  expect(elbow.clone().project(c).y).toBeLessThan(wrist.clone().project(c).y)
+})
+
+test('the arm wears a sleeve in a different colour from the skin, low poly and flat shaded', () => {
+  const h = new HandModel()
+  h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
+  const skin = (h.forearm.material as THREE.MeshStandardMaterial).color.getHex()
+  for (const m of [h.sleeve, h.upperArm]) {
+    const mat = m.material as THREE.MeshStandardMaterial
+    expect(mat.color.getHex()).not.toBe(skin)
+    expect(mat.flatShading).toBe(true)
+    expect(m.geometry.attributes.position.count).toBeLessThan(100)
+    expect(m.visible).toBe(true)
+  }
+})
+
+test('the arm hides together with the hand', () => {
+  const h = new HandModel()
+  h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
+  h.update(null, { x: 0, y: 0 }, cam(), false)
+  let parent: THREE.Object3D | null = h.forearm
+  let shown = true
+  while (parent) {
+    shown &&= parent.visible
+    parent = parent.parent
+  }
+  expect(shown).toBe(false)
+})
