@@ -44,3 +44,7 @@ test('finishing is remembered, so it only runs on the first game', () => {
   expect(loadTutorialDone(broken)).toBe(false)
   expect(() => saveTutorialDone(broken, true)).not.toThrow()
 })
+
+test('tutorial steps are titled with the spell names', () => {
+  expect(TUTORIAL_STEPS.map((s) => s.title)).toEqual(['Corte Arcano', 'Bala Ígnea', 'Vacío Eterno', 'Ledakkan', 'Alzar Lumen', 'Golpe Ventis'])
+})

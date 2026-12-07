@@ -19,11 +19,11 @@ export interface Features {
 
 /** Names and short notes of the features, for Opsi and the pause menu. */
 export const FEATURE_INFO: { key: keyof Features; label: string; note: string }[] = [
-  { key: 'skillMeter', label: 'Indikator skill', note: 'Cincin di tombol skill: jeda tembak/hentak, isian blackhole, benda yang diangkat.' },
+  { key: 'skillMeter', label: 'Indikator skill', note: 'Cincin di tombol skill: jeda Bala Ígnea/Golpe Ventis, isian Vacío Eterno, benda yang diangkat Alzar Lumen.' },
   { key: 'tutorial', label: 'Tutorial', note: 'Panduan langkah demi langkah tiap skill saat pertama main.' },
   { key: 'photoMode', label: 'Mode foto', note: 'Tombol P membekukan layar tanpa HUD untuk menyimpan foto kehancuran.' },
   { key: 'cinematic', label: 'Replay sinematik', note: 'Saat gedung besar runtuh, waktu melambat dan kamera bergeser sejenak.' },
-  { key: 'music', label: 'Musik latar', note: 'Musik tiap map yang makin ramai saat combo tinggi atau blackhole terbuka.' },
+  { key: 'music', label: 'Musik latar', note: 'Musik tiap map yang makin ramai saat combo tinggi atau Vacío Eterno terbuka.' },
 ]
 
 export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true, music: true }

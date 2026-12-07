@@ -136,7 +136,7 @@ const HOLE_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh: telapak terbuka
   <circle cx="60" cy="10" r="5.5" fill="#0b0412" stroke="#e7c9ff" stroke-width="1.5"/>
 </svg>`
 
-const LIFT_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Angkat: jempol dan telunjuk dijepit, benda melayang di atasnya">
+const LIFT_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Alzar Lumen: jempol dan telunjuk dijepit, benda melayang di atasnya">
   <rect x="34" y="6" width="44" height="30" rx="4" fill="#8f86b8" stroke="#4d4670" stroke-width="3"/>
   <path d="M56 42v12M48 48l8-8 8 8" fill="none" stroke="#ffd25a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
@@ -151,7 +151,7 @@ const LIFT_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Angkat: jempol d
   <circle cx="50" cy="66" r="6" fill="#ffd25a"/>
 </svg>`
 
-const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Hentak: telapak terbuka didorong cepat ke arah kamera">
+const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: telapak terbuka didorong cepat ke arah kamera">
   <g fill="none" stroke="#ffd25a" stroke-width="4" stroke-linecap="round">
     <path d="M96 40a40 40 0 0 1 0 60"/><path d="M106 28a56 56 0 0 1 0 84"/>
   </g>
@@ -296,11 +296,11 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       body = `<div class="tt-keys">
           <kbd>W / S</kbd><span>Maju / mundur</span>
           <kbd>A / D</kbd><span>Putar badan</span>
-          <kbd>1</kbd><span>Skill Tebas</span>
-          <kbd>2</kbd><span>Skill Tembak</span>
-          <kbd>3</kbd><span>Skill Blackhole</span>
-          <kbd>4</kbd><span>Skill Angkat</span>
-          <kbd>5</kbd><span>Skill Hentak</span>
+          <kbd>1</kbd><span>Skill Corte Arcano</span>
+          <kbd>2</kbd><span>Skill Bala Ígnea</span>
+          <kbd>3</kbd><span>Skill Vacío Eterno</span>
+          <kbd>4</kbd><span>Skill Alzar Lumen</span>
+          <kbd>5</kbd><span>Skill Golpe Ventis</span>
           <kbd>Esc</kbd><span>Menu jeda & pengaturan</span>
           <kbd>P</kbd><span>Mode foto</span>
           <kbd>C</kbd><span>Kalibrasi sign</span>
@@ -309,11 +309,11 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <kbd>H</kbd><span>Panel debug tangan</span>
         </div>
         <div class="tt-signs">
-          <div class="tt-sign">${PINCH_SVG}<b>Tebas</b>Satukan ujung jempol dan telunjuk, tarik garis melintasi gedung (waktu melambat), lalu lepaskan untuk membelah.</div>
-          <div class="tt-sign">${GUN_SVG}<b>Tembak</b>Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.</div>
-          <div class="tt-sign">${HOLE_SVG}<b>Blackhole</b>Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik untuk memanggil blackhole. Genggam tangan untuk meledakkannya.</div>
-          <div class="tt-sign">${LIFT_SVG}<b>Angkat</b>Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar.</div>
-          <div class="tt-sign">${PUSH_SVG}<b>Hentak</b>Buka telapak ke arah kamera, lalu dorong cepat ke depan: gelombang kejut menghempas apa pun di depanmu.</div>
+          <div class="tt-sign">${PINCH_SVG}<b>Corte Arcano</b>Satukan ujung jempol dan telunjuk, tarik garis melintasi gedung (waktu melambat), lalu lepaskan untuk membelah.</div>
+          <div class="tt-sign">${GUN_SVG}<b>Bala Ígnea</b>Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.</div>
+          <div class="tt-sign">${HOLE_SVG}<b>Vacío Eterno</b>Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik untuk memanggil Vacío Eterno. Genggam tangan untuk meledakkannya.</div>
+          <div class="tt-sign">${LIFT_SVG}<b>Alzar Lumen</b>Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar.</div>
+          <div class="tt-sign">${PUSH_SVG}<b>Golpe Ventis</b>Buka telapak ke arah kamera, lalu dorong cepat ke depan: gelombang kejut menghempas apa pun di depanmu.</div>
         </div>
         <p class="tt-lead" style="margin-top:14px">Pakai tangan kanan, sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
     }

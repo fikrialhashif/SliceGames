@@ -20,3 +20,7 @@ test('every skill has a short label and a key shown in the HUD', () => {
     expect(s.key).toBe(String(i + 1))
   }
 })
+
+test('skills carry their Spanish-style spell names', () => {
+  expect(SKILLS.map((s) => s.label)).toEqual(['Corte Arcano', 'Bala Ígnea', 'Vacío Eterno', 'Alzar Lumen', 'Golpe Ventis'])
+})

@@ -21,7 +21,7 @@ export type HintState = {
 export function hintFor(s: HintState): string | null {
   if (s.calibrating) return null
   if (s.hand === 'none') return 'Angkat tangan kanan ke depan kamera'
-  if (s.hole?.phase === 'active') return 'Genggam tangan untuk meledakkan blackhole'
+  if (s.hole?.phase === 'active') return 'Genggam tangan untuk meledakkan Vacío Eterno'
   if (s.skill === 'hole') {
     if (s.hand === 'left') return 'Pakai tangan kanan'
     if (s.hole?.phase === 'charging') return `Tahan telapak terbuka… ${Math.max(1, Math.ceil(HOLE_CHARGE_S * (1 - s.hole.progress)))} detik lagi`

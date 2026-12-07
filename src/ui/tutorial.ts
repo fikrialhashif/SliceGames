@@ -8,12 +8,12 @@ export type TutorialStep = { skill: SkillId; title: string; text: string; until:
 
 /** First-game walkthrough: one step per skill, each finished by doing it once. */
 export const TUTORIAL_STEPS: TutorialStep[] = [
-  { skill: 'slice', title: 'Tebas', until: 'slice', text: 'Satukan ujung jempol + telunjuk, tarik garis melintasi gedung, lalu lepaskan jarinya.' },
-  { skill: 'gun', title: 'Tembak', until: 'gun', text: 'Tekan 2. Buat pistol (telunjuk lurus, jempol tegak), lalu hentakkan tangan sedikit ke atas.' },
-  { skill: 'hole', title: 'Blackhole', until: 'hole-open', text: `Tekan 3. Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik sampai blackhole muncul.` },
-  { skill: 'hole', title: 'Ledakkan', until: 'hole-blast', text: 'Kepalkan tangan untuk meledakkan blackhole dan menghempas semua yang tertarik.' },
-  { skill: 'lift', title: 'Angkat', until: 'lift-throw', text: 'Tekan 4. Arahkan ke benda yang tersorot, jepit untuk mengangkat, ayunkan, lalu lepas untuk melempar.' },
-  { skill: 'push', title: 'Hentak', until: 'push', text: 'Tekan 5. Buka telapak ke arah kamera, lalu dorong cepat ke depan.' },
+  { skill: 'slice', title: 'Corte Arcano', until: 'slice', text: 'Satukan ujung jempol + telunjuk, tarik garis melintasi gedung, lalu lepaskan jarinya.' },
+  { skill: 'gun', title: 'Bala Ígnea', until: 'gun', text: 'Tekan 2. Buat pistol (telunjuk lurus, jempol tegak), lalu hentakkan tangan sedikit ke atas.' },
+  { skill: 'hole', title: 'Vacío Eterno', until: 'hole-open', text: `Tekan 3. Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik sampai Vacío Eterno muncul.` },
+  { skill: 'hole', title: 'Ledakkan', until: 'hole-blast', text: 'Kepalkan tangan untuk meledakkan Vacío Eterno dan menghempas semua yang tertarik.' },
+  { skill: 'lift', title: 'Alzar Lumen', until: 'lift-throw', text: 'Tekan 4. Arahkan ke benda yang tersorot, jepit untuk mengangkat, ayunkan, lalu lepas untuk melempar.' },
+  { skill: 'push', title: 'Golpe Ventis', until: 'push', text: 'Tekan 5. Buka telapak ke arah kamera, lalu dorong cepat ke depan.' },
 ]
 
 export class Tutorial {

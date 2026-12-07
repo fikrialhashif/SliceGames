@@ -37,6 +37,8 @@ const CSS = `
 .tj-skill kbd{display:grid;place-items:center;width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.1);color:var(--ink);font:700 11px system-ui,sans-serif}
 .tj-skill.on{color:#16101f;background:linear-gradient(100deg,var(--a),var(--b));border-color:transparent;transform:translateY(-2px);box-shadow:0 6px 18px -6px var(--b)}
 .tj-skill.on kbd{background:rgba(22,16,31,.22);color:#16101f}
+.tj-skill-n{font:inherit;white-space:nowrap}
+@media (max-width:980px){.tj-skill:not(.on) .tj-skill-n{display:none}.tj-skill:not(.on){padding-right:8px}}
 
 .tj-cam{position:relative;width:320px;height:240px;cursor:pointer;--ring:var(--a);--ring2:var(--b);--spin:3.2s;transition:width .3s cubic-bezier(.2,.9,.3,1.1),height .3s cubic-bezier(.2,.9,.3,1.1)}
 .tj-cam.small{width:192px;height:144px}
@@ -612,11 +614,11 @@ export function showBanner(text: string | null, progress?: number, hideAfterMs?:
 let skillBar: HTMLDivElement | null = null
 
 const SKILL_ICONS: Record<string, string> = {
-  Tebas: '<svg viewBox="0 0 24 24"><path d="M4 20 20 4M9 20l11-11M4 15 15 4"/></svg>',
-  Tembak: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
-  Angkat: '<svg viewBox="0 0 24 24"><rect x="7" y="4" width="10" height="7" rx="1.5"/><path d="M12 13v7M8.5 16.5 12 13l3.5 3.5"/></svg>',
-  Hentak: '<svg viewBox="0 0 24 24"><path d="M4 12h5M14 6a8 8 0 0 1 0 12M17.5 3.5a12 12 0 0 1 0 17"/><path d="M6 9.5 8.5 12 6 14.5"/></svg>',
-  Blackhole: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5M20.5 12a8.5 5 0 0 1-8.5 5M12 17a5 5 0 0 1-5-5M3.5 12a8.5 8.5 0 0 1 4-7.2"/></svg>',
+  slice: '<svg viewBox="0 0 24 24"><path d="M4 20 20 4M9 20l11-11M4 15 15 4"/></svg>',
+  gun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+  lift: '<svg viewBox="0 0 24 24"><rect x="7" y="4" width="10" height="7" rx="1.5"/><path d="M12 13v7M8.5 16.5 12 13l3.5 3.5"/></svg>',
+  push: '<svg viewBox="0 0 24 24"><path d="M4 12h5M14 6a8 8 0 0 1 0 12M17.5 3.5a12 12 0 0 1 0 17"/><path d="M6 9.5 8.5 12 6 14.5"/></svg>',
+  hole: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5M20.5 12a8.5 5 0 0 1-8.5 5M12 17a5 5 0 0 1-5-5M3.5 12a8.5 8.5 0 0 1 4-7.2"/></svg>',
 }
 
 /** Skill chips above the camera frame: the active one lit. */
@@ -627,7 +629,7 @@ export function setSkills(skills: { id: string; key: string; label: string; acti
     ensureConsole().prepend(skillBar)
   }
   skillBar.innerHTML = skills
-    .map((s) => `<span class="tj-skill${s.active ? ' on' : ''}" data-id="${s.id}"><kbd>${s.key}</kbd>${SKILL_ICONS[s.label] ?? ''}${s.label}</span>`)
+    .map((s) => `<span class="tj-skill${s.active ? ' on' : ''}" data-id="${s.id}"><kbd>${s.key}</kbd>${SKILL_ICONS[s.id] ?? ''}<b class="tj-skill-n">${s.label}</b></span>`)
     .join('')
 }
 

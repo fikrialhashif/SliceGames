@@ -18,7 +18,7 @@ export function camStatus(s: CamInput): { mode: CamMode; text: string } {
   if (s.hand === 'left') return { mode: 'wrong', text: 'Pakai tangan kanan' }
   if (s.hole?.phase === 'active') return { mode: 'ready', text: 'Genggam untuk meledakkan' }
   if (s.skill === 'hole') {
-    if (s.hole?.phase === 'charging') return { mode: 'ready', text: `Blackhole ${Math.round(s.hole.progress * 100)}%` }
+    if (s.hole?.phase === 'charging') return { mode: 'ready', text: `Vacío Eterno ${Math.round(s.hole.progress * 100)}%` }
     return { mode: 'locked', text: 'Buka telapak tangan' }
   }
   const text = {
