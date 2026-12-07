@@ -62,6 +62,14 @@ export class PhysicsWorld {
     body.applyImpulseAtPoint({ x: deltaV.x * m, y: deltaV.y * m, z: deltaV.z * m }, { x: point.x, y: point.y, z: point.z }, true)
   }
 
+  /** Linear velocity (m/s) of a dynamic body, or null for static/unknown meshes. */
+  velocity(mesh: THREE.Mesh): THREE.Vector3 | null {
+    const body = this.bodies.get(mesh)
+    if (!body || !this.dynamic.has(mesh)) return null
+    const v = body.linvel()
+    return new THREE.Vector3(v.x, v.y, v.z)
+  }
+
   remove(mesh: THREE.Mesh): void {
     const body = this.bodies.get(mesh)
     if (!body) return

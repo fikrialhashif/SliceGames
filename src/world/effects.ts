@@ -85,6 +85,115 @@ export class Debris {
   }
 }
 
+type Puff = { pos: THREE.Vector3; vel: THREE.Vector3; from: number; to: number; age: number; life: number }
+
+const DUST_COLOR = 0xc9bba4
+const DUST_LIFE_MIN = 1.4
+const DUST_LIFE_MAX = 2.2
+
+/**
+ * Soft low-poly dust clouds (cut line, pieces hitting the ground): puffs
+ * swell, drift up and outward, then shrink away. One translucent InstancedMesh.
+ */
+export class Dust {
+  private readonly mesh: THREE.InstancedMesh
+  private readonly max: number
+  private puffs: Puff[] = []
+  private readonly m = new THREE.Matrix4()
+  private readonly q = new THREE.Quaternion()
+  private readonly s = new THREE.Vector3()
+
+  constructor(scene: THREE.Scene, max = 160) {
+    this.max = max
+    const mat = new THREE.MeshStandardMaterial({ color: DUST_COLOR, flatShading: true, transparent: true, opacity: 0.55, depthWrite: false })
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat, max)
+    this.mesh.count = 0
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 2
+    scene.add(this.mesh)
+  }
+
+  /** `n` puffs around `at`; `radius` (m) sets how big the cloud gets. */
+  spawn(at: THREE.Vector3, n: number, radius: number): void {
+    const r = Math.max(0.3, radius)
+    for (let i = 0; i < n; i++) {
+      if (this.puffs.length >= this.max) this.puffs.shift()
+      const a = Math.random() * Math.PI * 2
+      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a))
+      this.puffs.push({
+        pos: at.clone().addScaledVector(out, r * 0.3 * Math.random()),
+        vel: out.multiplyScalar(r * (0.4 + 0.6 * Math.random())).setY(0.4 + Math.random() * 0.8),
+        from: r * 0.25,
+        to: r * (0.6 + 0.5 * Math.random()),
+        age: 0,
+        life: DUST_LIFE_MIN + Math.random() * (DUST_LIFE_MAX - DUST_LIFE_MIN),
+      })
+    }
+    this.sync()
+  }
+
+  update(dt: number): void {
+    for (const p of this.puffs) {
+      p.age += dt
+      p.pos.addScaledVector(p.vel, dt)
+      p.vel.multiplyScalar(Math.exp(-2 * dt))
+    }
+    this.puffs = this.puffs.filter((p) => p.age < p.life)
+    this.sync()
+  }
+
+  count(): number {
+    return this.puffs.length
+  }
+
+  /** Current puff radii (for tests). */
+  sizes(): number[] {
+    return this.puffs.map((p) => this.size(p))
+  }
+
+  private size(p: Puff): number {
+    const k = p.age / p.life
+    const grow = p.from + (p.to - p.from) * (1 - Math.exp(-5 * k))
+    return grow * Math.min(1, (1 - k) / 0.3)
+  }
+
+  private sync(): void {
+    this.puffs.forEach((p, i) => {
+      this.s.setScalar(this.size(p))
+      this.m.compose(p.pos, this.q, this.s)
+      this.mesh.setMatrixAt(i, this.m)
+    })
+    this.mesh.count = this.puffs.length
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+/** Downward speed (m/s) a piece must have had for a sudden stop to count as hitting something. */
+const IMPACT_MIN_SPEED = 3
+/** Minimum time (s) between two impacts of the same piece. */
+const IMPACT_COOLDOWN_S = 0.4
+
+/**
+ * Detects pieces slamming into the ground (or other pieces) from their vertical
+ * velocity: falling fast, then suddenly much slower. Returns the fall speed.
+ */
+export class ImpactWatcher<K> {
+  private readonly last = new Map<K, { vy: number; quietUntil: number }>()
+
+  update(key: K, vy: number, tSec: number): number | null {
+    const prev = this.last.get(key)
+    this.last.set(key, { vy, quietUntil: prev?.quietUntil ?? -Infinity })
+    if (!prev || prev.vy > -IMPACT_MIN_SPEED || vy - prev.vy < IMPACT_MIN_SPEED * 0.6) return null
+    if (tSec < prev.quietUntil) return null
+    this.last.set(key, { vy, quietUntil: tSec + IMPACT_COOLDOWN_S })
+    return -prev.vy
+  }
+
+  forget(key: K): void {
+    this.last.delete(key)
+  }
+}
+
 const SHAKE_MAX = 0.25
 const SHAKE_DECAY = 8
 

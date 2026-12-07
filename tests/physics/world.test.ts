@@ -32,3 +32,17 @@ test('push at the top of a standing box makes it topple', async () => {
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.quaternion)
   expect(up.y).toBeLessThan(0.7)
 })
+
+test('velocity reports a falling body and nothing for static or unknown meshes', async () => {
+  const w = await PhysicsWorld.create()
+  const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))
+  m.position.set(0, 5, 0)
+  m.updateMatrixWorld()
+  w.addDynamic(m)
+  for (let i = 0; i < 20; i++) w.step(1 / 60)
+  expect(w.velocity(m)!.y).toBeLessThan(-2)
+  const s = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))
+  w.addStatic(s)
+  expect(w.velocity(s)).toBeNull()
+  expect(w.velocity(new THREE.Mesh())).toBeNull()
+})

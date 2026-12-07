@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
-import { Debris, Shake } from '../../src/world/effects'
+import { Debris, Dust, ImpactWatcher, Shake } from '../../src/world/effects'
 
 test('debris spawns pieces that fly, fall and vanish after their lifetime', () => {
   const scene = new THREE.Scene()
@@ -41,4 +41,52 @@ test('shake strength is capped', () => {
   const s = new Shake()
   for (let i = 0; i < 20; i++) s.kick(1)
   expect(s.offset(1 / 60).length()).toBeLessThanOrEqual(0.3)
+})
+
+test('dust puffs grow, drift up and vanish', () => {
+  const d = new Dust(new THREE.Scene(), 50)
+  d.spawn(new THREE.Vector3(0, 0, 0), 6, 2)
+  expect(d.count()).toBe(6)
+  const s0 = Math.max(...d.sizes())
+  d.update(0.4)
+  expect(Math.max(...d.sizes())).toBeGreaterThan(s0)
+  for (let i = 0; i < 40; i++) d.update(0.1)
+  expect(d.count()).toBe(0)
+})
+
+test('bigger impacts make bigger dust', () => {
+  const small = new Dust(new THREE.Scene(), 50)
+  const big = new Dust(new THREE.Scene(), 50)
+  small.spawn(new THREE.Vector3(), 4, 1)
+  big.spawn(new THREE.Vector3(), 4, 6)
+  small.update(0.3)
+  big.update(0.3)
+  expect(Math.max(...big.sizes())).toBeGreaterThan(Math.max(...small.sizes()))
+})
+
+test('dust total is capped', () => {
+  const d = new Dust(new THREE.Scene(), 10)
+  for (let i = 0; i < 5; i++) d.spawn(new THREE.Vector3(), 6, 1)
+  expect(d.count()).toBeLessThanOrEqual(10)
+})
+
+test('a fast fall that suddenly stops is an impact; steady motion is not', () => {
+  const w = new ImpactWatcher<string>()
+  expect(w.update('a', -1, 0)).toBeNull()
+  expect(w.update('a', -6, 0.1)).toBeNull()
+  expect(w.update('a', -0.5, 0.12)).toBeCloseTo(6)
+  expect(w.update('b', -6, 0)).toBeNull()
+  expect(w.update('b', -6.2, 0.02)).toBeNull()
+  expect(w.update('c', -1, 0)).toBeNull()
+  expect(w.update('c', 0, 0.02)).toBeNull()
+})
+
+test('one piece does not report impacts back to back', () => {
+  const w = new ImpactWatcher<string>()
+  w.update('a', -6, 0)
+  expect(w.update('a', 0, 0.02)).not.toBeNull()
+  w.update('a', -5, 0.05)
+  expect(w.update('a', 0, 0.07)).toBeNull()
+  w.update('a', -5, 0.6)
+  expect(w.update('a', 0, 0.62)).not.toBeNull()
 })

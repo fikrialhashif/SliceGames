@@ -20,7 +20,7 @@ import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
 import * as overlay from './ui/overlay'
 import { generateCity } from './world/city'
-import { Debris, Shake } from './world/effects'
+import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
 
 const CITY_SEED = 1337
@@ -52,6 +52,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const physics = await PhysicsWorld.create()
   const objects = generateCity(CITY_SEED, scene)
   for (const o of objects) if (o.cuttable) physics.addStatic(o.mesh)
+  const impacts = new ImpactWatcher<THREE.Mesh>()
   const world: SliceWorld = {
     scene,
     physics,
@@ -59,7 +60,10 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     pieces: new PieceManager(
       MAX_DYNAMIC_PIECES,
       PIECE_LIFETIME_S,
-      (m) => removePiece(world, m),
+      (m) => {
+        removePiece(world, m)
+        impacts.forget(m)
+      },
       (m, k) => fadePiece(world, m, k),
     ),
   }
@@ -70,6 +74,10 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   overlay.showHelp()
   const highlighter = new Highlighter()
   const debris = new Debris(scene)
+  const dust = new Dust(scene)
+  const box = new THREE.Box3()
+  const boxSize = new THREE.Vector3()
+  const boxCenter = new THREE.Vector3()
   const shake = new Shake()
   let thresholds: Thresholds = DEFAULT_THRESHOLDS
   try {
@@ -164,6 +172,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         let biggest = 0
         const cut = applySwipe(world, swipe, camera, t, (c) => {
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
+          dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
           biggest = Math.max(biggest, c.size)
         })
         if (cut > 0) {
@@ -181,8 +190,20 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
 
     hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
     physics.step(dt)
+    for (const o of world.objects) {
+      if (!o.dynamic) continue
+      const v = physics.velocity(o.mesh)
+      const hitSpeed = v ? impacts.update(o.mesh, v.y, t) : null
+      if (hitSpeed === null) continue
+      box.setFromObject(o.mesh).getSize(boxSize)
+      box.getCenter(boxCenter)
+      const span = Math.max(boxSize.x, boxSize.y, boxSize.z)
+      dust.spawn(boxCenter.setY(Math.max(0, box.min.y)), Math.min(10, 4 + Math.round(span)), Math.min(6, 0.6 + span * 0.35))
+      if (span > 8) shake.kick(Math.min(0.6, span / 40))
+    }
     world.pieces.update(t)
     debris.update(dt)
+    dust.update(dt)
     // Shake only the rendered view, after hand/cut maths used the steady camera.
     camera.position.x += jitter.x
     camera.position.y += jitter.y
