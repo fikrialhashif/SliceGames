@@ -30,7 +30,7 @@ const CSS = `
 .tj-hint.go{font-size:30px;letter-spacing:.06em;color:#ffe9a8;background:rgba(20,24,32,.35)}
 .tj-bar{height:6px;margin-top:8px;border-radius:3px;background:#444;overflow:hidden}
 .tj-bar>i{display:block;height:100%;background:#f2b33d}
-.tj-fps{position:fixed;right:12px;top:12px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
+.tj-fps{position:fixed;right:12px;top:12px;white-space:pre;line-height:1.4;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
 .tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
 .tj-sign.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 16px #f2b33d}
@@ -285,13 +285,13 @@ export function drawSlashes(nowMs: number, blade: TrailPoint[] = [], hot = false
 let fpsBox: HTMLDivElement | null = null
 
 /** Show tracking (camera frames processed) and render frames per second. */
-export function setFps(trackingFps: number, renderFps: number): void {
+export function setFps(trackingFps: number, renderFps: number, detail = ''): void {
   if (!fpsBox) {
     fpsBox = document.createElement('div')
     fpsBox.className = debugVisible ? 'tj-fps' : 'tj-fps tj-hidden'
     ensureRoot().appendChild(fpsBox)
   }
-  fpsBox.textContent = `tracking ${trackingFps} fps · render ${renderFps} fps`
+  fpsBox.textContent = `tracking ${trackingFps} fps · render ${renderFps} fps${detail ? `\n${detail}` : ''}`
 }
 
 /** Show/hide the debug readouts (finger ratios, FPS). Hidden by default. */
