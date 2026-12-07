@@ -25,9 +25,10 @@ const CSS = `
 .tt-scan{position:absolute;inset:0;pointer-events:none;opacity:.10;background:repeating-linear-gradient(0deg,rgba(255,255,255,.5) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
 .tt-left{position:absolute;left:clamp(24px,7vw,110px);top:50%;transform:translateY(-50%);width:min(460px,80vw)}
 .tt-kicker{font:700 12px/1 ui-monospace,monospace;letter-spacing:.5em;color:var(--a);opacity:.9;margin-bottom:14px;animation:tt-in .8s .1s both}
-.tt-logo{position:relative;margin:0;font:900 italic clamp(58px,9vw,112px)/.86 system-ui,'Arial Black',sans-serif;letter-spacing:-.02em;text-transform:uppercase;animation:tt-in .9s .2s both}
+.tt-logo{position:relative;margin:0;font:900 italic clamp(48px,7vw,88px)/.9 system-ui,'Arial Black',sans-serif;letter-spacing:-.02em;text-transform:uppercase;animation:tt-in .9s .2s both}
 .tt-logo span{display:block;background:linear-gradient(100deg,#fff 0%,var(--a) 38%,var(--b) 70%,#fff 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px var(--glow)) drop-shadow(0 4px 0 rgba(0,0,0,.35));animation:tt-sheen 6s linear infinite}
 .tt-logo span+span{margin-left:.55em}
+.tt-logo .tt-logo-tag{font-size:.5em;letter-spacing:.12em;margin-top:.3em;margin-left:.3em}
 .tt-logo::after{content:'';position:absolute;left:-6%;top:49%;width:112%;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,#fff 45%,var(--a) 55%,transparent);box-shadow:0 0 18px var(--a),0 0 40px var(--b);transform:rotate(-8deg) scaleX(0);transform-origin:left;animation:tt-slash 5s 1.2s infinite}
 .tt-sub{margin:18px 0 34px;color:#cfc8e8;font-size:17px;letter-spacing:.04em;animation:tt-in .9s .35s both}
 .tt-menu{display:flex;flex-direction:column;gap:6px;animation:tt-in .9s .5s both}
@@ -132,7 +133,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     <div class="tt-shade"></div><div class="tt-scan"></div>
     <div class="tt-left">
       <div class="tt-kicker">GESTUR · KOTA · AKSI</div>
-      <h1 class="tt-logo"><span>Tebas</span><span>Jari</span></h1>
+      <h1 class="tt-logo"><span>Gestura</span><span class="tt-logo-tag">City Breaker</span></h1>
       <div class="tt-sub">Tebas gedung dan tembakkan energi — cukup dengan jarimu.</div>
       <nav class="tt-menu" aria-label="Menu utama">
         <button class="tt-item" data-act="start"><small>01</small>Mulai</button>
