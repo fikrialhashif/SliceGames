@@ -227,3 +227,24 @@ test('updating the hand every frame is cheap', () => {
   for (let i = 0; i < 60; i++) h.update(i % 2 ? OPEN_PALM : FIST, { x: 0, y: 0 }, c, false)
   expect((performance.now() - t) / 60).toBeLessThan(6)
 })
+
+/**
+ * A real right hand, palm toward the webcam: the fixtures are drawn as seen in
+ * the unmirrored feed with the thumb on the image's left, which is a left hand;
+ * mirroring x across the wrist gives the user's right hand.
+ */
+const rightHand = (lm: typeof FIST) => lm.map((p) => ({ x: 2 * lm[0].x - p.x, y: p.y, z: p.z }))
+
+test('a real right hand closing into a fist curls its fingers toward its palm, away from the player', () => {
+  const h = new HandModel()
+  const c = cam()
+  h.update(rightHand(FIST), { x: 0, y: 0 }, c, false)
+  h.group.updateMatrixWorld(true)
+  const mcp = w(h.joint(9))
+  const tip = w(h.joint(12))
+  const palm = h.palmDir.clone().applyQuaternion(h.group.quaternion)
+  // Fingertips move to the palm side of the knuckles…
+  expect(tip.clone().sub(mcp).dot(palm)).toBeGreaterThan(0.01)
+  // …and the palm faces the webcam, i.e. forward, away from the player.
+  expect(palm.dot(c.getWorldDirection(new THREE.Vector3()))).toBeGreaterThan(0.5)
+})

@@ -347,9 +347,13 @@ export class HandModel {
     this.group.position.copy(camPos).addScaledVector(dir, HAND_DISTANCE)
     camera.getWorldQuaternion(this.group.quaternion)
 
-    // Landmarks → camera-space offsets from the anchor: mirror x (selfie view),
-    // image y down → up, MediaPipe z (smaller = closer) → toward camera (+z).
-    const toLocal = (p: Landmark, out: THREE.Vector3) => out.set(-p.x * CAMERA_ASPECT, -p.y, -p.z * CAMERA_ASPECT)
+    // Landmarks → camera-space offsets from the anchor. The webcam faces the
+    // player while the game camera looks out from behind their hand, a half
+    // turn about the vertical: image x flips (selfie view), image y down → up,
+    // and MediaPipe z (smaller = closer to the webcam) → forward, away from the
+    // player (-z). A proper rotation, so a right hand stays a right hand and
+    // fingers curl toward the palm.
+    const toLocal = (p: Landmark, out: THREE.Vector3) => out.set(-p.x * CAMERA_ASPECT, -p.y, p.z * CAMERA_ASPECT)
     const a = toLocal(lm[ANCHOR], new THREE.Vector3())
     const w = toLocal(lm[0], new THREE.Vector3())
     const m = toLocal(lm[9], new THREE.Vector3())
