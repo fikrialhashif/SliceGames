@@ -27,6 +27,7 @@ const CSS = `
 .tj-banner{position:fixed;left:50%;top:56px;transform:translateX(-50%);min-width:320px;padding:12px 18px;border-radius:10px;background:rgba(20,24,32,.85);color:#f3f0e8;font:15px/1.4 system-ui,sans-serif;text-align:center;z-index:7}
 .tj-hint{position:fixed;left:50%;bottom:16vh;transform:translateX(-50%);max-width:70vw;padding:8px 18px;border-radius:999px;background:rgba(20,24,32,.55);color:#fff;font:600 18px/1.3 system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6);z-index:5;pointer-events:none;transition:opacity .2s}
 .tj-hint.go{font-size:30px;letter-spacing:.06em;color:#ffe9a8;background:rgba(20,24,32,.35)}
+.tj-flash{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(circle at 50% 45%,rgba(255,250,235,.95),rgba(255,214,140,.55) 45%,rgba(255,190,90,0) 80%)}
 .tj-bar{height:6px;margin-top:8px;border-radius:3px;background:#444;overflow:hidden}
 .tj-bar>i{display:block;height:100%;background:#f2b33d}
 .tj-fps{position:fixed;right:12px;top:12px;white-space:pre;line-height:1.4;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
@@ -296,6 +297,23 @@ let banner: HTMLDivElement | null = null
 let bannerTimer = 0
 
 /** Non-blocking message under the sign pill; progress 0..1 draws a bar; null hides it. */
+let flashBox: HTMLDivElement | null = null
+
+/** Brief warm white flash over the view (strength 0..1), fading out by itself. */
+export function flashScreen(strength: number): void {
+  if (!flashBox) {
+    flashBox = document.createElement('div')
+    flashBox.className = 'tj-flash'
+    ensureRoot().appendChild(flashBox)
+  }
+  const f = flashBox
+  f.style.transition = 'none'
+  f.style.opacity = String(Math.min(1, Math.max(0, strength)))
+  void f.offsetWidth // restart the transition from the new opacity
+  f.style.transition = 'opacity .4s ease-out'
+  f.style.opacity = '0'
+}
+
 let hintBox: HTMLDivElement | null = null
 let hintText: string | null = null
 

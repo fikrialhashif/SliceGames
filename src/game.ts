@@ -27,6 +27,7 @@ import * as overlay from './ui/overlay'
 import { generateCity } from './world/city'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
+import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 
 const CITY_SEED = 1337
 /** Minimum time (s) between two ground-impact rumbles (a bigger piece may cut in). */
@@ -95,6 +96,9 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const highlighter = new Highlighter()
   const debris = new Debris(scene)
   const dust = new Dust(scene)
+  const runeTex = makeRuneTextures()
+  const runes = new RuneBursts(scene, runeTex.outer, runeTex.inner)
+  const biggestAt = new THREE.Vector3()
   const box = new THREE.Box3()
   const boxSize = new THREE.Vector3()
   const boxCenter = new THREE.Vector3()
@@ -150,6 +154,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   scene.add(...samples)
   hand.group.visible = true
   energy.group.visible = true
+  runes.warmUp(true)
   renderer.compile(scene, camera)
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
   renderer.render(scene, camera)
@@ -157,6 +162,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   scene.remove(...samples)
   hand.group.visible = false
   energy.group.visible = false
+  runes.warmUp(false)
 
   const prof = new FrameProfiler()
   let worstGap = 0
@@ -222,10 +228,13 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         const cut = applySwipe(world, swipe, camera, t, (c) => {
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
           dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
+          if (c.size > biggest) biggestAt.copy(c.point)
           biggest = Math.max(biggest, c.size)
         })
         if (cut > 0) {
           cuts++
+          runes.spawn(biggestAt, biggest)
+          overlay.flashScreen(Math.min(0.55, 0.2 + biggest / 80))
           obstacles = obstacleBoxes(world.objects)
           sound?.hit(cut)
           shake.kick(Math.min(1, 0.4 + biggest / 60))
@@ -277,6 +286,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     world.pieces.update(t)
     debris.update(dt)
     dust.update(dt)
+    runes.update(dt, camera)
     // Shake only the rendered view, after hand/cut maths used the steady camera.
     camera.position.x += jitter.x
     camera.position.y += jitter.y
