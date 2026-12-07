@@ -22,8 +22,12 @@ function capMaterial(base: THREE.Material): THREE.Material {
   let cap = capCache.get(base)
   if (!cap) {
     cap = base.clone()
-    const c = (cap as THREE.MeshStandardMaterial).color
-    if (c) c.multiplyScalar(CAP_DARKEN)
+    const std = cap as THREE.MeshStandardMaterial
+    if (std.color) std.color.multiplyScalar(CAP_DARKEN)
+    // the cut face is solid interior: no facade windows or lit-window glow
+    if ('map' in std) std.map = null
+    if ('emissiveMap' in std) std.emissiveMap = null
+    if (std.emissive) std.emissive.setHex(0)
     capCache.set(base, cap)
   }
   return cap

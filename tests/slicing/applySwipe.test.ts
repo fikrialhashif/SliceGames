@@ -162,7 +162,7 @@ test('the fade warm-up sample matches the shader variant of a fading piece', asy
   const piece = w.objects.find((o) => o.dynamic)!.mesh
   fadePiece(w, piece, 0.5)
   const faded = (piece.material as THREE.MeshStandardMaterial[])[0]
-  const sample = fadeWarmUpSample().material as THREE.MeshStandardMaterial
+  const sample = (fadeWarmUpSample().material as THREE.MeshStandardMaterial[])[0]
   expect(sample.type).toBe(faded.type)
   expect(sample.transparent).toBe(true)
   expect(sample.flatShading).toBe(faded.flatShading)
@@ -172,4 +172,15 @@ test('the fade warm-up sample matches the shader variant of a fading piece', asy
 
 test('the fade warm-up sample keeps one material alive for good (its shader is never released)', () => {
   expect(fadeWarmUpSample().material).toBe(fadeWarmUpSample().material)
+})
+
+test('the fade warm-up sample also covers fading textured facades (map + glow map)', () => {
+  const mats = fadeWarmUpSample().material as THREE.MeshStandardMaterial[]
+  const textured = mats.find((m) => m.map && m.emissiveMap)!
+  expect(textured).toBeTruthy()
+  expect(textured.transparent).toBe(true)
+  expect(textured.flatShading).toBe(true)
+  expect(textured.map!.colorSpace).toBe(THREE.SRGBColorSpace)
+  const g = fadeWarmUpSample().geometry
+  expect(g.groups.some((gr) => gr.materialIndex === mats.indexOf(textured))).toBe(true)
 })

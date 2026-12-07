@@ -52,10 +52,27 @@ export function fadePiece(w: SliceWorld, mesh: THREE.Mesh, k: number): void {
  * shader from being freed after the last fade and recompiled at the next.
  */
 const FADE_KEEPER = new THREE.MeshStandardMaterial({ flatShading: true, transparent: true, opacity: 0.5 })
+const keeperTex = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  return t
+})()
+// Facade pieces (window map + lit-window glow map) are their own variant.
+const FADE_KEEPER_TEXTURED = new THREE.MeshStandardMaterial({
+  flatShading: true,
+  transparent: true,
+  opacity: 0.5,
+  map: keeperTex,
+  emissive: 0xffffff,
+  emissiveMap: keeperTex,
+})
+const FADE_KEEPERS = [FADE_KEEPER, FADE_KEEPER_TEXTURED]
 
-/** Mesh with the fading-piece shader variant, for warming shaders up. */
+/** Mesh with the fading-piece shader variants (plain + textured), for warming shaders up. */
 export function fadeWarmUpSample(): THREE.Mesh {
-  return new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), FADE_KEEPER)
+  // BoxGeometry has one group per face (materialIndex 0..5): faces 0 and 1 use the two keepers.
+  return new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), FADE_KEEPERS)
 }
 
 /** Remove an expired/overflow piece everywhere (PieceManager's onRemove). */

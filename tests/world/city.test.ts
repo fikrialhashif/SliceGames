@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { CITY_SIZE, FLOOR_HEIGHT, ROAD_SPACING, ROAD_WIDTH } from '../../src/config'
-import { generateCity } from '../../src/world/city'
+import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS, generateCity, ROOF_DETAIL_MAX } from '../../src/world/city'
 
 const build = (seed = 42) => {
   const scene = new THREE.Scene()
@@ -39,8 +39,11 @@ test('object heights match their kind', () => {
       expect(h).toBeGreaterThanOrEqual(3)
       expect(h).toBeLessThanOrEqual(8)
     } else {
-      expect(h).toBeGreaterThanOrEqual(3 * FLOOR_HEIGHT - 1e-6)
-      expect(h).toBeLessThanOrEqual(15 * FLOOR_HEIGHT + 1e-6)
+      const floors = o.mesh.userData.floors as number
+      expect(floors).toBeGreaterThanOrEqual(3)
+      expect(floors).toBeLessThanOrEqual(15)
+      expect(h).toBeGreaterThanOrEqual(floors * FLOOR_HEIGHT - 1e-6)
+      expect(h).toBeLessThanOrEqual(floors * FLOOR_HEIGHT + ROOF_DETAIL_MAX + 1e-6)
     }
     expect(bbox(o.mesh).min.y).toBeCloseTo(0, 5)
   }
@@ -78,4 +81,65 @@ test('all materials are flat shaded', () => {
     const mats = Array.isArray(o.mesh.material) ? o.mesh.material : [o.mesh.material]
     for (const m of mats) expect((m as THREE.MeshStandardMaterial).flatShading).toBe(true)
   }
+})
+
+const blocks = (objs = build().objs) => objs.filter((o) => o.mesh.userData.kind === 'building' || o.mesh.userData.kind === 'apartment')
+const mats = (m: THREE.Mesh) => m.material as THREE.MeshStandardMaterial[]
+
+test('buildings come in office, shophouse and apartment styles', () => {
+  const styles = new Set(blocks().map((o) => o.mesh.userData.style))
+  expect(styles).toEqual(new Set(['office', 'ruko', 'apartment']))
+  for (const o of blocks()) {
+    const kind = o.mesh.userData.kind
+    expect(o.mesh.userData.style === 'apartment').toBe(kind === 'apartment')
+  }
+})
+
+test('walls use a windowed facade texture with lit windows; the roof is plain', () => {
+  for (const o of blocks()) {
+    const [facade, roof] = mats(o.mesh)
+    expect(facade.map).toBeTruthy()
+    expect(facade.emissiveMap).toBeTruthy()
+    expect(roof.map).toBeNull()
+    const g = o.mesh.geometry
+    expect(g.groups.length).toBe(2)
+    expect(g.groups[0].materialIndex).toBe(0)
+  }
+})
+
+test('facade texture is scaled to the building so windows line up with floors and bays', () => {
+  for (const o of blocks()) {
+    const g = o.mesh.geometry
+    const uv = g.attributes.uv
+    const grp = g.groups[0]
+    let maxV = 0
+    let minV = Infinity
+    let maxU = 0
+    for (let i = grp.start; i < grp.start + grp.count; i++) {
+      const k = g.index ? g.index.getX(i) : i
+      maxV = Math.max(maxV, uv.getY(k))
+      minV = Math.min(minV, uv.getY(k))
+      maxU = Math.max(maxU, uv.getX(k))
+    }
+    expect(minV).toBeCloseTo(0, 5)
+    // whole floors and whole bays: tile coordinates land on integers
+    expect(maxV * FACADE_TILE_FLOORS).toBeCloseTo(o.mesh.userData.floors, 4)
+    const bays = maxU * FACADE_TILE_BAYS
+    expect(Math.abs(bays - Math.round(bays))).toBeLessThan(1e-4)
+    expect(Math.round(bays)).toBeGreaterThanOrEqual(1)
+  }
+})
+
+test('roofs carry details (tanks, AC units, antennas, parapets) merged into the same mesh', () => {
+  const objs = blocks()
+  const withDetails = objs.filter((o) => {
+    const h = bbox(o.mesh).getSize(new THREE.Vector3()).y
+    return h > o.mesh.userData.floors * FLOOR_HEIGHT + 0.3
+  })
+  expect(withDetails.length).toBeGreaterThan(objs.length * 0.6)
+})
+
+test('palette is varied: many distinct facade colours', () => {
+  const colours = new Set(blocks().map((o) => mats(o.mesh)[0].color.getHexString()))
+  expect(colours.size).toBeGreaterThanOrEqual(8)
 })

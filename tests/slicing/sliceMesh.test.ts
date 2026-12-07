@@ -72,3 +72,17 @@ test('cut face uses a darker cap material', () => {
   const base = (m.material as THREE.MeshStandardMaterial).color
   expect(mats[1].color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(base.getHSL({ h: 0, s: 0, l: 0 }).l)
 })
+
+test('cap material drops facade textures so the cut face is a plain colour', () => {
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: 0x8899aa, map: tex, emissiveMap: tex, emissive: 0xffaa00, flatShading: true }),
+  )
+  m.updateMatrixWorld()
+  const r = sliceMesh(m, plane(0, 1, 0, 0))!
+  const cap = (r.positive.material as THREE.MeshStandardMaterial[])[1]
+  expect(cap.map).toBeNull()
+  expect(cap.emissiveMap).toBeNull()
+  expect(cap.emissive.getHex()).toBe(0)
+})
