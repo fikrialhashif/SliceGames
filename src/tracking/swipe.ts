@@ -20,6 +20,12 @@ export class SwipeDetector {
   private peakSpeed = 0
   private cooldownUntil = -Infinity
   private gapStart: number | null = null
+  private readonly minSpeed: number
+
+  /** `sensitivity` > 1 lets slower strokes cut; < 1 needs faster ones. */
+  constructor(sensitivity = 1) {
+    this.minSpeed = SWIPE_MIN_SPEED / sensitivity
+  }
 
   /** True while a fast stroke is in progress (started, not yet emitted). */
   get stroking(): boolean {
@@ -51,7 +57,7 @@ export class SwipeDetector {
     const segSpeed = segDt > 0 ? dist(prev.p, p) / segDt : 0
 
     if (this.strokeStart === null) {
-      if (windowSpeed >= SWIPE_MIN_SPEED) {
+      if (windowSpeed >= this.minSpeed) {
         this.strokeStart = { ...first.p }
         this.peakSpeed = windowSpeed
       }
@@ -59,7 +65,7 @@ export class SwipeDetector {
     }
 
     this.peakSpeed = Math.max(this.peakSpeed, windowSpeed)
-    if (segSpeed >= SWIPE_MIN_SPEED) return null
+    if (segSpeed >= this.minSpeed) return null
 
     return this.emit(p, tSec)
   }

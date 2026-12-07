@@ -130,3 +130,19 @@ test('stroking is true while a fast stroke is in progress and false after it is 
   expect(r.out).toHaveLength(1)
   expect(d.stroking).toBe(false)
 })
+
+test('sensitivity: a move too slow at normal sensitivity cuts when sensitivity is high, and vice versa', () => {
+  // 1.4 NDC/s: below SWIPE_MIN_SPEED (1.8)
+  const slowish = (d: SwipeDetector) => {
+    const a = move(d, -0.35, 0.35, 0, 0.5)
+    return [...a.out, ...hold(d, { x: 0.35, y: 0 }, a.t, 10).out]
+  }
+  expect(slowish(new SwipeDetector())).toHaveLength(0)
+  expect(slowish(new SwipeDetector(1.5))).toHaveLength(1)
+  const fast = (d: SwipeDetector) => {
+    const a = move(d, -0.5, 0.5, 0, 0.45) // 2.2 NDC/s
+    return [...a.out, ...hold(d, { x: 0.5, y: 0 }, a.t, 10).out]
+  }
+  expect(fast(new SwipeDetector())).toHaveLength(1)
+  expect(fast(new SwipeDetector(0.6))).toHaveLength(0)
+})

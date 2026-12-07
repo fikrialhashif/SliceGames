@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collapseLayers, gunImpactLayers, gunReadyLayers, gunShotLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -156,4 +156,25 @@ test('a breaking hit is a bigger, longer blast with a rumble', () => {
   expect(loud(big)).toBeGreaterThan(loud(small))
   expect(end(big)).toBeGreaterThan(1.2)
   for (const x of big) expect(x.gain).toBeLessThanOrEqual(1)
+})
+
+test('output gain follows the volume setting (0..1, base 0.8) and mute', () => {
+  expect(outputGain(1, false)).toBeCloseTo(0.8)
+  expect(outputGain(0.5, false)).toBeCloseTo(0.4)
+  expect(outputGain(0, false)).toBe(0)
+  expect(outputGain(1, true)).toBe(0)
+  expect(outputGain(3, false)).toBeCloseTo(0.8)
+  expect(outputGain(-1, false)).toBe(0)
+})
+
+test('menu sounds: a tiny tick for moving, a bright rising chime for choosing, a deep swell for start', () => {
+  const move = menuLayers('move')
+  const pick = menuLayers('select')
+  const start = menuLayers('start')
+  expect(end(move)).toBeLessThan(0.15)
+  expect(loud(move)).toBeLessThan(loud(pick))
+  expect(end(pick)).toBeLessThan(0.5)
+  expect(tones(pick).some((x) => x.freqTo > x.freqFrom)).toBe(true)
+  expect(end(start)).toBeGreaterThan(0.8)
+  expect(tones(start).some((x) => x.freqTo < 120)).toBe(true)
 })

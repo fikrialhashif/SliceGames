@@ -34,6 +34,14 @@ type Sample = { p: Vec2; t: number }
 export class GunTrigger {
   private trail: Sample[] = []
   private cooldownUntil = -Infinity
+  private readonly minRise: number
+  private readonly minSpeed: number
+
+  /** `sensitivity` > 1 lets a smaller, slower kick fire; < 1 needs a bigger one. */
+  constructor(sensitivity = 1) {
+    this.minRise = GUN_KICK_MIN / sensitivity
+    this.minSpeed = GUN_KICK_SPEED / sensitivity
+  }
 
   push(p: Vec2 | null, tSec: number, signActive: boolean): Shot | null {
     if (p === null || !signActive) {
@@ -51,7 +59,7 @@ export class GunTrigger {
     if (!low) return null
     const rise = p.y - low.p.y
     const dt = tSec - low.t
-    if (rise >= GUN_KICK_MIN && dt > 0 && rise / dt >= GUN_KICK_SPEED && Math.abs(p.x - low.p.x) < rise) {
+    if (rise >= this.minRise && dt > 0 && rise / dt >= this.minSpeed && Math.abs(p.x - low.p.x) < rise) {
       this.cooldownUntil = tSec + GUN_COOLDOWN_S
       this.trail = []
       return { aim: { ...low.p } }

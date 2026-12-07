@@ -71,3 +71,12 @@ test('a short cooldown: two kicks fire twice only when spaced out', () => {
   const two = [...still(6), ...kick(3, 0.15), ...still(gap, 0.1, 0.15), ...kick(3, 0.15, 0.1, 0.15), ...still(6, 0.1, 0.3)]
   expect(run(g2, two)).toHaveLength(2)
 })
+
+test('sensitivity: a small kick fires only when sensitivity is raised; a big one not when lowered', () => {
+  const small = [...still(10), ...kick(2, 0.065), ...still(20, 0.1, 0.065)]
+  expect(run(new GunTrigger(), small)).toHaveLength(0)
+  expect(run(new GunTrigger(2), small)).toHaveLength(1)
+  const normal = [...still(10), ...kick(3, 0.15), ...still(20, 0.1, 0.15)]
+  expect(run(new GunTrigger(), normal)).toHaveLength(1)
+  expect(run(new GunTrigger(0.5), normal)).toHaveLength(0)
+})

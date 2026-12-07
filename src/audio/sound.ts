@@ -214,12 +214,32 @@ export function gunImpactLayers(big: boolean, rand: number): SoundLayer[] {
   return out
 }
 
+/** Master output level for a 0..1 volume setting. */
+export function outputGain(volume: number, muted: boolean): number {
+  return muted ? 0 : 0.8 * Math.min(1, Math.max(0, volume))
+}
+
+/** Title-menu feedback: a tick when moving between items, a chime on choosing, a swell on Start. */
+export function menuLayers(kind: 'move' | 'select' | 'start'): SoundLayer[] {
+  if (kind === 'move') return [gtone(1400, 1500, 0.06, 0, 0.004, 0.06), noise('highpass', 7000, 8000, 0.5, 0.03, 0, 0.002, 0.03)]
+  if (kind === 'select')
+    return [gtone(660, 990, 0.14, 0, 0.01, 0.22), gtone(990, 1480, 0.08, 0.05, 0.01, 0.25), noise('highpass', 5000, 9000, 0.6, 0.04, 0, 0.05, 0.12)]
+  return [
+    gtone(55, 110, 0.5, 0, 0.35, 0.9),
+    gtone(220, 440, 0.16, 0.05, 0.3, 0.8),
+    gtone(330, 660, 0.1, 0.12, 0.3, 0.8),
+    noise('bandpass', 400, 6000, 0.8, 0.25, 0, 0.6, 0.5),
+  ]
+}
+
 export class SlashSound {
   private readonly ctx: AudioContext
   private readonly out: GainNode
   private readonly noise: AudioBuffer
   private whooshSample: AudioBuffer | null = null
   muted = false
+  private volume = 1
+  private ambience: { stop: () => void } | null = null
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx
@@ -235,7 +255,61 @@ export class SlashSound {
 
   setMuted(m: boolean): void {
     this.muted = m
-    this.out.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.02)
+    this.out.gain.setTargetAtTime(outputGain(this.volume, m), this.ctx.currentTime, 0.02)
+  }
+
+  /** Master volume 0..1 (the Options slider). */
+  setVolume(v: number): void {
+    this.volume = v
+    this.setMuted(this.muted)
+  }
+
+  menu(kind: 'move' | 'select' | 'start'): void {
+    this.play(menuLayers(kind))
+  }
+
+  /** Soft evolving pad behind the title screen; fades in, and out on stopAmbience. */
+  startAmbience(): void {
+    if (this.ambience) return
+    const ctx = this.ctx
+    const bus = ctx.createGain()
+    bus.gain.setValueAtTime(0, ctx.currentTime)
+    bus.gain.linearRampToValueAtTime(0.09, ctx.currentTime + 3)
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 700
+    lp.Q.value = 2
+    bus.connect(lp).connect(this.out)
+    const lfo = ctx.createOscillator()
+    const lfoGain = ctx.createGain()
+    lfo.frequency.value = 0.07
+    lfoGain.gain.value = 380
+    lfo.connect(lfoGain).connect(lp.frequency)
+    const oscs = [55, 82.4, 110.3, 164.8, 220.6].map((f, i) => {
+      const o = ctx.createOscillator()
+      o.type = i % 2 ? 'triangle' : 'sawtooth'
+      o.frequency.value = f
+      o.detune.value = (i - 2) * 6
+      const g = ctx.createGain()
+      g.gain.value = i === 0 ? 0.5 : 0.22
+      o.connect(g).connect(bus)
+      o.start()
+      return o
+    })
+    lfo.start()
+    this.ambience = {
+      stop: () => {
+        const t = ctx.currentTime
+        bus.gain.cancelScheduledValues(t)
+        bus.gain.setTargetAtTime(0, t, 0.4)
+        for (const o of [...oscs, lfo]) o.stop(t + 2.5)
+      },
+    }
+  }
+
+  stopAmbience(): void {
+    this.ambience?.stop()
+    this.ambience = null
   }
 
   /** Load the recorded swing; until it is ready (or if it fails) a synthesised one is used. */

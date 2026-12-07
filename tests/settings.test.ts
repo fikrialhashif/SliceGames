@@ -1,0 +1,57 @@
+import { expect, test } from 'vitest'
+import { DEFAULT_SETTINGS, MAPS, QUALITY, loadSettings, parseSettings, saveSettings, SETTINGS_KEY } from '../src/settings'
+
+test('defaults: full volume, high quality, normal sensitivity, golden-hour city', () => {
+  expect(DEFAULT_SETTINGS).toEqual({ volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja' })
+  expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS)
+  expect(parseSettings('not json')).toEqual(DEFAULT_SETTINGS)
+})
+
+test('stored values are kept, broken fields fall back and numbers are clamped', () => {
+  expect(parseSettings(JSON.stringify({ volume: 0.3, quality: 'low', sensitivity: 1.4, map: 'neon' }))).toEqual({
+    volume: 0.3,
+    quality: 'low',
+    sensitivity: 1.4,
+    map: 'neon',
+  })
+  const s = parseSettings(JSON.stringify({ volume: 7, quality: 'ultra', sensitivity: 0.01, map: 'moon' }))
+  expect(s).toEqual({ volume: 1, quality: 'high', sensitivity: 0.5, map: 'senja' })
+  expect(parseSettings(JSON.stringify({ volume: 'loud' })).volume).toBe(0.8)
+})
+
+test('settings round-trip through storage; a throwing storage gives the defaults', () => {
+  const mem = new Map<string, string>()
+  const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }
+  saveSettings(storage, { volume: 0.5, quality: 'medium', sensitivity: 1.2, map: 'neon' })
+  expect(mem.has(SETTINGS_KEY)).toBe(true)
+  expect(loadSettings(storage)).toEqual({ volume: 0.5, quality: 'medium', sensitivity: 1.2, map: 'neon' })
+  const broken = {
+    getItem: () => {
+      throw new Error('denied')
+    },
+    setItem: () => {
+      throw new Error('denied')
+    },
+  }
+  expect(loadSettings(broken)).toEqual(DEFAULT_SETTINGS)
+  expect(() => saveSettings(broken, DEFAULT_SETTINGS)).not.toThrow()
+})
+
+test('quality tiers scale the expensive things up from low to high', () => {
+  expect(QUALITY.low.bloom).toBe(false)
+  expect(QUALITY.low.shadows).toBe(false)
+  expect(QUALITY.high.bloom).toBe(true)
+  expect(QUALITY.high.shadows).toBe(true)
+  expect(QUALITY.low.pixelRatio).toBeLessThan(QUALITY.high.pixelRatio)
+  expect(QUALITY.low.traffic).toBeLessThan(QUALITY.high.traffic)
+  expect(QUALITY.low.flyers).toBeLessThan(QUALITY.high.flyers)
+  for (const q of ['low', 'medium', 'high'] as const) expect(QUALITY[q].label.length).toBeGreaterThan(0)
+})
+
+test('two maps to pick from, each with a name and a description', () => {
+  expect(MAPS.map((m) => m.id)).toEqual(['senja', 'neon'])
+  for (const m of MAPS) {
+    expect(m.name.length).toBeGreaterThan(0)
+    expect(m.blurb.length).toBeGreaterThan(10)
+  }
+})
