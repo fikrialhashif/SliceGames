@@ -58,20 +58,21 @@ const keeperTex = (() => {
   t.needsUpdate = true
   return t
 })()
-// Facade pieces (window map + lit-window glow map) are their own variant.
+// Facade pieces (window map + lit-window glow map, smooth) are their own variant.
 const FADE_KEEPER_TEXTURED = new THREE.MeshStandardMaterial({
-  flatShading: true,
   transparent: true,
   opacity: 0.5,
   map: keeperTex,
   emissive: 0xffffff,
   emissiveMap: keeperTex,
 })
-const FADE_KEEPERS = [FADE_KEEPER, FADE_KEEPER_TEXTURED]
+// Walls, roofs and their caps are smooth-shaded (real face normals).
+const FADE_KEEPER_SMOOTH = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 })
+const FADE_KEEPERS = [FADE_KEEPER, FADE_KEEPER_TEXTURED, FADE_KEEPER_SMOOTH]
 
 /** Mesh with the fading-piece shader variants (plain + textured), for warming shaders up. */
 export function fadeWarmUpSample(): THREE.Mesh {
-  // BoxGeometry has one group per face (materialIndex 0..5): faces 0 and 1 use the two keepers.
+  // BoxGeometry has one group per face (materialIndex 0..5): faces 0..2 use the keepers.
   return new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), FADE_KEEPERS)
 }
 
@@ -125,6 +126,8 @@ export function applySwipe(
     ]
     for (const [mesh, box, dynamic, side] of parts) {
       mesh.userData = { kind: target.mesh.userData.kind }
+      mesh.castShadow = target.mesh.castShadow
+      mesh.receiveShadow = target.mesh.receiveShadow
       w.scene.add(mesh)
       w.objects.push({ mesh, cuttable: true, dynamic })
       if (!dynamic) {

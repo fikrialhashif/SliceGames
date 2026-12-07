@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CITY_SIZE, FLOOR_HEIGHT, LOT_MARGIN, ROAD_SPACING, ROAD_WIDTH } from '../config'
+import { benchMesh, carMesh, CAR_SIZE, groundMesh, hydrantMesh, lampMesh, newGroundExtras, parkingPad } from './street'
 import type { Cuttable } from '../types'
 
-export type CityKind = 'ground' | 'building' | 'apartment' | 'tree'
+export type CityKind = 'ground' | 'building' | 'apartment' | 'tree' | 'prop' | 'car'
 
 /** Small seeded PRNG (mulberry32) → floats in [0, 1). */
 export function mulberry32(seed: number): () => number {
@@ -21,9 +22,8 @@ const flat = (color: THREE.ColorRepresentation) => new THREE.MeshStandardMateria
 
 const TRUNK = flat(0x7a5230)
 const CROWNS = [0x4f9a4a, 0x3f8a5a, 0x6aa84f].map(flat)
-const GRASS = flat(0x9cc472)
-const ROAD = flat(0x4a4a52)
-const ROOF = flat(0x9a978f)
+// Box-shaped surfaces keep their exact face normals (no flatShading): see street.ts.
+const ROOF = new THREE.MeshStandardMaterial({ color: 0x9a978f })
 
 export type BuildingStyle = 'office' | 'ruko' | 'apartment'
 
@@ -134,7 +134,6 @@ function facadeMaterial(style: BuildingStyle, colorIdx: number, variant: number)
       emissiveIntensity: 0.85,
       roughness: style === 'office' ? 0.45 : 0.85,
       metalness: style === 'office' ? 0.15 : 0,
-      flatShading: true,
     })
     facadeCache.set(key, m)
   }
@@ -241,18 +240,6 @@ function place(scene: THREE.Scene, out: Cuttable[], mesh: THREE.Mesh, kind: City
   out.push({ mesh, cuttable, dynamic: false })
 }
 
-/** Grass square with road strips on top, merged into one mesh (2 material groups). */
-function groundMesh(roadCentres: number[]): THREE.Mesh {
-  const grass = new THREE.BoxGeometry(CITY_SIZE, 0.2, CITY_SIZE).translate(0, -0.1, 0)
-  const strips: THREE.BufferGeometry[] = []
-  for (const c of roadCentres) {
-    strips.push(new THREE.BoxGeometry(ROAD_WIDTH, 0.02, CITY_SIZE).translate(c, 0.01, 0))
-    strips.push(new THREE.BoxGeometry(CITY_SIZE, 0.02, ROAD_WIDTH).translate(0, 0.011, c))
-  }
-  const roads = mergeGeometries(strips)!
-  return new THREE.Mesh(mergeGeometries([grass, roads], true)!, [GRASS, ROAD])
-}
-
 /** Icosahedron scaled so its bbox is exactly crownH tall (vertices don't reach ±radius in y). */
 function icoCrown(r: number, crownH: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, 0)
@@ -285,10 +272,18 @@ export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
   const half = CITY_SIZE / 2
   const roads: number[] = []
   for (let c = -Math.floor(half / ROAD_SPACING) * ROAD_SPACING; c <= half; c += ROAD_SPACING) roads.push(c)
-
-  place(scene, out, groundMesh(roads), 'ground', false)
+  const extras = newGroundExtras()
+  const clearOfSpawn = (x: number, z: number) => Math.hypot(x, z) > 9
+  const prop = (m: THREE.Mesh, type: 'lamp' | 'bench' | 'hydrant', x: number, z: number, rotY = 0) => {
+    if (!clearOfSpawn(x, z)) return
+    m.userData.prop = type
+    m.position.set(x, 0, z)
+    m.rotation.y = rotY
+    place(scene, out, m, 'prop', true)
+  }
 
   const inset = ROAD_WIDTH / 2 + LOT_MARGIN
+  const kerbLine = ROAD_WIDTH / 2 + 1.1 // lamp/hydrant distance from the road centre
   for (let bi = 0; bi < roads.length - 1; bi++) {
     for (let bj = 0; bj < roads.length - 1; bj++) {
       const x0 = roads[bi] + inset
@@ -299,7 +294,7 @@ export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
           const cx = x0 + lot * (si + 0.5)
           const cz = z0 + lot * (sj + 0.5)
           const roll = rand()
-          if (roll < 0.45) {
+          if (roll < 0.42) {
             const ruko = rand() < 0.4
             const floors = ruko ? 3 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 6)
             const w = lot * (ruko ? 0.8 + rand() * 0.1 : 0.6 + rand() * 0.3)
@@ -307,14 +302,30 @@ export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
             const m = buildingMesh(ruko ? 'ruko' : 'office', floors, w, d, rand, sj === 0 ? -1 : 1)
             m.position.set(cx, 0, cz)
             place(scene, out, m, 'building', true)
-          } else if (roll < 0.7) {
+          } else if (roll < 0.64) {
             const floors = 9 + Math.floor(rand() * 7)
             const w = lot * (0.7 + rand() * 0.2)
             const d = lot * (0.6 + rand() * 0.15)
             const m = buildingMesh('apartment', floors, w, d, rand, 1)
             m.position.set(cx, 0, cz)
             place(scene, out, m, 'apartment', true)
+          } else if (roll < 0.78) {
+            // small parking lot: cars nose-to-road side by side
+            const gap = CAR_SIZE.width + 0.8
+            const n = 2 + Math.floor(rand() * 2)
+            const stalls: number[] = []
+            for (let k = 0; k <= n; k++) stalls.push(cx + (k - n / 2) * gap)
+            parkingPad(extras, cx, cz, lot - 0.4, lot - 0.4, stalls)
+            for (let k = 0; k < n; k++) {
+              if (rand() < 0.15) continue // an empty stall
+              const car = carMesh(rand)
+              car.position.set(cx + (k - (n - 1) / 2) * gap, 0, cz)
+              car.rotation.y = Math.PI / 2 + (rand() < 0.5 ? Math.PI : 0) + (rand() - 0.5) * 0.08
+              if (!clearOfSpawn(car.position.x, car.position.z)) continue
+              place(scene, out, car, 'car', true)
+            }
           } else {
+            // small park: trees and a bench
             const n = 1 + Math.floor(rand() * 3)
             for (let k = 0; k < n; k++) {
               const t = treeMesh(rand)
@@ -322,10 +333,25 @@ export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
               t.position.set(cx + (rand() * 2 - 1) * spread, 0, cz + (rand() * 2 - 1) * spread)
               place(scene, out, t, 'tree', true)
             }
+            if (rand() < 0.7) prop(benchMesh(), 'bench', cx, cz + lot / 2 - 0.8, Math.PI)
           }
         }
       }
+      // street furniture on the sidewalks around this block
+      const xa = (roads[bi] + roads[bi + 1]) / 2
+      const za = (roads[bj] + roads[bj + 1]) / 2
+      const off = (rand() - 0.5) * 8
+      prop(lampMesh(), 'lamp', xa + off, roads[bj] + kerbLine, Math.PI) // arm towards -z (road)
+      prop(lampMesh(), 'lamp', xa - off, roads[bj + 1] - kerbLine, 0)
+      prop(lampMesh(), 'lamp', roads[bi] + kerbLine, za + off, -Math.PI / 2)
+      if (rand() < 0.6) prop(hydrantMesh(), 'hydrant', roads[bi + 1] - kerbLine, za - 8 + rand() * 4)
+      if (rand() < 0.35) prop(benchMesh(), 'bench', roads[bi + 1] - kerbLine - 0.1, za + 6, Math.PI / 2)
     }
   }
+  const ground = groundMesh(roads, extras)
+  ground.userData.kind = 'ground'
+  ground.updateMatrixWorld()
+  scene.add(ground)
+  out.unshift({ mesh: ground, cuttable: false, dynamic: false })
   return out
 }

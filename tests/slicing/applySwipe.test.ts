@@ -174,13 +174,26 @@ test('the fade warm-up sample keeps one material alive for good (its shader is n
   expect(fadeWarmUpSample().material).toBe(fadeWarmUpSample().material)
 })
 
-test('the fade warm-up sample also covers fading textured facades (map + glow map)', () => {
+test('the fade warm-up sample also covers fading facades (map + glow map) and plain wall/roof/cap pieces', () => {
   const mats = fadeWarmUpSample().material as THREE.MeshStandardMaterial[]
   const textured = mats.find((m) => m.map && m.emissiveMap)!
   expect(textured).toBeTruthy()
   expect(textured.transparent).toBe(true)
-  expect(textured.flatShading).toBe(true)
+  expect(textured.flatShading).toBe(false)
   expect(textured.map!.colorSpace).toBe(THREE.SRGBColorSpace)
+  expect(mats.some((m) => !m.map && !m.flatShading && m.transparent)).toBe(true)
   const g = fadeWarmUpSample().geometry
-  expect(g.groups.some((gr) => gr.materialIndex === mats.indexOf(textured))).toBe(true)
+  for (const m of mats) expect(g.groups.some((gr) => gr.materialIndex === mats.indexOf(m))).toBe(true)
+})
+
+test('cut pieces keep casting and receiving shadows like the object they came from', async () => {
+  const t = tower(0, -20)
+  t.mesh.castShadow = true
+  t.mesh.receiveShadow = true
+  const { w } = await setup([t])
+  applySwipe(w, H, cam(), 1)
+  for (const o of w.objects) {
+    expect(o.mesh.castShadow).toBe(true)
+    expect(o.mesh.receiveShadow).toBe(true)
+  }
 })

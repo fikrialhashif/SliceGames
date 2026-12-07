@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
-import { CITY_SIZE, FLOOR_HEIGHT, ROAD_SPACING, ROAD_WIDTH } from '../../src/config'
+import { CITY_SIZE, FLOOR_HEIGHT, ROAD_SPACING, ROAD_WIDTH, SIDEWALK_WIDTH } from '../../src/config'
 import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS, generateCity, ROOF_DETAIL_MAX } from '../../src/world/city'
 
 const build = (seed = 42) => {
@@ -23,10 +23,10 @@ test('different seeds give different cities', () => {
   expect(pa).not.toBe(pb)
 })
 
-test('city has buildings, apartments and trees, all added to the scene', () => {
+test('city has buildings, apartments, trees, street props and parked cars, all added to the scene', () => {
   const { scene, objs } = build()
   const kinds = new Set(objs.map((o) => o.mesh.userData.kind))
-  expect(kinds).toEqual(new Set(['ground', 'building', 'apartment', 'tree']))
+  expect(kinds).toEqual(new Set(['ground', 'building', 'apartment', 'tree', 'prop', 'car']))
   for (const o of objs) expect(o.mesh.parent).toBe(scene)
 })
 
@@ -34,7 +34,7 @@ test('object heights match their kind', () => {
   for (const o of build().objs) {
     const h = bbox(o.mesh).getSize(new THREE.Vector3()).y
     const kind = o.mesh.userData.kind
-    if (kind === 'ground') continue
+    if (kind === 'ground' || kind === 'prop' || kind === 'car') continue
     if (kind === 'tree') {
       expect(h).toBeGreaterThanOrEqual(3)
       expect(h).toBeLessThanOrEqual(8)
@@ -76,10 +76,18 @@ test('no object sits on a road and the spawn point is clear', () => {
   }
 })
 
-test('all materials are flat shaded', () => {
+test('trees and props are flat shaded; box surfaces (ground, walls, roofs) use real face normals', () => {
+  // flatShading derives normals from screen derivatives, which go NaN (black) on a
+  // face seen exactly edge-on, e.g. a kerb or wall when the eye is in its plane.
   for (const o of build().objs) {
-    const mats = Array.isArray(o.mesh.material) ? o.mesh.material : [o.mesh.material]
-    for (const m of mats) expect((m as THREE.MeshStandardMaterial).flatShading).toBe(true)
+    const kind = o.mesh.userData.kind
+    const mats = (Array.isArray(o.mesh.material) ? o.mesh.material : [o.mesh.material]) as THREE.MeshStandardMaterial[]
+    if (kind === 'ground' || kind === 'building' || kind === 'apartment') {
+      for (const m of mats) expect(m.flatShading).toBe(false)
+      expect(o.mesh.geometry.attributes.normal).toBeTruthy()
+    } else {
+      for (const m of mats) expect(m.flatShading).toBe(true)
+    }
   }
 })
 
@@ -142,4 +150,80 @@ test('roofs carry details (tanks, AC units, antennas, parapets) merged into the 
 test('palette is varied: many distinct facade colours', () => {
   const colours = new Set(blocks().map((o) => mats(o.mesh)[0].color.getHexString()))
   expect(colours.size).toBeGreaterThanOrEqual(8)
+})
+
+const ofKind = (k: string, objs = build().objs) => objs.filter((o) => o.mesh.userData.kind === k)
+const distToRoad = (v: number) => {
+  const r = Math.round(v / ROAD_SPACING) * ROAD_SPACING
+  return Math.abs(v - r)
+}
+
+test('street props: lamps, benches and hydrants of sensible sizes, all cuttable, standing on y=0', () => {
+  const props = ofKind('prop')
+  const types = new Set(props.map((o) => o.mesh.userData.prop))
+  expect(types).toEqual(new Set(['lamp', 'bench', 'hydrant']))
+  const range: Record<string, [number, number]> = { lamp: [4, 6.5], bench: [0.7, 1.3], hydrant: [0.6, 1.2] }
+  for (const o of props) {
+    expect(o.cuttable).toBe(true)
+    const b = bbox(o.mesh)
+    const [lo, hi] = range[o.mesh.userData.prop]
+    expect(b.max.y - b.min.y).toBeGreaterThanOrEqual(lo)
+    expect(b.max.y - b.min.y).toBeLessThanOrEqual(hi)
+    expect(b.min.y).toBeCloseTo(0, 5)
+  }
+  expect(props.filter((o) => o.mesh.userData.prop === 'lamp').length).toBeGreaterThanOrEqual(30)
+})
+
+test('street lamps stand on the sidewalk and their heads glow', () => {
+  for (const o of ofKind('prop').filter((p) => p.mesh.userData.prop === 'lamp')) {
+    const { x, z } = o.mesh.position
+    const d = Math.min(distToRoad(x), distToRoad(z))
+    expect(d).toBeGreaterThan(ROAD_WIDTH / 2)
+    expect(d).toBeLessThan(ROAD_WIDTH / 2 + SIDEWALK_WIDTH)
+    const glow = (o.mesh.material as THREE.MeshStandardMaterial[]).some((m) => m.emissiveIntensity > 0.5 && m.emissive.getHex() !== 0)
+    expect(glow).toBe(true)
+  }
+})
+
+test('parked cars: car-sized, cuttable, several colours', () => {
+  const cars = ofKind('car')
+  expect(cars.length).toBeGreaterThanOrEqual(10)
+  const colours = new Set<string>()
+  for (const o of cars) {
+    const s = bbox(o.mesh).getSize(new THREE.Vector3())
+    expect(s.y).toBeGreaterThan(1.2)
+    expect(s.y).toBeLessThan(2.1)
+    expect(Math.max(s.x, s.z)).toBeGreaterThan(3.5)
+    expect(Math.max(s.x, s.z)).toBeLessThan(5)
+    expect(o.cuttable).toBe(true)
+    colours.add((o.mesh.material as THREE.MeshStandardMaterial[])[0].color.getHexString())
+  }
+  expect(colours.size).toBeGreaterThanOrEqual(4)
+})
+
+test('ground has grass, road, raised sidewalks and white road markings', () => {
+  const g = ofKind('ground')[0].mesh
+  const ms = g.material as THREE.MeshStandardMaterial[]
+  expect(ms).toHaveLength(4)
+  expect(new Set(g.geometry.groups.map((gr) => gr.materialIndex))).toEqual(new Set([0, 1, 2, 3]))
+  const marking = ms[3].color.getHSL({ h: 0, s: 0, l: 0 })
+  expect(marking.l).toBeGreaterThan(0.8)
+  const b = bbox(g)
+  expect(b.max.y).toBeGreaterThan(0.1) // kerb height
+  expect(b.max.y).toBeLessThan(0.3)
+})
+
+test('zebra crossings sit next to every intersection away from the map edge', () => {
+  const g = ofKind('ground')[0].mesh.geometry
+  const grp = g.groups.find((gr) => gr.materialIndex === 3)!
+  const pos = g.attributes.position
+  // marking vertices within the crossing band of the intersection at (ROAD_SPACING, ROAD_SPACING)
+  let near = 0
+  for (let i = grp.start; i < grp.start + grp.count; i++) {
+    const k = g.index ? g.index.getX(i) : i
+    const dx = Math.abs(pos.getX(k) - ROAD_SPACING)
+    const dz = Math.abs(pos.getZ(k) - ROAD_SPACING)
+    if (dx < ROAD_WIDTH / 2 && dz > ROAD_WIDTH / 2 && dz < ROAD_WIDTH / 2 + 4) near++
+  }
+  expect(near).toBeGreaterThanOrEqual(4 * 2 * 3) // at least four stripes on each side
 })

@@ -35,6 +35,8 @@ export const ROAD_SPACING = 30
 export const ROAD_WIDTH = 8
 /** Gap between road edge and any building/tree (m). */
 export const LOT_MARGIN = 2
+/** Raised sidewalk along every road edge, inside the lot margin (m). */
+export const SIDEWALK_WIDTH = 1.6
 
 /**
  * Whether to flip MediaPipe's handedness label. Verified on a real webcam:

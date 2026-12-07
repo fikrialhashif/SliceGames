@@ -45,3 +45,9 @@ test('obstacles are static buildings/apartments and small tree trunks, not groun
   expect(boxes[0]).toEqual({ minX: 7, maxX: 13, minZ: 7, maxZ: 13 })
   expect(boxes[1].maxX - boxes[1].minX).toBeLessThan(1)
 })
+
+test('parked cars block the player; small street props do not', () => {
+  const boxes = obstacleBoxes([obj('car', 10, 10), obj('prop', 0, 20)])
+  expect(boxes).toHaveLength(1)
+  expect(boxes[0]).toEqual({ minX: 7, maxX: 13, minZ: 7, maxZ: 13 })
+})

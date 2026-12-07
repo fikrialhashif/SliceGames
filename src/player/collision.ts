@@ -36,7 +36,7 @@ export function collide(p: { x: number; z: number }, radius: number, rects: Rect
 
 const box = new THREE.Box3()
 
-/** Ground-plane rectangles the player can't walk through: static buildings and tree trunks. */
+/** Ground-plane rectangles the player can't walk through: static buildings, parked cars and tree trunks. */
 export function obstacleBoxes(objects: Cuttable[]): Rect[] {
   const out: Rect[] = []
   for (const o of objects) {
@@ -45,7 +45,7 @@ export function obstacleBoxes(objects: Cuttable[]): Rect[] {
     if (kind === 'tree') {
       const { x, z } = o.mesh.position
       out.push({ minX: x - TRUNK_HALF, maxX: x + TRUNK_HALF, minZ: z - TRUNK_HALF, maxZ: z + TRUNK_HALF })
-    } else if (kind === 'building' || kind === 'apartment') {
+    } else if (kind === 'building' || kind === 'apartment' || kind === 'car') {
       box.setFromObject(o.mesh)
       out.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z })
     }
