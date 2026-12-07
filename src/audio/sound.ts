@@ -11,6 +11,33 @@ export function slashParams(speed: number): SlashParams {
   return { gain: 0.45 + 0.5 * k, duration: 0.22 - 0.1 * k, sweepFrom: 5000 + 4000 * k, sweepTo: 700 }
 }
 
+/** One filtered-noise layer of a sound: filter sweeps freqFrom → freqTo over attack+decay. */
+export type NoiseLayer = {
+  source: 'noise'
+  filter: BiquadFilterType
+  freqFrom: number
+  freqTo: number
+  q: number
+  gain: number
+  delay: number
+  attack: number
+  decay: number
+}
+
+/**
+ * Blade cutting through an object: a crisp, very short high "shhk" (edge
+ * biting in), a quick tearing tail, and a soft low thump for weight.
+ * Noise only — tonal partials ring like swords clashing.
+ */
+export function sliceLayers(count: number): NoiseLayer[] {
+  const k = Math.min(1, 0.6 + 0.1 * Math.max(1, count))
+  return [
+    { source: 'noise', filter: 'highpass', freqFrom: 3500, freqTo: 7000, q: 0.7, gain: 0.9 * k, delay: 0, attack: 0.003, decay: 0.07 },
+    { source: 'noise', filter: 'bandpass', freqFrom: 5200, freqTo: 2400, q: 1.1, gain: 0.55 * k, delay: 0.025, attack: 0.01, decay: 0.12 },
+    { source: 'noise', filter: 'lowpass', freqFrom: 260, freqTo: 140, q: 0.8, gain: 0.7 * k, delay: 0.01, attack: 0.004, decay: 0.12 },
+  ]
+}
+
 /** Plays slash / blade-hit / collapse sounds. Create from a user gesture (autoplay rules). */
 export class SlashSound {
   private readonly ctx: AudioContext
@@ -43,40 +70,33 @@ export class SlashSound {
     src.buffer = this.noise
     const bp = this.ctx.createBiquadFilter()
     bp.type = 'bandpass'
-    bp.Q.value = 1.4
-    bp.frequency.setValueAtTime(p.sweepFrom, t)
+    bp.Q.value = 2.2
+    bp.frequency.setValueAtTime(p.sweepTo * 2, t)
+    bp.frequency.exponentialRampToValueAtTime(p.sweepFrom, t + p.duration * 0.3)
     bp.frequency.exponentialRampToValueAtTime(p.sweepTo, t + p.duration)
-    const g = this.envelope(t, p.gain, 0.008, p.duration)
+    const g = this.envelope(t, p.gain, p.duration * 0.3, p.duration * 0.7)
     src.connect(bp).connect(g).connect(this.out)
     src.start(t, Math.random() * 0.5)
     src.stop(t + p.duration + 0.05)
   }
 
-  /** Sharp metallic "shing" when the blade cuts something. */
+  /** Crisp blade-through-object "shhk" when the blade cuts something. */
   hit(count: number): void {
-    const t = this.ctx.currentTime + 0.01
-    const level = Math.min(1, 0.5 + 0.15 * count)
-    const partials = [2960, 4140, 5320, 6650, 8100]
-    partials.forEach((f, i) => {
-      const o = this.ctx.createOscillator()
-      o.type = i === 0 ? 'triangle' : 'sine'
-      o.frequency.setValueAtTime(f * (1 + (Math.random() - 0.5) * 0.01), t)
-      o.frequency.exponentialRampToValueAtTime(f * 0.985, t + 0.6)
-      const g = this.envelope(t, (level * 0.22) / (1 + i * 0.5), 0.002, 0.7 - i * 0.1)
-      o.connect(g).connect(this.out)
-      o.start(t)
-      o.stop(t + 0.8)
-    })
-    // Short bright "tsk" of the edge biting in.
+    for (const l of sliceLayers(count)) this.playNoise(l)
+  }
+
+  private playNoise(l: NoiseLayer): void {
+    const t = this.ctx.currentTime + l.delay
     const src = this.ctx.createBufferSource()
     src.buffer = this.noise
-    const hp = this.ctx.createBiquadFilter()
-    hp.type = 'highpass'
-    hp.frequency.value = 6500
-    const g = this.envelope(t, level * 0.6, 0.001, 0.06)
-    src.connect(hp).connect(g).connect(this.out)
-    src.start(t)
-    src.stop(t + 0.1)
+    const f = this.ctx.createBiquadFilter()
+    f.type = l.filter
+    f.Q.value = l.q
+    f.frequency.setValueAtTime(l.freqFrom, t)
+    f.frequency.exponentialRampToValueAtTime(l.freqTo, t + l.attack + l.decay)
+    src.connect(f).connect(this.envelope(t, l.gain, l.attack, l.decay)).connect(this.out)
+    src.start(t, Math.random() * 0.5)
+    src.stop(t + l.attack + l.decay + 0.05)
   }
 
   /** Low rumble of a falling piece, after `delay` seconds. */
