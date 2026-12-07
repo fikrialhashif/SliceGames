@@ -3,6 +3,7 @@ import type { SlashSound } from './audio/sound'
 import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } from './config'
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
+import { collide, obstacleBoxes } from './player/collision'
 import { bindKeys, updatePlayer, type PlayerState } from './player/tankControls'
 import { applySwipe, fadePiece, removePiece, type SliceWorld } from './slicing/applySwipe'
 import { toScreen } from './slicing/cutPlane'
@@ -10,7 +11,8 @@ import { PieceManager } from './slicing/pieceManager'
 import { inReach } from './slicing/targets'
 import { HandHold } from './tracking/handHold'
 import type { HandTracker } from './tracking/handTracker'
-import { isSlashSign } from './tracking/sign'
+import { CALIBRATION_KEY, Calibrator, DEFAULT_THRESHOLDS, parseThresholds, type Thresholds } from './tracking/calibration'
+import { fingerRatios, isSlashSign } from './tracking/sign'
 import { LandmarkSmoother } from './tracking/smoother'
 import { SwipeDetector } from './tracking/swipe'
 import type { Landmark } from './types'
@@ -21,6 +23,7 @@ import { Debris, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
 
 const CITY_SEED = 1337
+const PLAYER_RADIUS = 0.4
 const SKY = 0xa8d4f0
 
 /** Build the 3D world and run the game loop. */
@@ -67,11 +70,31 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const highlighter = new Highlighter()
   const debris = new Debris(scene)
   const shake = new Shake()
+  let thresholds: Thresholds = DEFAULT_THRESHOLDS
+  try {
+    thresholds = parseThresholds(localStorage.getItem(CALIBRATION_KEY)) ?? DEFAULT_THRESHOLDS
+  } catch {
+    /* storage unavailable */
+  }
+  overlay.setThresholds(thresholds)
+  let calibrator: Calibrator | null = null
+  const startCalibration = () => {
+    calibrator = new Calibrator(performance.now() / 1000)
+    overlay.showBanner('Kalibrasi: buat sign dengan tangan kanan dan tahan 2 detik (Esc untuk lewati)', 0)
+  }
+  if (thresholds === DEFAULT_THRESHOLDS) startCalibration()
+
   addEventListener('keydown', (e) => {
+    if (e.code === 'KeyC') startCalibration()
+    if (e.code === 'Escape' && calibrator) {
+      calibrator = null
+      overlay.showBanner('Kalibrasi dilewati. Tekan C kapan saja untuk kalibrasi.', undefined, 2500)
+    }
     if (e.code === 'KeyM' && sound) sound.setMuted(!sound.muted)
     if (e.code === 'KeyH') overlay.setDebugVisible(!overlay.isDebugVisible())
   })
   let player: PlayerState = { x: 0, z: 0, yaw: 0 }
+  let obstacles = obstacleBoxes(world.objects)
   const smoother = new LandmarkSmoother()
   const swipes = new SwipeDetector()
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
@@ -90,6 +113,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     const t = now / 1000
 
     player = updatePlayer(player, keys, dt)
+    player = { ...player, ...collide(player, PLAYER_RADIUS, obstacles) }
     camera.position.set(player.x, EYE_HEIGHT, player.z)
     camera.rotation.set(0, player.yaw, 0)
     camera.updateMatrixWorld()
@@ -101,7 +125,27 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       trackFrames++
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
-        signActive = isSlashSign(smoothed, result.handedness)
+        signActive = isSlashSign(smoothed, result.handedness, thresholds)
+      }
+      if (calibrator) {
+        const st = calibrator.feed(result?.handedness === 'Right' && smoothed ? fingerRatios(smoothed) : null, t)
+        if (st.phase === 'collecting') {
+          overlay.showBanner('Kalibrasi: buat sign dengan tangan kanan dan tahan 2 detik (Esc untuk lewati)', st.progress)
+        } else if (st.phase === 'done') {
+          thresholds = st.thresholds
+          overlay.setThresholds(thresholds)
+          try {
+            localStorage.setItem(CALIBRATION_KEY, JSON.stringify(thresholds))
+          } catch {
+            /* storage unavailable: keep for this session */
+          }
+          overlay.showBanner('Kalibrasi tersimpan. Selamat menebas!', undefined, 2500)
+          calibrator = null
+        } else {
+          overlay.showBanner('Sign belum jelas. Tekan C untuk mencoba lagi.', undefined, 3500)
+          calibrator = null
+        }
+        signActive = false
       }
       // Brief dropouts (motion blur) keep the last hand on screen; longer ones reset.
       shown = hold.update(result ? smoothed : null, t)
@@ -120,6 +164,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
           biggest = Math.max(biggest, c.size)
         })
         if (cut > 0) {
+          obstacles = obstacleBoxes(world.objects)
           sound?.hit(cut)
           sound?.collapse(biggest)
           shake.kick(Math.min(1, 0.4 + biggest / 60))

@@ -1,5 +1,5 @@
 import type { WebcamError } from '../camera/webcam'
-import { SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
+import { DEFAULT_THRESHOLDS, type Thresholds } from '../tracking/calibration'
 import { fingerRatios } from '../tracking/sign'
 import type { Landmark, Vec2 } from '../types'
 
@@ -24,6 +24,9 @@ const CSS = `
 .tj-help{position:fixed;right:12px;bottom:12px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.45);color:#eee;font:12px/1.4 system-ui,sans-serif;z-index:5}
 .tj-help kbd{font:600 11px ui-monospace,monospace;background:#eee;color:#222;border-radius:3px;padding:0 4px}
 .tj-sign-img{display:block;margin:4px auto 0;width:120px;height:140px}
+.tj-banner{position:fixed;left:50%;top:56px;transform:translateX(-50%);min-width:320px;padding:12px 18px;border-radius:10px;background:rgba(20,24,32,.85);color:#f3f0e8;font:15px/1.4 system-ui,sans-serif;text-align:center;z-index:7}
+.tj-bar{height:6px;margin-top:8px;border-radius:3px;background:#444;overflow:hidden}
+.tj-bar>i{display:block;height:100%;background:#f2b33d}
 .tj-fps{position:fixed;right:12px;top:12px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
 .tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
@@ -137,9 +140,16 @@ let debugVisible = false
 let skeleton: HTMLCanvasElement | null = null
 let debug: HTMLDivElement | null = null
 
+let th: Thresholds = DEFAULT_THRESHOLDS
+
+/** Thresholds used to colour the skeleton and print the readout. */
+export function setThresholds(t: Thresholds): void {
+  th = t
+}
+
 function fingerState(r: number): 'lurus' | 'tekuk' | '?' {
-  if (r >= SIGN_EXTEND_RATIO) return 'lurus'
-  if (r < SIGN_CURL_RATIO) return 'tekuk'
+  if (r >= th.extend) return 'lurus'
+  if (r < th.curl) return 'tekuk'
   return '?'
 }
 
@@ -205,7 +215,7 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
     const st = fingerState(r)
     return `${f.label} ${r.toFixed(2)} ${st.padEnd(5)} ${st === f.want ? '✓' : '✗ perlu ' + f.want}`
   })
-  debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\nlurus ≥ ${SIGN_EXTEND_RATIO}, tekuk < ${SIGN_CURL_RATIO}`
+  debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\nlurus ≥ ${th.extend.toFixed(2)}, tekuk < ${th.curl.toFixed(2)}`
 }
 
 let slashCanvas: HTMLCanvasElement | null = null
@@ -278,4 +288,29 @@ export function showHelp(): void {
   el.className = 'tj-help'
   el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> maju/mundur · <kbd>A</kbd><kbd>D</kbd> putar · <kbd>M</kbd> suara · <kbd>C</kbd> kalibrasi · <kbd>H</kbd> info'
   ensureRoot().appendChild(el)
+}
+
+let banner: HTMLDivElement | null = null
+let bannerTimer = 0
+
+/** Non-blocking message under the sign pill; progress 0..1 draws a bar; null hides it. */
+export function showBanner(text: string | null, progress?: number, hideAfterMs?: number): void {
+  if (!banner) {
+    banner = document.createElement('div')
+    banner.className = 'tj-banner'
+    ensureRoot().appendChild(banner)
+  }
+  clearTimeout(bannerTimer)
+  banner.classList.toggle('tj-hidden', text === null)
+  if (text === null) return
+  banner.textContent = text
+  if (progress !== undefined) {
+    const bar = document.createElement('div')
+    bar.className = 'tj-bar'
+    const fill = document.createElement('i')
+    fill.style.width = `${Math.round(progress * 100)}%`
+    bar.appendChild(fill)
+    banner.appendChild(bar)
+  }
+  if (hideAfterMs) bannerTimer = window.setTimeout(() => showBanner(null), hideAfterMs)
 }

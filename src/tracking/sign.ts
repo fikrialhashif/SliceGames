@@ -23,9 +23,13 @@ export function fingerRatios(lm: Landmark[]): { index: number; middle: number; r
 }
 
 /** Right hand with index + middle extended and ring + pinky curled (thumb ignored). */
-export function isSlashSign(lm: Landmark[], handedness: 'Left' | 'Right'): boolean {
+export function isSlashSign(
+  lm: Landmark[],
+  handedness: 'Left' | 'Right',
+  th: { extend: number; curl: number } = { extend: SIGN_EXTEND_RATIO, curl: SIGN_CURL_RATIO },
+): boolean {
   if (handedness !== 'Right' || lm.length !== 21) return false
-  const extended = (f: readonly [number, number]) => ratio(lm, f) >= SIGN_EXTEND_RATIO
-  const curled = (f: readonly [number, number]) => ratio(lm, f) < SIGN_CURL_RATIO
+  const extended = (f: readonly [number, number]) => ratio(lm, f) >= th.extend
+  const curled = (f: readonly [number, number]) => ratio(lm, f) < th.curl
   return extended(INDEX) && extended(MIDDLE) && curled(RING) && curled(PINKY)
 }
