@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import type { MapId } from '../settings'
-import { triplanar } from '../render/pbr'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CITY_SIZE, ROAD_WIDTH, SIDEWALK_WIDTH } from '../config'
 
@@ -11,33 +10,27 @@ const flat = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMateria
 // derives normals from screen derivatives, which turn NaN (black) on faces seen
 // exactly edge-on, such as a kerb side when the eye is in its plane.
 const smooth = (color: THREE.ColorRepresentation) => new THREE.MeshStandardMaterial({ color })
-const GRASS = triplanar(smooth(0xd8e8c0), 'grass')
-const ROAD = triplanar(smooth(0xb0b0b4), 'road')
-const SIDEWALK = triplanar(smooth(0xf0ece4), 'sidewalk')
+const GRASS = smooth(0x9cc472)
+const ROAD = smooth(0x4a4a52)
+const SIDEWALK = smooth(0xc9c4ba)
 const MARKING = smooth(0xf4f4ee)
 const METAL = flat(0x3d4148, { roughness: 0.5, metalness: 0.3 })
 const LAMP_HEAD = flat(0xfff2cc, { emissive: 0xffd27a, emissiveIntensity: 1.3 })
 const WOOD = flat(0xb07a48)
 const HYDRANT = flat(0xd23c2c)
-// Car materials: clear-coated paint and dark glass reflect the photo sky (env map).
-const GLASS = new THREE.MeshPhysicalMaterial({ color: 0x0c1218, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 })
-const TYRE = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.92 })
-const RIM = new THREE.MeshStandardMaterial({ color: 0xd8dadf, roughness: 0.25, metalness: 1 })
-const TRIM = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.55, metalness: 0.2 })
-const HEADLAMP = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 1.2, roughness: 0.1 })
-const TAILLAMP = new THREE.MeshStandardMaterial({ color: 0x8a0a10, emissive: 0xff1a20, emissiveIntensity: 0.9, roughness: 0.2 })
+const GLASS = flat(0x2b3440, { roughness: 0.25, metalness: 0.2 })
+const TYRE = flat(0x1e1e22)
 /** Night-city versions: dark wet asphalt, slate plazas, glowing cyan road lines, neon lamp heads. */
 const NEON_GROUND = {
-  grass: triplanar(smooth(0x4a5048), 'grass', { albedo: 0.4 }),
-  // wet night asphalt: dark and glossy, the neon reflects in it (env map)
-  road: triplanar(Object.assign(smooth(0x4a4a56), { roughness: 0.28, metalness: 0.15 }), 'road'),
-  sidewalk: triplanar(smooth(0x6a6c7a), 'sidewalk'),
+  grass: smooth(0x23252f),
+  road: Object.assign(smooth(0x1e1f27), { roughness: 0.4, metalness: 0.25 }),
+  sidewalk: smooth(0x3a3c4a),
   marking: new THREE.MeshStandardMaterial({ color: 0x1d6f8a, emissive: 0x0e8fc0, emissiveIntensity: 0.55 }),
 }
 const NEON_LAMP_HEADS = [0xff3cd2, 0x2ee6ff, 0xa66bff].map((c) => flat(0xffffff, { emissive: c, emissiveIntensity: 2.2 }))
 
-const CAR_COLORS = [0xb01e1e, 0x1d3f8a, 0xe8e8ea, 0x1a1a1c, 0xc8a020, 0x2f6a44, 0x8a9099, 0xb85a1c].map(
-  (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.35, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.08 }),
+const CAR_COLORS = [0xd94a3d, 0x3b6fd9, 0xf2f2f2, 0x2d2d2d, 0xf2c23d, 0x5fb36b, 0x9aa3ad, 0xe07a2f].map((c) =>
+  flat(c, { roughness: 0.35, metalness: 0.2 }),
 )
 
 /** Kerb height of the raised sidewalk / block plate (m). */
@@ -163,74 +156,17 @@ export function hydrantMesh(): THREE.Mesh {
 /** Car length (x), width (z) and height in metres. */
 export const CAR_SIZE = { length: 4.2, width: 1.8, height: 1.62 }
 
-/** Side profile (x along the car, y up) extruded across the car's width (z). */
-function profile(points: [number, number][], width: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)))
-  return nonIdx(new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2))
-}
-
-/**
- * Sedan, nose along +x, wheels on y=0, ~4.2 × 1.8 × 1.5 m: shaped body with
- * wheel arches cut-in look, a glass cabin, chrome-rimmed wheels, bumpers,
- * mirrors and lamps. Groups: paint, glass, tyres, rims, trim, head lamps, tail lamps.
- */
+/** Low-poly car, nose along +x, wheels on y=0. Groups: body colour, glass, tyres. */
 export function carMesh(rand: () => number): THREE.Mesh {
   const { length: L, width: W } = CAR_SIZE
-  const hl = L / 2
-  const body = profile(
-    [
-      [-hl, 0.32],
-      [hl, 0.32],
-      [hl + 0.02, 0.62],
-      [hl - 0.35, 0.86],
-      [0.85, 0.92],
-      [-1.35, 0.95],
-      [-hl + 0.1, 0.92],
-      [-hl, 0.7],
-    ],
-    W,
-  )
-  // glass cabin: windscreen, roof line, rear screen; roof panel in paint on top
-  const cabin = profile(
-    [
-      [0.85, 0.9],
-      [0.15, 1.38],
-      [-0.95, 1.4],
-      [-1.5, 0.93],
-    ],
-    W - 0.16,
-  )
-  const roof = profile(
-    [
-      [0.1, 1.38],
-      [-0.9, 1.4],
-      [-0.9, 1.46],
-      [0.12, 1.44],
-    ],
-    W - 0.3,
-  )
-  const tyres: THREE.BufferGeometry[] = []
-  const rims: THREE.BufferGeometry[] = []
-  for (const x of [-1.32, 1.32]) {
-    for (const sz of [-1, 1]) {
-      const z = sz * (W / 2 - 0.13)
-      tyres.push(nonIdx(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16).rotateX(Math.PI / 2).translate(x, 0.34, z)))
-      rims.push(nonIdx(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 12).rotateX(Math.PI / 2).translate(x, 0.34, z + sz * 0.12)))
+  const body = merged([slab(L, 0.62, W, 0, 0.3, 0), slab(2.2, 0.08, W - 0.22, -0.25, 1.52, 0)])
+  const glass = merged([slab(2.3, 0.62, W - 0.18, -0.25, 0.9, 0)])
+  const wheels: THREE.BufferGeometry[] = []
+  for (const x of [-1.35, 1.35]) {
+    for (const z of [-(W / 2 - 0.12), W / 2 - 0.12]) {
+      wheels.push(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 10).rotateX(Math.PI / 2).translate(x, 0.34, z))
     }
   }
-  const trim = merged([
-    slab(0.12, 0.2, W + 0.02, hl - 0.02, 0.3, 0), // front bumper
-    slab(0.12, 0.2, W + 0.02, -hl + 0.02, 0.3, 0), // rear bumper
-    slab(L - 0.6, 0.06, W + 0.03, 0, 0.42, 0), // side rubbing strip
-    slab(0.18, 0.12, 0.1, 0.62, 0.92, W / 2 + 0.04), // mirrors
-    slab(0.18, 0.12, 0.1, 0.62, 0.92, -W / 2 - 0.04),
-    slab(0.06, 0.16, W * 0.5, hl + 0.03, 0.42, 0), // grille
-  ])
-  const head = merged([slab(0.06, 0.1, 0.42, hl - 0.02, 0.56, 0.62), slab(0.06, 0.1, 0.42, hl - 0.02, 0.56, -0.62)])
-  const tail = merged([slab(0.06, 0.1, 0.38, -hl + 0.02, 0.66, 0.66), slab(0.06, 0.1, 0.38, -hl + 0.02, 0.66, -0.66)])
-  const paint = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]
-  return new THREE.Mesh(
-    mergeGeometries([merged([body, roof]), cabin, merged(tyres), merged(rims), trim, head, tail], true)!,
-    [paint, GLASS, TYRE, RIM, TRIM, HEADLAMP, TAILLAMP],
-  )
+  const color = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]
+  return new THREE.Mesh(mergeGeometries([body, glass, merged(wheels)], true)!, [color, GLASS, TYRE])
 }

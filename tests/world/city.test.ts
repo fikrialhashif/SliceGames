@@ -76,13 +76,13 @@ test('no object sits on a road and the spawn point is clear', () => {
   }
 })
 
-test('props are flat shaded; ground, walls, roofs, trees and cars use real normals', () => {
+test('trees and props are flat shaded; box surfaces (ground, walls, roofs) use real face normals', () => {
   // flatShading derives normals from screen derivatives, which go NaN (black) on a
   // face seen exactly edge-on, e.g. a kerb or wall when the eye is in its plane.
   for (const o of build().objs) {
     const kind = o.mesh.userData.kind
     const mats = (Array.isArray(o.mesh.material) ? o.mesh.material : [o.mesh.material]) as THREE.MeshStandardMaterial[]
-    if (kind === 'ground' || kind === 'building' || kind === 'apartment' || kind === 'tree' || kind === 'car') {
+    if (kind === 'ground' || kind === 'building' || kind === 'apartment') {
       for (const m of mats) expect(m.flatShading).toBe(false)
       expect(o.mesh.geometry.attributes.normal).toBeTruthy()
     } else {

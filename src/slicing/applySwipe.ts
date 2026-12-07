@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { PUSH_APART_SPEED, SLICE_PUSH_SPEED } from '../config'
 import type { PhysicsWorld } from '../physics/world'
 import type { Cuttable, Swipe } from '../types'
-import { cloneMaterial, triplanar } from '../render/pbr'
 import { disposeOutline } from '../world/highlight'
 import { buildCutPlane, pickTargets } from './cutPlane'
 import { decideFall } from './fallRules'
@@ -38,7 +37,7 @@ export function fadePiece(w: SliceWorld, mesh: THREE.Mesh, k: number): void {
     if (o) o.cuttable = false
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     mesh.material = mats.map((m) => {
-      const c = cloneMaterial(m)
+      const c = m.clone()
       c.transparent = true
       return c
     })
@@ -69,20 +68,11 @@ const FADE_KEEPER_TEXTURED = new THREE.MeshStandardMaterial({
 })
 // Walls, roofs and their caps are smooth-shaded (real face normals).
 const FADE_KEEPER_SMOOTH = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 })
-// Photo-textured (triplanar) facades, plain photo surfaces (roofs, trees, cut faces).
-const FADE_KEEPER_FACADE = triplanar(
-  new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5, map: keeperTex, emissive: 0xffffff, emissiveMap: keeperTex }),
-  'office',
-  { layout: true },
-)
-const FADE_KEEPER_PHOTO = triplanar(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }), 'roof')
-// Clear-coated car paint and glass.
-const FADE_KEEPER_PAINT = new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.5, clearcoat: 1 })
-const FADE_KEEPERS = [FADE_KEEPER, FADE_KEEPER_TEXTURED, FADE_KEEPER_SMOOTH, FADE_KEEPER_FACADE, FADE_KEEPER_PHOTO, FADE_KEEPER_PAINT]
+const FADE_KEEPERS = [FADE_KEEPER, FADE_KEEPER_TEXTURED, FADE_KEEPER_SMOOTH]
 
 /** Mesh with the fading-piece shader variants (plain + textured), for warming shaders up. */
 export function fadeWarmUpSample(): THREE.Mesh {
-  // BoxGeometry has one group per face (materialIndex 0..5): one keeper per face.
+  // BoxGeometry has one group per face (materialIndex 0..5): faces 0..2 use the keepers.
   return new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), FADE_KEEPERS)
 }
 

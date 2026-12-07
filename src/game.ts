@@ -6,7 +6,7 @@ import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
 import { FpsGuard } from './render/fpsGuard'
 import { FrameProfiler } from './render/frameProfiler'
-import { configureRenderer, PostRenderer } from './render/post'
+import { PostRenderer } from './render/post'
 import { SunShadow } from './render/sunShadow'
 import { collide, obstacleBoxes } from './player/collision'
 import { bindKeys, updatePlayer, type PlayerState } from './player/tankControls'
@@ -27,7 +27,6 @@ import { hintFor } from './ui/hints'
 import * as overlay from './ui/overlay'
 import { QUALITY, type Settings } from './settings'
 import { buildEnvironment } from './world/environment'
-import { loadModels } from './world/models'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
 import { EnergyBolts } from './combat/bolts'
@@ -57,20 +56,16 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   renderer.setSize(innerWidth, innerHeight)
   document.querySelector('#app')!.replaceChildren(renderer.domElement)
 
-  configureRenderer(renderer)
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   // Rendered on demand only (SunShadow): the city is static until something is cut.
   renderer.shadowMap.autoUpdate = false
 
   const scene = new THREE.Scene()
   const physics = await PhysicsWorld.create()
   // Map: sky, light, city and its traffic (cuttable, kinematic bodies).
-  await loadModels() // scanned street furniture; the city falls back to simple props without them
   const env = buildEnvironment(settings.map, scene, quality, (m) => physics.follow(m))
   const shadows = new SunShadow(env.sun, env.sunDir, () => (renderer.shadowMap.needsUpdate = true))
-  // Photo sky (light + reflections) before any shader compiles: adding it later recompiles everything.
-  await env.loadSky(renderer).catch((e) => console.warn('Langit HDRI gagal dimuat, pakai langit biasa:', e))
 
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, innerWidth / innerHeight, 0.05, 600)
   camera.rotation.order = 'YXZ' // yaw, then recoil pitch
@@ -171,7 +166,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     if (e.code === 'KeyH') overlay.setDebugVisible(!overlay.isDebugVisible())
     if (e.code === 'KeyB') {
       post.bloom = !post.bloom
-      post.ao = post.bloom && quality.ao
       shadows.enabled = post.bloom
       bloomGuard.userChose()
       overlay.showBanner(post.bloom ? 'Efek cahaya: nyala' : 'Efek cahaya: mati', undefined, 1500)
@@ -215,7 +209,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   gunFx.warmUp(false)
   // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
   post.bloom = quality.bloom
-  post.ao = quality.ao
   shadows.enabled = quality.shadows
 
   /** Fire one energy bolt from the fingertip at the aimed screen point; the hit lands when it arrives. */
@@ -430,7 +423,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       worstGap = 0
       if (post.bloom && bloomGuard.feed(renderFrames)) {
         post.bloom = false
-        post.ao = false
         shadows.enabled = false
         overlay.showBanner('Efek cahaya dimatikan agar game tetap lancar (B untuk menyalakan)', undefined, 3500)
       }

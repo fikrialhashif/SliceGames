@@ -29,23 +29,3 @@ test('neon map: dark night haze, cool moonlight, stunt roadsters plus flying car
   expect(moved.size).toBe(env.movers.length)
   for (const o of env.movers) expect(o.mesh.parent).toBe(scene)
 })
-
-import { horizonColor } from '../../src/world/environment'
-
-test('horizon colour: average of the HDRI ring just above the horizon (half floats)', () => {
-  const w = 8
-  const h = 8
-  const data = new Uint16Array(w * h * 4)
-  const half = THREE.DataUtils.toHalfFloat
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4
-      // rows above the middle (y < 4 is the upper hemisphere) are blue, the rest dark
-      const c = y === 3 ? [0.2, 0.4, 0.8] : [0, 0, 0]
-      data.set([half(c[0]), half(c[1]), half(c[2]), half(1)], i)
-    }
-  const c = horizonColor(data, w, h)
-  expect(c.r).toBeCloseTo(0.2, 2)
-  expect(c.g).toBeCloseTo(0.4, 2)
-  expect(c.b).toBeCloseTo(0.8, 2)
-})

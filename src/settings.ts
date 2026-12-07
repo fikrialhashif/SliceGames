@@ -22,8 +22,6 @@ export interface QualityProfile {
   pixelRatio: number
   bloom: boolean
   shadows: boolean
-  /** ambient occlusion: soft contact shadows in corners and under things (GTAO) */
-  ao: boolean
   /** cars on the roads */
   traffic: number
   /** flying cars (neon map) */
@@ -31,9 +29,9 @@ export interface QualityProfile {
 }
 
 export const QUALITY: Record<Quality, QualityProfile> = {
-  low: { label: 'Rendah', pixelRatio: 1, bloom: false, shadows: false, ao: false, traffic: 6, flyers: 8 },
-  medium: { label: 'Sedang', pixelRatio: 1.5, bloom: true, shadows: true, ao: false, traffic: 10, flyers: 14 },
-  high: { label: 'Tinggi', pixelRatio: 2, bloom: true, shadows: true, ao: true, traffic: 12, flyers: 22 },
+  low: { label: 'Rendah', pixelRatio: 1, bloom: false, shadows: false, traffic: 6, flyers: 8 },
+  medium: { label: 'Sedang', pixelRatio: 1.5, bloom: true, shadows: false, traffic: 10, flyers: 14 },
+  high: { label: 'Tinggi', pixelRatio: 2, bloom: true, shadows: true, traffic: 12, flyers: 22 },
 }
 
 export interface MapInfo {
