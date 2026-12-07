@@ -95,3 +95,16 @@ test('debris has per-instance colours from the start (no shader variant switch a
   const d = new Debris(new THREE.Scene(), 10)
   expect(d['mesh'].instanceColor).not.toBeNull()
 })
+
+test('a rumble keeps the shake going at a floor while it is held', () => {
+  const s = new Shake()
+  let max = 0
+  for (let i = 0; i < 120; i++) {
+    s.rumble(0.5)
+    max = Math.max(max, s.offset(1 / 60).length())
+  }
+  expect(max).toBeGreaterThan(0.01)
+  // Let go: it dies out.
+  for (let i = 0; i < 240; i++) s.offset(1 / 60)
+  expect(s.offset(1 / 60).length()).toBe(0)
+})

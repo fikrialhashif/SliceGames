@@ -76,7 +76,7 @@ function step(w: SliceWorld, f: BlackholeField, secs: number, t0 = 0) {
   const swallowed: string[] = []
   const dt = 1 / 60
   for (let i = 0; i < Math.round(secs / dt); i++) {
-    for (const s of f.update(dt, t0 + i * dt)) swallowed.push(s.kind)
+    for (const s of f.update(dt, t0 + i * dt).swallowed) swallowed.push(s.kind)
     w.physics.step(dt)
   }
   return swallowed
@@ -144,4 +144,15 @@ test('collapse throws what is still caught outward and hands it to the piece man
 
 test('the core radius is smaller than the pull radius', () => {
   expect(CORE_RADIUS).toBeLessThan(PULL_RADIUS / 5)
+})
+
+test('tearing something loose is reported (for its sound and dust)', async () => {
+  const b = box(10, 4, -26, 6)
+  const { w } = await world([b])
+  const f = new BlackholeField(w)
+  f.spawn(new THREE.Vector3(0, 10, -26), 0)
+  const torn: number[] = []
+  for (let i = 0; i < 120; i++) for (const u of f.update(1 / 60, i / 60).uprooted) torn.push(u.size)
+  expect(torn).toHaveLength(1)
+  expect(torn[0]).toBeGreaterThan(5)
 })

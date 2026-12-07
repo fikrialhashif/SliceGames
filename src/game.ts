@@ -40,7 +40,7 @@ import { Leaves } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { SlowMo } from './world/slowmo'
 import { BlackholeField, holeSpot } from './combat/blackhole'
-import { BlackholeFx, IMPLODE_S } from './combat/blackholeFx'
+import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
 import { HoleCaster, handPose, type HoleState } from './tracking/palm'
 
 /** Calibration measures the straight/bent finger ratios on this pose (used by the pistol sign). */
@@ -147,6 +147,12 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   let holeDustTimer = 0
   let holeObstacleTimer = 0
   let lastSwallowSound = -Infinity
+  let lastTearSound = -Infinity
+  // Camera punch (deg) for spawn and blast, and the blast's screen ripple (age s, where on screen).
+  let holeFovKick = 0
+  let rippleAge = Infinity
+  let rippleAt: THREE.Vector2 | null = null
+  const RIPPLE_S = 0.9
   const palmAt = new THREE.Vector3()
   const biggestAt = new THREE.Vector3()
   const biggestNormal = new THREE.Vector3(0, 1, 0)
@@ -222,6 +228,10 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
   renderer.render(scene, camera)
   post.render(0)
+  // …and through the black-hole lens pass.
+  post.setLens({ center: new THREE.Vector2(0.5, 0.5), radius: 0.05, strength: 0, ripple: 0, rippleAmp: 0 })
+  post.render(0)
+  post.setLens(null)
   scene.remove(...samples)
   hand.group.visible = false
   energy.group.visible = false
@@ -315,15 +325,18 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         field.spawn(at, t)
         holeFx.open(at)
         sound?.startHole()
-        overlay.flashScreen(0.45)
+        overlay.flashScreen(0.6)
         overlay.pulseCam(1)
-        shake.kick(0.5)
+        shake.kick(1.4)
+        slowmo.burst()
+        holeFovKick = 8
         uses.hole++
       }
       if (hole.event === 'collapse') {
         holeFx.close()
-        sound?.stopHole(true)
+        sound?.stopHole(true, IMPLODE_S)
         blastAt = t + IMPLODE_S
+        holeFovKick = -6
       }
       if (calibrator) {
         const st = calibrator.feed(result?.handedness === 'Right' && smoothed ? fingerRatios(smoothed) : null, t)
@@ -417,25 +430,60 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     energy.update(bladeTarget(blade.points(t), false, false, energy.angle, camera.aspect), bladeAt, camera, dt)
     // World time: slowed while a cut line is drawn, frozen for a beat when it lands.
     const k = slowmo.update(dt, skill === 'slice' && signActive)
-    overlay.setSlowMo((1 - k) / 0.75)
     const wdt = dt * k
-    holeFx.setCharge(hole.phase === 'charging' && shown ? hand.joint(9).getWorldPosition(palmAt) : null, hole.progress)
+    // Black hole pressure: charge riser and rumble, then a throbbing dark vignette while it is open.
+    const charging = hole.phase === 'charging'
+    holeFx.setCharge(charging && shown ? hand.joint(9).getWorldPosition(palmAt) : null, hole.progress)
+    sound?.holeCharge(charging ? hole.progress : null)
+    let edge = (1 - k) / 0.75
+    if (charging) {
+      edge = Math.max(edge, hole.progress ** 1.5 * 0.85)
+      shake.rumble(hole.progress ** 2 * 0.8)
+    }
+    if (field.active) {
+      const near = Math.max(0, 1 - camera.position.distanceTo(field.center) / 70)
+      edge = Math.max(edge, 0.45 + 0.15 * Math.sin(t * Math.PI * 2.8) + 0.3 * near)
+      shake.rumble(0.3 + 0.7 * near)
+    }
+    overlay.setSlowMo(edge)
     if (t >= blastAt) {
       // The implosion is over: blow out what is still caught.
       blastAt = Infinity
       field.collapse(t)
-      overlay.flashScreen(0.8)
-      shake.kick(1)
+      overlay.flashScreen(1)
+      shake.kick(2.5)
+      slowmo.burst()
+      holeFovKick = 14
+      rippleAge = 0
+      rippleAt = screenLens(camera, field.center, 1)?.center ?? null
       obstacles = obstacleBoxes(world.objects)
       shadowDirty = true
     }
-    for (const sw of field.update(wdt, t)) {
+    const holeEvents = field.update(wdt, t)
+    for (const sw of holeEvents.swallowed) {
       debris.spawn(sw.point, sw.color, Math.min(16, 4 + Math.round(sw.size / 3)))
-      if (t - lastSwallowSound > 0.18) {
-        sound?.collapse(Math.min(20, sw.size) * 0.6)
+      overlay.pulseCam(0.3 + sw.size / 40)
+      if (t - lastSwallowSound > 0.12) {
+        sound?.holeSwallow(sw.size)
         lastSwallowSound = t
       }
     }
+    for (const up of holeEvents.uprooted) {
+      dust.spawn(up.point, Math.min(12, 3 + Math.round(up.size / 3)), Math.min(6, 1 + up.size * 0.2))
+      shake.kick(Math.min(0.6, up.size / 40))
+      if (t - lastTearSound > 0.1) {
+        sound?.holeTear(up.size)
+        lastTearSound = t
+      }
+    }
+    // Lens: bend the picture around the open hole; after the blast, a shock ripple runs out.
+    const lens = holeFx.state !== 'off' && holeFx.state !== 'blast' ? screenLens(camera, holeFx.group.position, holeFx.coreSize()) : null
+    if (rippleAge < RIPPLE_S && rippleAt) {
+      rippleAge += dt
+      const x = rippleAge / RIPPLE_S
+      post.setLens({ center: rippleAt, radius: 0.05, strength: 0, ripple: 0.05 + 1.3 * x, rippleAmp: 0.035 * (1 - x) })
+    } else if (lens) post.setLens({ ...lens, strength: 0.8, ripple: 0, rippleAmp: 0 })
+    else post.setLens(null)
     if (field.active) {
       holeDustTimer -= wdt
       if (holeDustTimer <= 0) {
@@ -494,8 +542,10 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     // Gun recoil: a quick upward kick of the view and an FOV punch.
     const rc = recoil.update(dt)
     camera.rotation.x = rc.pitch
-    if (Math.abs(camera.fov - (CAMERA_FOV + rc.fov)) > 1e-3) {
-      camera.fov = CAMERA_FOV + rc.fov
+    holeFovKick *= Math.exp(-3.5 * dt)
+    const holeFov = holeFovKick + (field.active ? 1.2 * Math.sin(t * Math.PI * 2.8) : 0)
+    if (Math.abs(camera.fov - (CAMERA_FOV + rc.fov + holeFov)) > 1e-3) {
+      camera.fov = CAMERA_FOV + rc.fov + holeFov
       camera.updateProjectionMatrix()
     }
     camera.updateMatrixWorld()

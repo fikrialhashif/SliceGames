@@ -235,21 +235,54 @@ export function menuLayers(kind: 'move' | 'select' | 'start'): SoundLayer[] {
 /** Black hole opening: air sucked inward (noise sweeping down) over a sub-bass drop. */
 export function holeOpenLayers(): SoundLayer[] {
   return [
-    noise('bandpass', 3200, 180, 1.2, 0.5, 0, 0.25, 0.75),
-    noise('lowpass', 900, 120, 0.8, 0.45, 0.05, 0.3, 0.8),
-    gtone(120, 32, 0.8, 0, 0.12, 1.0),
-    gtone(65, 30, 0.5, 0.1, 0.2, 0.9),
+    gtone(90, 28, 1, 0, 0.004, 1.3),
+    noise('lowpass', 3000, 300, 0.8, 0.7, 0, 0.004, 0.35),
+    noise('bandpass', 3200, 160, 1.2, 0.5, 0.05, 0.25, 0.9),
+    noise('lowpass', 900, 90, 0.8, 0.45, 0.1, 0.3, 1.0),
+    gtone(120, 30, 0.7, 0.05, 0.12, 1.2),
+    gtone(55, 26, 0.5, 0.15, 0.2, 1.4),
+  ]
+}
+
+/** Implosion: air and pitch rushing up into the core, swelling until the blast. */
+export function holeImplodeLayers(): SoundLayer[] {
+  return [
+    noise('bandpass', 180, 4200, 1.4, 0.55, 0, 0.32, 0.04),
+    noise('highpass', 900, 7000, 0.7, 0.25, 0.05, 0.27, 0.04),
+    gtone(40, 260, 0.5, 0, 0.33, 0.03),
+  ]
+}
+
+/** Something swallowed by the core: a gulp of air and a pitch drop; bigger things take longer. */
+export function holeSwallowLayers(size: number): SoundLayer[] {
+  const k = Math.min(1, Math.max(0, size) / 30)
+  const len = 0.35 + 0.6 * k
+  return [
+    noise('bandpass', 1800, 140, 1.5, 0.35 + 0.3 * k, 0, len * 0.2, len * 0.8),
+    gtone(160 - 60 * k, 35, 0.35 + 0.35 * k, 0, len * 0.15, len * 0.85),
+  ]
+}
+
+/** Something torn out of the ground: a sharp crack, then a groaning rumble; bigger is longer. */
+export function holeTearLayers(size: number): SoundLayer[] {
+  const k = Math.min(1, Math.max(0, size) / 30)
+  return [
+    noise('highpass', 3500, 1200, 0.8, 0.45 + 0.3 * k, 0, 0.004, 0.12),
+    noise('bandpass', 900, 220, 1.1, 0.3 + 0.3 * k, 0.02, 0.06, 0.4 + 1.2 * k),
+    gtone(70, 32, 0.25 + 0.4 * k, 0.03, 0.1, 0.5 + 1.0 * k),
   ]
 }
 
 /** Black hole collapse: a huge sub boom, a cracking blast and a long rolling rumble. */
 export function holeBlastLayers(): SoundLayer[] {
   return [
-    gtone(110, 24, 1, 0, 0.005, 1.6),
-    gtone(60, 22, 0.8, 0.02, 0.02, 2.2),
-    noise('lowpass', 2400, 200, 0.7, 0.75, 0, 0.01, 0.5),
-    noise('bandpass', 5000, 600, 0.9, 0.35, 0, 0.005, 0.35),
-    noise('lowpass', 500, 60, 0.9, 0.5, 0.15, 0.3, 2.2),
+    gtone(120, 22, 1, 0, 0.003, 1.8),
+    gtone(62, 20, 0.6, 0.08, 0.01, 2.6),
+    noise('lowpass', 2600, 180, 0.7, 0.55, 0, 0.004, 0.6),
+    noise('bandpass', 5200, 500, 0.9, 0.3, 0, 0.003, 0.35),
+    noise('lowpass', 450, 50, 0.9, 0.4, 0.15, 0.4, 3.2),
+    noise('bandpass', 1600, 400, 1.8, 0.12, 0.6, 0.02, 0.25),
+    noise('bandpass', 1200, 300, 1.8, 0.1, 1.1, 0.02, 0.3),
   ]
 }
 
@@ -262,6 +295,14 @@ export class SlashSound {
   private volume = 1
   private ambience: { stop: () => void } | null = null
   private hole: { stop: () => void } | null = null
+  private charge: {
+    gain: GainNode
+    lp: BiquadFilterNode
+    saw: OscillatorNode
+    sub: OscillatorNode
+    bp: BiquadFilterNode
+    nodes: AudioScheduledSourceNode[]
+  } | null = null
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx
@@ -394,12 +435,23 @@ export class SlashSound {
     const t = ctx.currentTime
     const bus = ctx.createGain()
     bus.gain.setValueAtTime(0.0001, t)
-    bus.gain.exponentialRampToValueAtTime(0.35, t + 1.2)
+    bus.gain.exponentialRampToValueAtTime(0.55, t + 1.2)
     const lp = ctx.createBiquadFilter()
     lp.type = 'lowpass'
-    lp.frequency.value = 260
+    lp.frequency.setValueAtTime(220, t)
+    // Tension builds: the drone opens up over 20 s.
+    lp.frequency.linearRampToValueAtTime(650, t + 20)
     lp.Q.value = 6
-    bus.connect(lp).connect(this.out)
+    // Throb like a slow heartbeat.
+    const throb = ctx.createGain()
+    throb.gain.value = 0.75
+    const beat = ctx.createOscillator()
+    beat.frequency.value = 1.4
+    const beatDepth = ctx.createGain()
+    beatDepth.gain.value = 0.25
+    beat.connect(beatDepth).connect(throb.gain)
+    beat.start(t)
+    bus.connect(throb).connect(lp).connect(this.out)
     const wobble = ctx.createOscillator()
     const wobbleGain = ctx.createGain()
     wobble.frequency.value = 0.6
@@ -433,16 +485,75 @@ export class SlashSound {
         const now = ctx.currentTime
         bus.gain.cancelScheduledValues(now)
         bus.gain.setTargetAtTime(0.0001, now, 0.08)
-        for (const o of [...oscs, wobble, hiss]) o.stop(now + 0.6)
+        for (const o of [...oscs, wobble, hiss, beat]) o.stop(now + 0.6)
       },
     }
   }
 
-  /** Black hole collapse: drone cut, huge boom. */
-  stopHole(blast: boolean): void {
+  /** Black hole collapse: drone cut, the implosion riser, then the boom `blastDelay` s later. */
+  stopHole(blast: boolean, blastDelay = 0): void {
     this.hole?.stop()
     this.hole = null
-    if (blast) this.play(holeBlastLayers())
+    if (!blast) return
+    this.play(holeImplodeLayers(), Math.max(0, blastDelay - 0.33))
+    this.play(holeBlastLayers(), blastDelay)
+  }
+
+  /** Something swallowed by the black hole. */
+  holeSwallow(size: number): void {
+    this.play(holeSwallowLayers(size))
+  }
+
+  /** Something torn loose by the black hole. */
+  holeTear(size: number): void {
+    this.play(holeTearLayers(size))
+  }
+
+  /** Charge riser while the palm is held open: call every frame with 0..1, null to stop. */
+  holeCharge(k: number | null): void {
+    const ctx = this.ctx
+    const now = ctx.currentTime
+    if (k === null) {
+      if (this.charge) {
+        this.charge.gain.gain.setTargetAtTime(0.0001, now, 0.05)
+        for (const o of this.charge.nodes) o.stop(now + 0.3)
+        this.charge = null
+      }
+      return
+    }
+    if (!this.charge) {
+      const gain = ctx.createGain()
+      gain.gain.value = 0.0001
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.Q.value = 8
+      gain.connect(this.out)
+      lp.connect(gain)
+      const saw = ctx.createOscillator()
+      saw.type = 'sawtooth'
+      const sub = ctx.createOscillator()
+      const subG = ctx.createGain()
+      subG.gain.value = 0.8
+      saw.connect(lp)
+      sub.connect(subG).connect(gain)
+      const hiss = ctx.createBufferSource()
+      hiss.buffer = this.noise
+      hiss.loop = true
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.Q.value = 3
+      const hg = ctx.createGain()
+      hg.gain.value = 0.3
+      hiss.connect(bp).connect(hg).connect(gain)
+      for (const o of [saw, sub, hiss]) o.start(now)
+      this.charge = { gain, lp, saw, sub, bp, nodes: [saw, sub, hiss] }
+    }
+    const c = this.charge
+    c.gain.gain.setTargetAtTime(0.04 + 0.3 * k * k, now, 0.05)
+    c.saw.frequency.setTargetAtTime(45 + 140 * k, now, 0.05)
+    c.sub.frequency.setTargetAtTime(30 + 30 * k, now, 0.05)
+    c.lp.frequency.setTargetAtTime(150 + 2200 * k * k, now, 0.05)
+    c.bp.frequency.setTargetAtTime(300 + 4000 * k, now, 0.05)
   }
 
   private play(layers: SoundLayer[], delay = 0): void {

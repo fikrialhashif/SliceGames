@@ -137,9 +137,27 @@ function shader(vs: string, fs: string, extra: Record<string, number>, additive:
   })
 }
 
+/** Where the hole sits on screen (uv 0..1) and its core radius in uv-height units; null when behind the eye. */
+export function screenLens(camera: THREE.Camera, at: THREE.Vector3, radius: number): { center: THREE.Vector2; radius: number } | null {
+  camera.updateMatrixWorld()
+  if (at.clone().applyMatrix4(camera.matrixWorldInverse).z >= -0.1) return null
+  const c = at.clone().project(camera)
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()))
+  const e = at.clone().addScaledVector(up, radius).project(camera)
+  return { center: new THREE.Vector2((c.x + 1) / 2, (c.y + 1) / 2), radius: Math.abs(e.y - c.y) / 2 }
+}
+
+const ARCS = 7
+const ARC_SEGS = 8
+const ROCKS = 70
+
+const UP = new THREE.Vector3(0, 1, 0)
+const RIGHT = new THREE.Vector3(1, 0, 0)
 const easeOutBack = (x: number) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2
 
 type Streak = { r: number; a: number; h: number }
+type Rock = { r: number; a: number; h: number; size: number; spin: THREE.Euler; rate: number }
+type Arc = { dir: THREE.Vector3; ttl: number; on: boolean }
 
 export type HoleFxState = 'off' | 'grow' | 'live' | 'implode' | 'blast'
 
@@ -166,6 +184,16 @@ export class BlackholeFx {
   private readonly flash: THREE.Mesh
   private readonly lines: THREE.LineSegments
   private readonly streaks: Streak[] = []
+  /** Crackling violet arcs around the core. */
+  readonly arcs: THREE.LineSegments
+  /** Rocks and rubble spiralling in. */
+  readonly rocks: THREE.InstancedMesh
+  private readonly arcList: Arc[] = []
+  private readonly rockList: Rock[] = []
+  private readonly m4 = new THREE.Matrix4()
+  private readonly q4 = new THREE.Quaternion()
+  private readonly v4 = new THREE.Vector3()
+  private readonly s4 = new THREE.Vector3()
   private readonly mats: THREE.ShaderMaterial[] = []
   private time = 0
   private phaseAge = 0
@@ -205,7 +233,24 @@ export class BlackholeFx {
     this.lines.frustumCulled = false
     this.lines.renderOrder = 31
     for (let i = 0; i < STREAKS; i++) this.streaks.push(this.newStreak(Math.random()))
-    this.disk.add(diskMesh, this.lines)
+    const arcGeo = new THREE.BufferGeometry()
+    arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARCS * ARC_SEGS * 6), 3).setUsage(THREE.DynamicDrawUsage))
+    this.arcs = new THREE.LineSegments(
+      arcGeo,
+      new THREE.LineBasicMaterial({ color: new THREE.Color(1.6, 0.9, 2.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    )
+    this.arcs.frustumCulled = false
+    this.arcs.renderOrder = 33
+    for (let i = 0; i < ARCS; i++) this.arcList.push({ dir: new THREE.Vector3(), ttl: 0, on: false })
+    this.rocks = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(1, 0),
+      new THREE.MeshStandardMaterial({ color: 0x2e2636, roughness: 0.95, flatShading: true, emissive: 0x2a0a48, emissiveIntensity: 0.6 }),
+      ROCKS,
+    )
+    this.rocks.frustumCulled = false
+    for (let i = 0; i < ROCKS; i++) this.rockList.push(this.newRock(Math.random()))
+    this.disk.add(diskMesh, this.lines, this.rocks)
+    this.body.add(this.arcs)
     this.body.add(this.core, this.halo, this.disk)
     this.group.add(this.aura, this.body)
     this.group.visible = false
@@ -311,6 +356,82 @@ export class BlackholeFx {
     this.disk.rotation.z += dt * 0.6 * spin
     for (const m of this.mats) m.uniforms.uOpacity.value = Math.min(1, this.size * 1.2)
     this.updateStreaks(dt * spin)
+    this.updateArcs(dt)
+    this.updateRocks(dt * spin)
+  }
+
+  private newRock(spread: number): Rock {
+    return {
+      r: DISK_OUTER + (AURA_R * 0.75 - DISK_OUTER) * spread,
+      a: Math.random() * Math.PI * 2,
+      h: (Math.random() - 0.5) * 2,
+      size: 0.25 + Math.random() ** 2 * 1.1,
+      spin: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0),
+      rate: 1 + Math.random() * 4,
+    }
+  }
+
+  /** Rubble spiralling in, shrinking as it nears the core. */
+  private updateRocks(dt: number): void {
+    this.rockList.forEach((k, i) => {
+      const vr = -(2 + 50 / k.r)
+      k.r += vr * dt
+      k.a += (7 / k.r ** 0.8) * dt
+      k.spin.x += k.rate * dt
+      k.spin.y += k.rate * 0.7 * dt
+      if (k.r < DISK_INNER) Object.assign(k, this.newRock(0.6 + 0.4 * Math.random()))
+      const shrink = Math.min(1, (k.r - DISK_INNER) / (CORE_RADIUS * 2))
+      this.v4.set(Math.cos(k.a) * k.r, Math.sin(k.a) * k.r, k.h * k.r * 0.18)
+      this.s4.setScalar(Math.max(0.001, k.size * shrink))
+      this.m4.compose(this.v4, this.q4.setFromEuler(k.spin), this.s4)
+      this.rocks.setMatrixAt(i, this.m4)
+    })
+    this.rocks.instanceMatrix.needsUpdate = true
+  }
+
+  /** Jagged violet lightning crawling off the core, each bolt re-struck every few frames. */
+  private updateArcs(dt: number): void {
+    const pos = this.arcs.geometry.attributes.position as THREE.BufferAttribute
+    const P = pos.array as Float32Array
+    const side = new THREE.Vector3()
+    const up = new THREE.Vector3()
+    this.arcList.forEach((arc, i) => {
+      arc.ttl -= dt
+      if (arc.ttl > 0) return
+      arc.ttl = 0.04 + Math.random() * 0.1
+      arc.on = Math.random() < 0.65
+      arc.dir.randomDirection()
+      side.crossVectors(arc.dir, Math.abs(arc.dir.y) < 0.9 ? UP : RIGHT).normalize()
+      up.crossVectors(arc.dir, side)
+      const len = CORE_RADIUS * (0.8 + Math.random() * 1.8)
+      let px = 0
+      let py = 0
+      let pz = 0
+      for (let k = 0; k < ARC_SEGS; k++) {
+        const o = (i * ARC_SEGS + k) * 6
+        const t0 = k / ARC_SEGS
+        const t1 = (k + 1) / ARC_SEGS
+        const r1 = CORE_RADIUS * 1.02 + len * t1
+        const j = CORE_RADIUS * 0.22 * t1
+        const a = (Math.random() - 0.5) * 2 * j
+        const b = (Math.random() - 0.5) * 2 * j
+        if (k === 0) {
+          const r0 = CORE_RADIUS * 1.02 + len * t0
+          px = arc.dir.x * r0
+          py = arc.dir.y * r0
+          pz = arc.dir.z * r0
+        }
+        const nx = arc.dir.x * r1 + side.x * a + up.x * b
+        const ny = arc.dir.y * r1 + side.y * a + up.y * b
+        const nz = arc.dir.z * r1 + side.z * a + up.z * b
+        if (arc.on) P.set([px, py, pz, nx, ny, nz], o)
+        else P.fill(0, o, o + 6)
+        px = nx
+        py = ny
+        pz = nz
+      }
+    })
+    pos.needsUpdate = true
   }
 
   private startBlast(): void {

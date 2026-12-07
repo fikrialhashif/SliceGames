@@ -51,6 +51,8 @@ export function uprootDelay(dist: number): number {
 }
 
 export type Swallowed = { kind: string; point: THREE.Vector3; size: number; color: THREE.Color }
+export type Uprooted = { kind: string; point: THREE.Vector3; size: number }
+export type FieldEvents = { swallowed: Swallowed[]; uprooted: Uprooted[] }
 
 type Caught = { mesh: THREE.Mesh; local: THREE.Vector3; size: number }
 type Sinking = { mesh: THREE.Mesh; from: THREE.Vector3; scale: THREE.Vector3; age: number }
@@ -98,11 +100,12 @@ export class BlackholeField {
     return this.caughtList.length
   }
 
-  /** Advance by world `dt`; returns what was swallowed this frame. */
-  update(dt: number, _tSec: number): Swallowed[] {
+  /** Advance by world `dt`; returns what was torn loose and what was swallowed this frame. */
+  update(dt: number, _tSec: number): FieldEvents {
     const out: Swallowed[] = []
+    const uprooted: Uprooted[] = []
     this.sink(dt)
-    if (!this.active) return out
+    if (!this.active) return { swallowed: out, uprooted }
     this.age += dt
     const { w } = this
     // Tear loose whatever's turn it is.
@@ -112,7 +115,9 @@ export class BlackholeField {
       obj.dynamic = true
       obj.mesh.userData.moving = false
       w.physics.addDynamic(obj.mesh)
-      this.catch(obj.mesh)
+      const c = this.catch(obj.mesh)
+      const at = c.local.clone().applyQuaternion(obj.mesh.quaternion).add(obj.mesh.position)
+      uprooted.push({ kind: obj.mesh.userData.kind ?? 'piece', point: at.setY(0), size: c.size })
     }
     // Loose pieces (cut halves, thrown debris) nearby are caught straight away.
     for (const o of w.objects) {
@@ -133,7 +138,7 @@ export class BlackholeField {
       w.physics.damp(c.mesh, drag)
       return true
     })
-    return out
+    return { swallowed: out, uprooted }
   }
 
   /** End the hole: fling what is still caught outward. Returns how many were thrown. */
@@ -161,12 +166,14 @@ export class BlackholeField {
     return n
   }
 
-  private catch(mesh: THREE.Mesh): void {
+  private catch(mesh: THREE.Mesh): Caught {
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
     const bb = mesh.geometry.boundingBox!
     const local = bb.getCenter(new THREE.Vector3()).multiply(mesh.scale)
     const size = bb.getSize(new THREE.Vector3()).multiply(mesh.scale).length()
-    this.caughtList.push({ mesh, local, size })
+    const c = { mesh, local, size }
+    this.caughtList.push(c)
+    return c
   }
 
   private swallow(mesh: THREE.Mesh): void {

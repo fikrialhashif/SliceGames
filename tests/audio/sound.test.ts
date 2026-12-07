@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, holeBlastLayers, holeOpenLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, holeBlastLayers, holeImplodeLayers, holeOpenLayers, holeSwallowLayers, holeTearLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -184,14 +184,37 @@ test('black hole opening: a deep downward suck of air and a sub drop', () => {
   expect(end(o)).toBeGreaterThan(0.8)
   expect(o.some((l) => l.source === 'noise' && l.freqTo < l.freqFrom)).toBe(true)
   expect(o.some((l) => l.source === 'sine' && l.freqTo <= 40)).toBe(true)
-  expect(loud(o)).toBeLessThan(2.5)
+  // Heavy, but no single layer can clip.
+  expect(loud(o)).toBeLessThan(4)
+  for (const l of o) expect(l.gain).toBeLessThanOrEqual(1)
 })
 
 test('black hole blast: a huge boom that rolls on for seconds, never clipping', () => {
   const b = holeBlastLayers()
-  expect(end(b)).toBeGreaterThan(2)
+  expect(end(b)).toBeGreaterThan(3)
   expect(b.some((l) => l.source === 'sine' && l.freqTo <= 30)).toBe(true)
   expect(b.some((l) => l.source === 'noise' && l.decay > 1.5)).toBe(true)
   expect(loud(b)).toBeLessThan(3.5)
   for (const l of b) expect(l.gain).toBeLessThanOrEqual(1)
+})
+
+test('black hole implosion: a sucking riser that swells into the blast', () => {
+  const i = holeImplodeLayers()
+  expect(i.some((l) => l.freqTo > l.freqFrom * 3)).toBe(true)
+  for (const l of i) expect(l.attack).toBeGreaterThan(l.decay)
+  expect(end(i)).toBeLessThan(0.5)
+})
+
+test('black hole opening hits hard: a sudden thump on top of the suck', () => {
+  expect(holeOpenLayers().some((l) => l.source === 'sine' && l.attack < 0.01 && l.gain >= 0.8)).toBe(true)
+})
+
+test('swallowing gulps downward; tearing loose cracks and groans; bigger is longer', () => {
+  const g = holeSwallowLayers(4)
+  expect(g.every((l) => l.freqTo < l.freqFrom)).toBe(true)
+  expect(end(holeSwallowLayers(30))).toBeGreaterThan(end(holeSwallowLayers(2)))
+  const t = holeTearLayers(20)
+  expect(t.some((l) => l.source === 'noise' && l.attack < 0.01)).toBe(true)
+  expect(end(t)).toBeGreaterThan(end(holeTearLayers(2)))
+  for (const l of [...g, ...t]) expect(l.gain).toBeLessThanOrEqual(1)
 })

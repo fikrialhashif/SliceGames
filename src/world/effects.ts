@@ -208,6 +208,11 @@ export class Shake {
     this.strength = Math.min(SHAKE_MAX, this.strength + amount * 0.12)
   }
 
+  /** Keep shaking at least this much (same scale as kick) for as long as it is called each frame. */
+  rumble(amount: number): void {
+    this.strength = Math.max(this.strength, Math.min(SHAKE_MAX, amount * 0.12))
+  }
+
   offset(dt: number): THREE.Vector3 {
     this.strength *= Math.exp(-SHAKE_DECAY * dt)
     if (this.strength < 1e-4) {

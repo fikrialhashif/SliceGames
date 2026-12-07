@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { CORE_RADIUS } from '../../src/combat/blackhole'
-import { BLAST_S, BlackholeFx, IMPLODE_S } from '../../src/combat/blackholeFx'
+import { BLAST_S, BlackholeFx, IMPLODE_S, screenLens } from '../../src/combat/blackholeFx'
 
 function cam(): THREE.PerspectiveCamera {
   const c = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 400)
@@ -87,4 +87,23 @@ test('warm-up shows every part so their shaders compile up front', () => {
   expect(fx.group.visible && fx.seed.visible && fx.blast.visible).toBe(true)
   fx.warmUp(false)
   expect(fx.group.visible || fx.seed.visible || fx.blast.visible).toBe(false)
+})
+
+test('screen lens: where the hole is on screen and how big its core looks', () => {
+  const c = cam()
+  const ahead = screenLens(c, new THREE.Vector3(0, 1.7, -26), CORE_RADIUS)!
+  expect(ahead.center.x).toBeCloseTo(0.5)
+  expect(ahead.center.y).toBeCloseTo(0.5)
+  const near = screenLens(c, new THREE.Vector3(0, 1.7, -10), CORE_RADIUS)!
+  expect(near.radius).toBeGreaterThan(ahead.radius)
+  expect(ahead.radius).toBeGreaterThan(0)
+  expect(screenLens(c, new THREE.Vector3(0, 1.7, 20), CORE_RADIUS)).toBeNull()
+})
+
+test('the hole has crackling arcs and a swirl of rocks while it is open', () => {
+  const fx = new BlackholeFx(new THREE.Scene())
+  fx.open(new THREE.Vector3(0, 9, -26))
+  run(fx, 1)
+  expect(fx.arcs.visible).toBe(true)
+  expect(fx.rocks.count).toBeGreaterThan(20)
 })
