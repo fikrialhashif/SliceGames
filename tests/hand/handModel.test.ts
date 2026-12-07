@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { HandModel } from '../../src/hand/handModel'
-import { OPEN_PALM, SLASH_SIGN } from '../fixtures/hands'
+import { FIST, OPEN_PALM, SLASH_SIGN } from '../fixtures/hands'
 
 function cam(): THREE.PerspectiveCamera {
   const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 1000)
@@ -9,6 +9,14 @@ function cam(): THREE.PerspectiveCamera {
   c.rotation.y = 0.7
   c.updateMatrixWorld()
   return c
+}
+
+const w = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
+/** Skin vertices in world space after an update. */
+function skinPoints(h: HandModel): THREE.Vector3[] {
+  h.group.updateMatrixWorld(true)
+  const pos = h.skin.geometry.attributes.position as THREE.BufferAttribute
+  return Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(h.skin.matrixWorld))
 }
 
 test('no landmarks hides the hand', () => {
@@ -42,72 +50,98 @@ test('hand is scaled to ~0.1 m from wrist to middle knuckle', () => {
   const h = new HandModel()
   h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
   h.group.updateMatrixWorld(true)
-  const wrist = h.joint(0).getWorldPosition(new THREE.Vector3())
-  const mcp = h.joint(9).getWorldPosition(new THREE.Vector3())
-  expect(wrist.distanceTo(mcp)).toBeCloseTo(0.1, 2)
+  expect(w(h.joint(0)).distanceTo(w(h.joint(9)))).toBeCloseTo(0.1, 2)
+})
+
+test('the hand is one continuous, smooth skin mesh (no separate tubes and balls)', () => {
+  const h = new HandModel()
+  const g = h.skin.geometry
+  expect(g.attributes.position.count).toBeGreaterThan(4000)
+  for (const a of ['normal', 'uv', 'glow']) expect(g.attributes[a]).toBeDefined()
+  expect((h.skin.material as THREE.MeshPhysicalMaterial).flatShading).toBe(false)
+})
+
+test('the skin follows the landmarks: every fingertip is covered by skin right at the tip', () => {
+  const h = new HandModel()
+  h.update(OPEN_PALM, { x: 0, y: 0 }, cam(), false)
+  const pts = skinPoints(h)
+  for (const tip of [4, 8, 12, 16, 20]) {
+    const at = w(h.joint(tip))
+    const best = Math.min(...pts.map((p) => p.distanceTo(at)))
+    expect(best).toBeGreaterThan(0.002)
+    expect(best).toBeLessThan(0.016)
+  }
+})
+
+test('the skin bends with the fingers: a fist is much shorter than an open hand', () => {
+  const h = new HandModel()
+  const c = cam()
+  const reach = (lm: typeof OPEN_PALM) => {
+    h.update(lm, { x: 0, y: 0 }, c, false)
+    const wrist = w(h.joint(0))
+    const up = w(h.joint(9)).sub(wrist).normalize()
+    return Math.max(...skinPoints(h).map((p) => p.clone().sub(wrist).dot(up)))
+  }
+  expect(reach(FIST)).toBeLessThan(reach(OPEN_PALM) - 0.04)
 })
 
 test('glow lights the index and middle fingertips', () => {
   const h = new HandModel()
   h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), true)
-  expect((h.joint(8).material as THREE.MeshStandardMaterial).emissiveIntensity).toBeGreaterThan(0)
-  expect((h.joint(12).material as THREE.MeshStandardMaterial).emissiveIntensity).toBeGreaterThan(0)
+  expect(h.glowLevel.value).toBeGreaterThan(0)
   h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
-  expect((h.joint(8).material as THREE.MeshStandardMaterial).emissiveIntensity).toBe(0)
+  expect(h.glowLevel.value).toBe(0)
 })
 
-test('has 20 finger/palm bone segments, smooth skin, modest polygon count', () => {
+test('skin looks soft and warm: physical material with sheen, not plastic', () => {
   const h = new HandModel()
-  expect(h.bones).toHaveLength(20)
-  for (const b of h.bones) {
-    expect((b.material as THREE.MeshStandardMaterial).flatShading).toBe(false)
-    expect(b.geometry.attributes.position.count).toBeLessThan(100)
+  for (const m of [h.skin, h.forearm, h.upperArm]) {
+    const mat = m.material as THREE.MeshPhysicalMaterial
+    expect(mat).toBeInstanceOf(THREE.MeshPhysicalMaterial)
+    expect(mat.sheen).toBeGreaterThan(0)
+    expect(mat.roughness).toBeGreaterThan(0.4)
   }
 })
 
-const radiusAt = (b: THREE.Mesh) => (b.geometry as THREE.CylinderGeometry).parameters
-/** Bone ending at landmark i (bones[i - 1]). */
-const boneTo = (h: HandModel, i: number) => h.bones[i - 1]
+test('palm side and back of the hand have different skin tones: palm lighter, back tanner', () => {
+  const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+  expect(lum(HandModel.PALM_TINT)).toBeGreaterThan(lum(HandModel.BACK_TINT) * 1.1)
+  expect(HandModel.PALM_TINT.r / HandModel.PALM_TINT.b).toBeLessThan(HandModel.BACK_TINT.r / HandModel.BACK_TINT.b + 0.01)
+})
 
-test('fingers taper toward the tips', () => {
+test('the palm direction is tracked in camera space and faces the camera when the palm is shown', () => {
   const h = new HandModel()
-  for (const [base, tip] of [[2, 4], [6, 8], [10, 12], [14, 16], [18, 20]]) {
-    expect(radiusAt(boneTo(h, tip)).radiusTop).toBeLessThan(radiusAt(boneTo(h, base)).radiusTop)
-    expect(radiusAt(boneTo(h, tip)).radiusTop).toBeLessThanOrEqual(radiusAt(boneTo(h, tip)).radiusBottom)
+  h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
+  expect(h.palmDir.length()).toBeCloseTo(1, 5)
+  expect(h.palmDir.z).toBeGreaterThan(0.5)
+})
+
+test('skin shader tints palm vs back, maps creases per side and adds the tip glow', () => {
+  const h = new HandModel()
+  for (const m of [h.skin, h.forearm]) {
+    const mat = m.material as THREE.MeshPhysicalMaterial
+    const shader = {
+      uniforms: {} as Record<string, THREE.IUniform>,
+      vertexShader: '#include <common>\n#include <begin_vertex>\n',
+      fragmentShader: '#include <common>\n#include <map_fragment>\n#include <color_fragment>\n#include <emissivemap_fragment>\n',
+    }
+    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer)
+    expect(shader.uniforms.uPalmDir.value).toBe(h.palmDir)
+    expect(shader.fragmentShader).toContain('uPalmDir')
+    expect(shader.fragmentShader).toContain('uBackTint')
   }
 })
 
-test('the thumb is the thickest finger and the pinky the thinnest', () => {
+test('the skin carries a crease texture with dark lines on the palm half', () => {
   const h = new HandModel()
-  const r = (i: number) => radiusAt(boneTo(h, i)).radiusTop
-  expect(r(3)).toBeGreaterThan(r(7))
-  expect(r(19)).toBeLessThan(r(15))
-  expect(r(19)).toBeLessThan(r(7))
-})
-
-test('knuckles are as wide as the finger there (smooth joints, not knobs)', () => {
-  const h = new HandModel()
-  h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
-  for (const i of [6, 7, 10, 11, 14, 15, 18, 19]) {
-    expect(h.joint(i).scale.x).toBeCloseTo(radiusAt(boneTo(h, i)).radiusTop, 5)
-  }
-})
-
-test('the palm is a solid volume, not a flat sheet', () => {
-  const h = new HandModel()
-  h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
-  const g = h.palm.geometry
-  g.computeBoundingBox()
-  const size = g.boundingBox!.getSize(new THREE.Vector3())
-  expect(Math.min(size.x, size.y, size.z)).toBeGreaterThan(0.015)
-  expect((h.palm.material as THREE.Material).side).not.toBe(THREE.DoubleSide)
-})
-
-test('the palm is rounded like a pillow: smooth outline with several rings, not one flat facet', () => {
-  const h = new HandModel()
-  h.update(OPEN_PALM, { x: 0, y: 0 }, cam(), false)
-  expect(h.palm.geometry.attributes.position.count).toBeGreaterThan(100)
-  expect(h.palm.geometry.attributes.position.count).toBeLessThan(400)
+  const mat = h.skin.material as THREE.MeshPhysicalMaterial
+  expect(mat.map).not.toBeNull()
+  const img = mat.map!.image as { data: Uint8Array; width: number; height: number }
+  let min = 255
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width / 2; x++) min = Math.min(min, img.data[(y * img.width + x) * 4])
+  expect(min).toBeLessThan(235) // subtle, but visibly darker than plain skin (255)
+  // Borders are blank so clamped coordinates outside the palm stay clean.
+  for (let y = 0; y < img.height; y++) expect(img.data[(y * img.width) * 4 + 1]).toBe(255)
 })
 
 test('five nails sit on the back of the fingertips', () => {
@@ -116,50 +150,49 @@ test('five nails sit on the back of the fingertips', () => {
   h.update(SLASH_SIGN, { x: 0, y: 0 }, c, false)
   h.group.updateMatrixWorld(true)
   expect(h.nails).toHaveLength(5)
-  const w = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
-  const skin = (h.joint(5).material as THREE.MeshStandardMaterial).color.getHex()
+  const skin = (h.skin.material as THREE.MeshStandardMaterial).color.getHex()
   for (const [k, tip] of [4, 8, 12, 16, 20].entries()) {
-    expect(w(h.nails[k]).distanceTo(w(h.joint(tip)))).toBeLessThan(0.025)
+    expect(w(h.nails[k]).distanceTo(w(h.joint(tip)))).toBeLessThan(0.02)
     expect((h.nails[k].material as THREE.MeshStandardMaterial).color.getHex()).not.toBe(skin)
   }
-  // This pose shows the palm to the camera, so nails are on the far side of the fingertip.
   const tip8 = w(h.joint(8))
   const toCam = c.position.clone().sub(tip8).normalize()
   expect(w(h.nails[1]).sub(tip8).dot(toCam)).toBeLessThan(0)
 })
 
-test('a forearm starts just inside the palm at the wrist and runs away from the fingers, down toward the player', () => {
+test('a forearm starts inside the wrist and runs away from the fingers, down toward the player', () => {
   const h = new HandModel()
   const c = cam()
   h.update(SLASH_SIGN, { x: 0, y: 0 }, c, false)
   h.group.updateMatrixWorld(true)
-  const wrist = h.joint(0).getWorldPosition(new THREE.Vector3())
-  const tip = h.joint(8).getWorldPosition(new THREE.Vector3())
-  const elbow = h.elbow.getWorldPosition(new THREE.Vector3())
-  const start = h.forearm.getWorldPosition(new THREE.Vector3())
-  expect(start.distanceTo(wrist)).toBeLessThan(0.025)
-  expect(start.distanceTo(tip)).toBeLessThan(wrist.distanceTo(tip))
+  const wrist = w(h.joint(0))
+  const tip = w(h.joint(8))
+  const elbow = w(h.elbow)
+  const start = w(h.forearm)
+  expect(start.distanceTo(wrist)).toBeLessThan(0.05)
+  expect(start.distanceTo(tip)).toBeGreaterThan(wrist.distanceTo(tip))
   expect(elbow.distanceTo(wrist)).toBeGreaterThan(0.2)
-  expect(elbow.distanceTo(tip)).toBeGreaterThan(wrist.distanceTo(tip))
   expect(elbow.clone().project(c).y).toBeLessThan(wrist.clone().project(c).y)
 })
 
-test('the arm is bare skin all the way (no sleeve), low poly', () => {
+test('the arm is bare skin all the way (no sleeve)', () => {
   const h = new HandModel()
   h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
-  const skin = (h.joint(5).material as THREE.MeshStandardMaterial).color.getHex()
+  const skin = (h.skin.material as THREE.MeshStandardMaterial).color.getHex()
   expect('sleeve' in h).toBe(false)
   for (const m of [h.forearm, h.upperArm, h.elbow]) {
     expect((m.material as THREE.MeshStandardMaterial).color.getHex()).toBe(skin)
-    expect(m.geometry.attributes.position.count).toBeLessThan(400)
     expect(m.visible).toBe(true)
   }
 })
 
-test('the forearm is thicker at the elbow than at the wrist', () => {
+test('the forearm is thicker at the elbow than at the wrist, flatter than it is wide', () => {
   const h = new HandModel()
   const p = (h.forearm.geometry as THREE.CylinderGeometry).parameters
   expect(p.radiusTop).toBeGreaterThan(p.radiusBottom * 1.2)
+  h.forearm.geometry.computeBoundingBox()
+  const s = h.forearm.geometry.boundingBox!.getSize(new THREE.Vector3())
+  expect(s.z).toBeLessThan(s.x * 0.85)
 })
 
 test('the arm leaves toward the lower right of the view, like a right arm', () => {
@@ -167,20 +200,10 @@ test('the arm leaves toward the lower right of the view, like a right arm', () =
   const c = cam()
   h.update(SLASH_SIGN, { x: 0, y: 0 }, c, false)
   h.group.updateMatrixWorld(true)
-  const wrist = h.joint(0).getWorldPosition(new THREE.Vector3()).project(c)
-  const elbow = h.elbow.getWorldPosition(new THREE.Vector3()).project(c)
+  const wrist = w(h.joint(0)).project(c)
+  const elbow = w(h.elbow).project(c)
   expect(elbow.x).toBeGreaterThan(wrist.x)
   expect(elbow.y).toBeLessThan(wrist.y)
-})
-
-test('skin looks soft and warm: physical material with sheen, not plastic', () => {
-  const h = new HandModel()
-  for (const m of [h.joint(5), h.bones[3], h.palm, h.forearm]) {
-    const mat = m.material as THREE.MeshPhysicalMaterial
-    expect(mat).toBeInstanceOf(THREE.MeshPhysicalMaterial)
-    expect(mat.sheen).toBeGreaterThan(0)
-    expect(mat.roughness).toBeGreaterThan(0.4)
-  }
 })
 
 test('the arm hides together with the hand', () => {
@@ -196,61 +219,11 @@ test('the arm hides together with the hand', () => {
   expect(shown).toBe(false)
 })
 
-test('palm side and back of the hand have different skin tones: palm lighter, back tanner', () => {
-  const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-  expect(lum(HandModel.PALM_TINT)).toBeGreaterThan(lum(HandModel.BACK_TINT) * 1.1)
-  // Palm side is pinker: more red relative to blue than the back.
-  expect(HandModel.PALM_TINT.r / HandModel.PALM_TINT.b).toBeLessThan(HandModel.BACK_TINT.r / HandModel.BACK_TINT.b + 0.01)
-})
-
-test('the palm direction is tracked in camera space and faces the camera when the palm is shown', () => {
+test('updating the hand every frame is cheap', () => {
   const h = new HandModel()
-  h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
-  expect(h.palmDir.length()).toBeCloseTo(1, 5)
-  expect(h.palmDir.z).toBeGreaterThan(0.5) // +z in camera space = toward the eye
-})
-
-test('skin shader tints by palm vs back using the palm direction', () => {
-  const h = new HandModel()
-  for (const m of [h.joint(5), h.bones[3], h.palm, h.forearm, h.joint(8)]) {
-    const mat = m.material as THREE.MeshPhysicalMaterial
-    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '#include <common>\n#include <color_fragment>\n' }
-    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer)
-    expect(shader.uniforms.uPalmDir.value).toBe(h.palmDir)
-    expect(shader.fragmentShader).toContain('uPalmDir')
-    expect(shader.fragmentShader).toContain('#include <color_fragment>')
-  }
-})
-
-test('the palm carries a crease texture: palm face on the left half of the map, back on the right', () => {
-  const h = new HandModel()
-  h.update(OPEN_PALM, { x: 0, y: 0 }, cam(), false)
-  const mat = h.palm.material as THREE.MeshPhysicalMaterial
-  expect(mat.map).not.toBeNull()
-  const uv = h.palm.geometry.attributes.uv as THREE.BufferAttribute
-  const half = uv.count / 2
-  for (let i = 0; i < uv.count; i++) {
-    if (i < half) expect(uv.getX(i)).toBeLessThanOrEqual(0.5)
-    else expect(uv.getX(i)).toBeGreaterThanOrEqual(0.5)
-    expect(uv.getY(i)).toBeGreaterThanOrEqual(0)
-    expect(uv.getY(i)).toBeLessThanOrEqual(1)
-  }
-  // The crease texture actually has darker lines on the palm half.
-  const img = mat.map!.image as { data: Uint8Array; width: number; height: number }
-  let min = 255
-  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width / 2; x++) min = Math.min(min, img.data[(y * img.width + x) * 4])
-  expect(min).toBeLessThan(215)
-})
-
-test('webbing: the palm reaches past the knuckles onto the base of the fingers', () => {
-  const h = new HandModel()
-  h.update(OPEN_PALM, { x: 0, y: 0 }, cam(), false)
-  h.group.updateMatrixWorld(true)
-  const pos = h.palm.geometry.attributes.position as THREE.BufferAttribute
-  const wrist = h.joint(0).position
-  const up = h.joint(9).position.clone().sub(wrist).normalize()
-  const knuckle = h.joint(9).position.clone().sub(wrist).dot(up)
-  let far = -Infinity
-  for (let i = 0; i < pos.count; i++) far = Math.max(far, new THREE.Vector3().fromBufferAttribute(pos, i).sub(wrist).dot(up))
-  expect(far).toBeGreaterThan(knuckle + 0.006)
+  const c = cam()
+  h.update(OPEN_PALM, { x: 0, y: 0 }, c, false)
+  const t = performance.now()
+  for (let i = 0; i < 60; i++) h.update(i % 2 ? OPEN_PALM : FIST, { x: 0, y: 0 }, c, false)
+  expect((performance.now() - t) / 60).toBeLessThan(6)
 })
