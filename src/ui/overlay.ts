@@ -34,6 +34,14 @@ const CSS = `
 .tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
 .tj-sign.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 16px #f2b33d}
+.tj-skills{position:fixed;left:12px;top:12px;display:flex;gap:6px;z-index:5;font:600 13px system-ui,sans-serif}
+.tj-skills span{padding:5px 10px;border-radius:8px;background:rgba(0,0,0,.45);color:#bbb}
+.tj-skills span.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 12px #f2b33d}
+.tj-skills kbd{font:600 11px ui-monospace,monospace;background:rgba(255,255,255,.85);color:#222;border-radius:3px;padding:0 4px;margin-right:5px}
+.tj-cross{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,255,255,.85);border-radius:50%;pointer-events:none;z-index:4;box-shadow:0 0 6px rgba(0,0,0,.5)}
+.tj-cross::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff}
+.tj-cross.hot{border-color:#ffab3d;box-shadow:0 0 12px #ff8a1f}
+.tj-cross.hot::after{background:#ffab3d}
 `
 
 // Back of a right hand making the slash sign: index + middle up, ring + pinky folded.
@@ -108,14 +116,14 @@ export function showError(reason: WebcamError, onRetry: () => void): void {
   showPanel(`<p>${MESSAGES[reason]}</p>`, { label: 'Coba lagi', onClick: onRetry })
 }
 
-export function setSignActive(active: boolean): void {
+export function setSignActive(active: boolean, readyText = 'Siap menebas'): void {
   if (!sign) {
     sign = document.createElement('div')
     sign.className = 'tj-sign'
     ensureRoot().appendChild(sign)
   }
   sign.classList.toggle('on', active)
-  sign.textContent = active ? 'Siap menebas' : 'Buat sign'
+  sign.textContent = active ? readyText : 'Buat sign'
 }
 
 /** Small mirrored camera preview, bottom-left. */
@@ -289,7 +297,7 @@ export function isDebugVisible(): boolean {
 export function showHelp(): void {
   const el = document.createElement('div')
   el.className = 'tj-help'
-  el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> maju/mundur · <kbd>A</kbd><kbd>D</kbd> putar · <kbd>M</kbd> suara · <kbd>C</kbd> kalibrasi · <kbd>H</kbd> info · <kbd>B</kbd> efek cahaya'
+  el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> maju/mundur · <kbd>A</kbd><kbd>D</kbd> putar · <kbd>1</kbd><kbd>2</kbd> skill · <kbd>M</kbd> suara · <kbd>C</kbd> kalibrasi · <kbd>H</kbd> info · <kbd>B</kbd> efek cahaya'
   ensureRoot().appendChild(el)
 }
 
@@ -350,4 +358,32 @@ export function showBanner(text: string | null, progress?: number, hideAfterMs?:
     banner.appendChild(bar)
   }
   if (hideAfterMs) bannerTimer = window.setTimeout(() => showBanner(null), hideAfterMs)
+}
+
+let skillBar: HTMLDivElement | null = null
+
+/** Skill chips, top-left: the active one lit. */
+export function setSkills(skills: { key: string; label: string; active: boolean }[]): void {
+  if (!skillBar) {
+    skillBar = document.createElement('div')
+    skillBar.className = 'tj-skills'
+    ensureRoot().appendChild(skillBar)
+  }
+  skillBar.innerHTML = skills.map((s) => `<span class="${s.active ? 'on' : ''}"><kbd>${s.key}</kbd>${s.label}</span>`).join('')
+}
+
+let cross: HTMLDivElement | null = null
+
+/** Gun crosshair at a screen NDC point (null hides it); `hot` when something is in the line of fire. */
+export function drawCrosshair(aim: Vec2 | null, hot: boolean): void {
+  if (!cross) {
+    cross = document.createElement('div')
+    cross.className = 'tj-cross'
+    ensureRoot().appendChild(cross)
+  }
+  cross.classList.toggle('tj-hidden', aim === null)
+  if (!aim) return
+  cross.classList.toggle('hot', hot)
+  cross.style.left = `${((aim.x + 1) / 2) * 100}vw`
+  cross.style.top = `${((1 - aim.y) / 2) * 100}vh`
 }

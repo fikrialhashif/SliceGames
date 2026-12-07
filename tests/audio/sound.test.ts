@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collapseLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, gunImpactLayers, gunShotLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -100,4 +100,21 @@ test('the rune boom is a deep, sudden blast that rolls on for about a second', (
 test('a bigger rune booms louder, never clipping', () => {
   expect(loud(runeBoomLayers(35))).toBeGreaterThan(loud(runeBoomLayers(3)))
   for (const l of runeBoomLayers(1000)) expect(l.gain).toBeLessThanOrEqual(1)
+})
+
+test('energy shot: a quick downward "pew" glide with a sharp crack, well under a third of a second', () => {
+  const l = gunShotLayers()
+  expect(end(l)).toBeLessThan(0.3)
+  const pew = l.find((x) => x.source === 'sine' && x.freqFrom > 1000)!
+  expect(pew.freqTo).toBeLessThan(pew.freqFrom / 3)
+  expect(l.some((x) => x.source === 'noise' && x.attack <= 0.002 && layerEnd(x) < 0.06)).toBe(true)
+})
+
+test('bullet impact: a deep thump and crunch, bigger for a breaking hit', () => {
+  const small = gunImpactLayers(false)
+  const big = gunImpactLayers(true)
+  expect(small.some((x) => x.source === 'sine' && x.freqTo < 60)).toBe(true)
+  expect(loud(big)).toBeGreaterThan(loud(small))
+  expect(end(big)).toBeGreaterThan(end(small))
+  for (const x of big) expect(x.gain).toBeLessThanOrEqual(1)
 })

@@ -7,9 +7,19 @@ import { SWIPE_MIN_SPEED } from '../config'
 type LayerBase = { freqFrom: number; freqTo: number; gain: number; delay: number; attack: number; decay: number }
 /** Filtered noise; the filter sweeps freqFrom → freqTo over attack + decay. */
 export type NoiseLayer = LayerBase & { source: 'noise'; filter: BiquadFilterType; q: number }
-/** Sine whose pitch glides freqFrom → freqTo (only used for deep sub-bass). */
+/** Sine whose pitch glides freqFrom → freqTo (sub-bass, or the gun's "pew"). */
 export type ToneLayer = LayerBase & { source: 'sine' }
 export type SoundLayer = NoiseLayer | ToneLayer
+
+const gtone = (freqFrom: number, freqTo: number, gain: number, delay: number, attack: number, decay: number): ToneLayer => ({
+  source: 'sine',
+  freqFrom,
+  freqTo,
+  gain,
+  delay,
+  attack,
+  decay,
+})
 
 /** Time (s) at which a layer has died away. */
 export const layerEnd = (l: SoundLayer): number => l.delay + l.attack + l.decay
@@ -132,6 +142,27 @@ export function runeBoomLayers(size: number): SoundLayer[] {
 }
 
 /** Plays slash / blade-hit / collapse sounds. Create from a user gesture (autoplay rules). */
+/** Energy pistol shot: a bright downward "pew" glide, a sharp crack and a small kick. */
+export function gunShotLayers(): SoundLayer[] {
+  return [
+    gtone(1900, 260, 0.45, 0, 0.004, 0.17),
+    gtone(950, 140, 0.3, 0, 0.004, 0.14),
+    noise('highpass', 3500, 6000, 0.8, 0.55, 0, 0.001, 0.035),
+    gtone(140, 55, 0.6, 0, 0.003, 0.11),
+  ]
+}
+
+/** Bullet impact: deep thump + crunchy debris; `big` when the hit breaks something. */
+export function gunImpactLayers(big: boolean): SoundLayer[] {
+  const k = big ? 1 : 0
+  return [
+    gtone(110, 40, 0.6 + 0.3 * k, 0, 0.004, 0.22 + 0.35 * k),
+    noise('bandpass', 2200, 500, 1.1, 0.5 + 0.2 * k, 0, 0.002, 0.16 + 0.25 * k),
+    noise('highpass', 5000, 3000, 0.7, 0.3, 0.01, 0.001, 0.05),
+    noise('lowpass', 900, 200, 0.8, 0.35 * k, 0.05, 0.05, 0.9 * k + 0.01),
+  ]
+}
+
 export class SlashSound {
   private readonly ctx: AudioContext
   private readonly out: GainNode
@@ -190,6 +221,14 @@ export class SlashSound {
   }
 
   /** Deep boom as a rune circle bursts open. */
+  shot(): void {
+    this.play(gunShotLayers())
+  }
+
+  impact(big: boolean): void {
+    this.play(gunImpactLayers(big))
+  }
+
   runeBoom(size: number): void {
     this.play(runeBoomLayers(size))
   }

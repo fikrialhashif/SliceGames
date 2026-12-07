@@ -28,6 +28,10 @@ import * as overlay from './ui/overlay'
 import { generateCity, roadCentres } from './world/city'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
+import { EnergyBolts } from './combat/bolts'
+import { applyHit, findHit } from './combat/shoot'
+import { SKILLS, skillForKey, type SkillId } from './skills'
+import { GunTrigger, isGunSign } from './tracking/gun'
 import { Birds, Leaves, Smoke, Traffic } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { Clouds, mountainRing, SkyDome, sunDirection, sunDisc } from './world/sky'
@@ -40,6 +44,8 @@ const PLAYER_RADIUS = 0.4
 const SUN_DIR = sunDirection(21, -55)
 /** Below this render FPS for a few seconds, bloom switches itself off. */
 const BLOOM_MIN_FPS = 45
+/** How far a bolt can hit (m). */
+const GUN_RANGE = 160
 
 /** Build the 3D world and run the game loop. */
 export async function startGame(video: HTMLVideoElement, tracker: HandTracker, sound: SlashSound | null): Promise<void> {
@@ -121,6 +127,15 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const tipB = new THREE.Vector3()
   const keys = bindKeys(window)
   overlay.showHelp()
+  // Skills (1 slice, 2 gun); each counts its own successful uses for the hints.
+  let skill: SkillId = 'slice'
+  const uses: Record<SkillId, number> = { slice: 0, gun: 0 }
+  const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ key: k.key, label: k.label, active: k.id === skill })))
+  showSkills()
+  const gun = new GunTrigger()
+  const bolts = new EnergyBolts(scene)
+  const muzzleAt = new THREE.Vector3()
+  let shadowDirty = false
   const highlighter = new Highlighter()
   const debris = new Debris(scene)
   const dust = new Dust(scene)
@@ -145,6 +160,13 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   if (thresholds === DEFAULT_THRESHOLDS) startCalibration()
 
   addEventListener('keydown', (e) => {
+    const picked = skillForKey(e.code)
+    if (picked && picked !== skill) {
+      skill = picked
+      signActive = false
+      showSkills()
+      overlay.showBanner(`Skill: ${SKILLS.find((k) => k.id === skill)!.label}`, undefined, 1200)
+    }
     if (e.code === 'KeyC') startCalibration()
     if (e.code === 'Escape' && calibrator) {
       calibrator = null
@@ -167,7 +189,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const blade = new BladeTrail()
   let shown: Landmark[] | null = null
   let handedness: 'Left' | 'Right' | null = null
-  let cuts = 0
   let lastFrameId = tracker.frameId
   let smoothed: Landmark[] | null = null
   let signActive = false
@@ -183,6 +204,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   hand.group.visible = true
   energy.group.visible = true
   runes.warmUp(true)
+  bolts.warmUp(true)
   renderer.compile(scene, camera)
   shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
@@ -192,6 +214,36 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   hand.group.visible = false
   energy.group.visible = false
   runes.warmUp(false)
+  bolts.warmUp(false)
+
+  /** Fire one energy bolt from the fingertip at the aimed screen point; the hit lands when it arrives. */
+  function fire(aim: { x: number; y: number }): void {
+    const hit = findHit(camera, aim, world.objects, GUN_RANGE)
+    if (shown) hand.joint(8).getWorldPosition(muzzleAt)
+    else camera.getWorldPosition(muzzleAt).add(new THREE.Vector3(0.15, -0.2, 0).applyQuaternion(camera.quaternion))
+    const to = hit
+      ? hit.point.clone()
+      : new THREE.Vector3(aim.x, aim.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(GUN_RANGE).add(camera.position)
+    sound?.shot()
+    bolts.muzzle(muzzleAt)
+    bolts.spawn(muzzleAt, to, () => {
+      if (!hit) return
+      // The target may have been cut, shot down or faded while the bolt flew.
+      const alive = world.objects.includes(hit.target) && hit.target.mesh.parent !== null
+      const r = alive ? applyHit(world, hit, performance.now() / 1000) : null
+      const big = r?.effect === 'break'
+      if (r && r.effect !== 'ground') {
+        uses.gun++
+        debris.spawn(r.point, r.color, big ? 24 : 10)
+        if (r.kind === 'tree') leaves.spawn(r.point, big ? 30 : 8, 1.4)
+        obstacles = obstacleBoxes(world.objects)
+        shadowDirty = true
+      }
+      dust.spawn(to, big ? 8 : 3, big ? 2.5 : 0.8)
+      sound?.impact(big)
+      shake.kick(big ? 0.5 : 0.12)
+    })
+  }
 
   const prof = new FrameProfiler()
   let worstGap = 0
@@ -219,7 +271,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
         handedness = result.handedness
-        signActive = isSlashSign(smoothed, result.handedness, thresholds)
+        signActive =
+          skill === 'gun' ? isGunSign(smoothed, result.handedness, thresholds) : isSlashSign(smoothed, result.handedness, thresholds)
       }
       if (calibrator) {
         const st = calibrator.feed(result?.handedness === 'Right' && smoothed ? fingerRatios(smoothed) : null, t)
@@ -249,8 +302,11 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         signActive = false
       }
       const tip = result && smoothed ? toScreen(smoothed[8]) : null
-      const swipe = swipes.push(tip, t, !!result && signActive)
-      blade.push(tip, t, !!result && signActive)
+      const slicing = skill === 'slice' && !!result && signActive
+      const swipe = swipes.push(tip, t, slicing)
+      blade.push(tip, t, slicing)
+      const shot = gun.push(tip, t, skill === 'gun' && !!result && signActive)
+      if (shot) fire(shot.aim)
       if (swipe) {
         sound?.whoosh(swipe.speed)
         prof.mark('tracking')
@@ -263,7 +319,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
           biggest = Math.max(biggest, c.size)
         })
         if (cut > 0) {
-          cuts++
+          uses.slice++
           cutThisFrame = true
           runes.spawn(biggestAt, biggest, camera)
           sound?.runeBoom(biggest)
@@ -275,14 +331,17 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         overlay.addSlash(swipe.from, swipe.to, now)
         prof.mark('potong')
       }
-      highlighter.set(signActive ? inReach(camera, world.objects).map((o) => o.mesh) : [])
-      overlay.setSignActive(signActive)
+      highlighter.set(signActive && skill === 'slice' ? inReach(camera, world.objects).map((o) => o.mesh) : [])
+      overlay.setSignActive(signActive, skill === 'gun' ? 'Siap menembak' : 'Siap menebas')
+      const aiming = skill === 'gun' && signActive && tip ? tip : null
+      overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       overlay.showHint(
         hintFor({
           hand: !shown ? 'none' : handedness === 'Left' ? 'left' : 'right',
           sign: signActive,
-          cuts,
+          cuts: uses[skill],
           calibrating: calibrator !== null,
+          skill,
         }),
       )
       overlay.drawHand(result, signActive)
@@ -295,7 +354,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       hand.joint(8).getWorldPosition(bladeAt)
       bladeAt.lerp(hand.joint(12).getWorldPosition(tipB), 0.5)
     }
-    energy.update(bladeTarget(blade.points(t), signActive && !!shown, swipes.stroking, energy.angle, camera.aspect), bladeAt, camera, dt)
+    energy.update(bladeTarget(blade.points(t), skill === 'slice' && signActive && !!shown, swipes.stroking, energy.angle, camera.aspect), bladeAt, camera, dt)
     prof.mark('tangan')
     physics.step(dt)
     prof.mark('fisika')
@@ -321,6 +380,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     dust.update(dt)
     runes.update(dt, camera)
     clouds.update(dt)
+    bolts.update(dt)
     traffic.update(dt, camera.position)
     birds.update(dt)
     smoke.update(dt)
@@ -332,7 +392,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     }
     leaves.update(dt)
     sky.update(camera)
-    shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame)
+    shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame || shadowDirty)
+    shadowDirty = false
     // Shake only the rendered view, after hand/cut maths used the steady camera.
     camera.position.x += jitter.x
     camera.position.y += jitter.y
