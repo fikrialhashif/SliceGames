@@ -1,5 +1,5 @@
 import { MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVITY_MIN, type MapId, type Quality, type Settings } from '../settings'
-import { SIGN_SVG } from './overlay'
+import { PINCH_SVG } from './overlay'
 
 export type MenuSound = 'move' | 'select' | 'start'
 
@@ -244,7 +244,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <kbd>H</kbd><span>Panel debug tangan</span>
         </div>
         <div class="tt-signs">
-          <div class="tt-sign">${SIGN_SVG.replace('class="tj-sign-img" ', '')}<b>Tebas</b>Telunjuk + jari tengah lurus, jari manis + kelingking ditekuk. Kibaskan cepat untuk menebas.</div>
+          <div class="tt-sign">${PINCH_SVG}<b>Tebas</b>Satukan ujung jempol dan telunjuk, tarik garis melintasi gedung (waktu melambat), lalu lepaskan untuk membelah.</div>
           <div class="tt-sign">${GUN_SVG}<b>Tembak</b>Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.</div>
         </div>
         <p class="tt-lead" style="margin-top:14px">Pakai tangan kanan, sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`

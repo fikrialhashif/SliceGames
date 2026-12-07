@@ -94,7 +94,8 @@ export class PhysicsWorld {
   }
 
   step(dt: number): void {
-    this.world.timestep = Math.min(Math.max(dt, 1 / 240), 1 / 20)
+    // Small steps are fine: slow motion scales dt down to a fraction of a frame.
+    this.world.timestep = Math.min(Math.max(dt, 1 / 4000), 1 / 20)
     this.world.step()
     for (const mesh of this.dynamic) {
       const body = this.bodies.get(mesh)!

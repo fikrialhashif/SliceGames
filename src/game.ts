@@ -17,9 +17,9 @@ import { inReach } from './slicing/targets'
 import { HandHold } from './tracking/handHold'
 import type { HandTracker } from './tracking/handTracker'
 import { CALIBRATION_KEY, Calibrator, DEFAULT_THRESHOLDS, parseThresholds, type Thresholds } from './tracking/calibration'
-import { fingerRatios, isSlashSign } from './tracking/sign'
+import { fingerRatios } from './tracking/sign'
+import { PinchCut, pinchPoint, pinchRatio } from './tracking/pinch'
 import { LandmarkSmoother } from './tracking/smoother'
-import { SwipeDetector } from './tracking/swipe'
 import type { Landmark } from './types'
 import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
@@ -38,7 +38,10 @@ import { SKILLS, skillForKey, type SkillId } from './skills'
 import { GunTrigger, isGunSign } from './tracking/gun'
 import { Leaves } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
+import { SlowMo } from './world/slowmo'
 
+/** Calibration measures the straight/bent finger ratios on this pose (used by the pistol sign). */
+const CALIBRATE_TEXT = 'Kalibrasi: luruskan telunjuk + jari tengah, tekuk jari manis + kelingking, tahan 2 detik (Esc untuk lewati)'
 /** Minimum time (s) between two ground-impact rumbles (a bigger piece may cut in). */
 const RUMBLE_GAP_S = 0.35
 const PLAYER_RADIUS = 0.4
@@ -133,6 +136,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const dust = new Dust(scene)
   const runes = new RuneBursts(scene, makeRuneTextures())
   const biggestAt = new THREE.Vector3()
+  const biggestNormal = new THREE.Vector3(0, 1, 0)
   const box = new THREE.Box3()
   const boxSize = new THREE.Vector3()
   const boxCenter = new THREE.Vector3()
@@ -147,7 +151,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   let calibrator: Calibrator | null = null
   const startCalibration = () => {
     calibrator = new Calibrator(performance.now() / 1000)
-    overlay.showBanner('Kalibrasi: buat sign dengan tangan kanan dan tahan 2 detik (Esc untuk lewati)', 0)
+    overlay.showBanner(CALIBRATE_TEXT, 0)
   }
   if (thresholds === DEFAULT_THRESHOLDS) startCalibration()
 
@@ -176,7 +180,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   let player: PlayerState = { x: 0, z: 0, yaw: 0 }
   let obstacles = obstacleBoxes(world.objects)
   const smoother = new LandmarkSmoother()
-  const swipes = new SwipeDetector(settings.sensitivity)
+  const pinch = new PinchCut()
+  const slowmo = new SlowMo()
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
   const blade = new BladeTrail()
   let shown: Landmark[] | null = null
@@ -276,13 +281,20 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
         handedness = result.handedness
-        signActive =
-          skill === 'gun' ? isGunSign(smoothed, result.handedness, thresholds) : isSlashSign(smoothed, result.handedness, thresholds)
+        if (skill === 'gun') signActive = isGunSign(smoothed, result.handedness, thresholds)
+      }
+      // Slice: join thumb + index (right hand) to draw a line, let go to cut along it.
+      let stroke = null as ReturnType<PinchCut['push']> | null
+      if (skill !== 'slice' || calibrator || (result && result.handedness !== 'Right')) pinch.cancel()
+      else stroke = pinch.push(result && smoothed ? pinchRatio(smoothed) : null, result && smoothed ? pinchPoint(smoothed) : null, t)
+      if (skill === 'slice') {
+        if (stroke?.drawing && !signActive) sound?.ready()
+        signActive = !!stroke?.drawing
       }
       if (calibrator) {
         const st = calibrator.feed(result?.handedness === 'Right' && smoothed ? fingerRatios(smoothed) : null, t)
         if (st.phase === 'collecting') {
-          overlay.showBanner('Kalibrasi: buat sign dengan tangan kanan dan tahan 2 detik (Esc untuk lewati)', st.progress)
+          overlay.showBanner(CALIBRATE_TEXT, st.progress)
         } else if (st.phase === 'done') {
           thresholds = st.thresholds
           overlay.setThresholds(thresholds)
@@ -305,28 +317,36 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         smoother.reset()
         smoothed = null
         signActive = false
+        pinch.cancel()
+        stroke = null
       }
       const tip = result && smoothed ? toScreen(smoothed[8]) : null
-      const slicing = skill === 'slice' && !!result && signActive
-      const swipe = swipes.push(tip, t, slicing)
-      blade.push(tip, t, slicing)
+      blade.push(tip, t, false)
+      const swipe = stroke?.cut ?? null
+      overlay.setCutLine(stroke?.drawing ? stroke.from : null, stroke?.drawing ? stroke.to : null)
       const shot = gun.push(tip, t, skill === 'gun' && !!result && signActive)
       if (shot) fire(shot.aim)
       if (swipe) {
         sound?.whoosh(swipe.speed)
         prof.mark('tracking')
         let biggest = 0
+        let biggestFace = 0
         const cut = applySwipe(world, swipe, camera, t, (c) => {
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
           dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
           if (c.kind === 'tree') leaves.spawn(c.point, 30, 1.6)
-          if (c.size > biggest) biggestAt.copy(c.point)
+          if (c.size > biggest) {
+            biggestAt.copy(c.point)
+            biggestNormal.copy(c.normal)
+            biggestFace = c.radius
+          }
           biggest = Math.max(biggest, c.size)
         })
         if (cut > 0) {
           uses.slice++
           cutThisFrame = true
-          runes.spawn(biggestAt, biggest, camera)
+          runes.spawn(biggestAt, biggestFace, biggestNormal, camera)
+          slowmo.burst()
           sound?.runeBoom(biggest)
           overlay.flashScreen(Math.min(0.55, 0.2 + biggest / 80))
           overlay.pulseCam(0.4 + biggest / 40)
@@ -360,9 +380,13 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       hand.joint(8).getWorldPosition(bladeAt)
       bladeAt.lerp(hand.joint(12).getWorldPosition(tipB), 0.5)
     }
-    energy.update(bladeTarget(blade.points(t), skill === 'slice' && signActive && !!shown, swipes.stroking, energy.angle, camera.aspect), bladeAt, camera, dt)
+    energy.update(bladeTarget(blade.points(t), false, false, energy.angle, camera.aspect), bladeAt, camera, dt)
+    // World time: slowed while a cut line is drawn, frozen for a beat when it lands.
+    const k = slowmo.update(dt, skill === 'slice' && signActive)
+    overlay.setSlowMo((1 - k) / 0.75)
+    const wdt = dt * k
     prof.mark('tangan')
-    physics.step(dt)
+    physics.step(wdt)
     prof.mark('fisika')
     for (const o of world.objects) {
       if (!o.dynamic) continue
@@ -382,19 +406,19 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       }
     }
     world.pieces.update(t)
-    debris.update(dt)
-    dust.update(dt)
+    debris.update(wdt)
+    dust.update(wdt)
     runes.update(dt, camera)
-    bolts.update(dt)
-    gunFx.update(dt, camera)
-    env.update(dt, camera, camera.position)
-    leafTimer -= dt
+    bolts.update(wdt)
+    gunFx.update(wdt, camera)
+    env.update(wdt, camera, camera.position)
+    leafTimer -= wdt
     if (leafTimer <= 0) {
       leafTimer = 0.35
       const crown = nearbyCrown(world.objects, camera.position)
       if (crown) leaves.spawn(crown, 1, 1.2)
     }
-    leaves.update(dt)
+    leaves.update(wdt)
     shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame || shadowDirty)
     shadowDirty = false
     // Shake only the rendered view, after hand/cut maths used the steady camera.

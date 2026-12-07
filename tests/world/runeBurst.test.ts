@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
-import { runeAnim, runeGlyphs, runeRadius, RuneBursts, RuneSparks, RUNE_LIFE_S, RUNE_MAX_RADIUS, RUNE_MIN_RADIUS, type RuneTextures } from '../../src/world/runeBurst'
+import { runeAnim, runeGlyphs, runeRadius, RuneBursts, RuneSparks, RUNE_LIFE_S, RUNE_MAX_RADIUS, RUNE_MIN_TILT, RUNE_MIN_RADIUS, type RuneTextures } from '../../src/world/runeBurst'
 
 const shown = (m: THREE.Object3D) => m.visible && m.parent!.visible
 const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1)
@@ -64,32 +64,60 @@ test('glyphs are deterministic, varied and stay inside their cell', () => {
   }
 })
 
-test('a burst appears at the cut, parallel to the screen, purple, and disappears after its life', () => {
+const UP = new THREE.Vector3(0, 1, 0)
+const discNormal = (r: RuneBursts) => {
+  const m = r.meshes().find((x) => shown(x) && x.parent!.userData.disc)!
+  return new THREE.Vector3(0, 0, 1).applyQuaternion(m.getWorldQuaternion(new THREE.Quaternion()))
+}
+
+test('a burst lies in the cut plane at the cut, golden, and disappears after its life', () => {
   const r = new RuneBursts(new THREE.Scene(), texs())
   const c = cam()
-  const at = new THREE.Vector3(3, 10, -40)
-  r.spawn(at, 20, c)
+  const at = new THREE.Vector3(3, -8, -15)
+  r.spawn(at, 8, UP, c)
   expect(r.count()).toBe(1)
   r.update(0.1, c)
   const m = r.meshes().find(shown)!
   expect(m.getWorldPosition(new THREE.Vector3()).distanceTo(at)).toBeLessThan(1e-6)
-  const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(m.getWorldQuaternion(new THREE.Quaternion()))
-  expect(normal.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(c.quaternion))).toBeGreaterThan(0.999)
+  // Seen well enough from the eye: the disc is the cut plane itself.
+  expect(Math.abs(discNormal(r).dot(UP))).toBeGreaterThan(0.999)
   for (const x of r.meshes()) {
     const col = (x.material as THREE.MeshBasicMaterial).color
-    expect(col.b).toBeGreaterThan(col.g)
-    expect(col.r).toBeGreaterThan(col.g)
+    expect(col.r).toBeGreaterThanOrEqual(col.g)
+    expect(col.g).toBeGreaterThan(col.b)
   }
   r.update(RUNE_LIFE_S, c)
   expect(r.count()).toBe(0)
   expect(r.meshes().some(shown)).toBe(false)
 })
 
+test('a disc seen edge-on is tipped toward the eye so it still reads as a circle', () => {
+  const r = new RuneBursts(new THREE.Scene(), texs())
+  const c = cam()
+  const at = new THREE.Vector3(0, 1.7, -20)
+  r.spawn(at, 8, UP, c)
+  r.update(0.05, c)
+  const view = at.clone().sub(c.position).normalize()
+  expect(Math.abs(discNormal(r).dot(view))).toBeGreaterThanOrEqual(Math.sin(RUNE_MIN_TILT) - 1e-6)
+  // Still close to the cut plane: tipped about the line where the plane crosses the view.
+  expect(Math.abs(discNormal(r).dot(UP))).toBeGreaterThan(Math.cos(RUNE_MIN_TILT) - 1e-6)
+})
+
+test('the starburst flare faces the eye', () => {
+  const r = new RuneBursts(new THREE.Scene(), texs())
+  const c = cam()
+  r.spawn(new THREE.Vector3(3, -8, -15), 8, UP, c)
+  r.update(0.05, c)
+  const f = r.meshes().find((x) => shown(x) && !x.parent!.userData.disc)!
+  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(f.getWorldQuaternion(new THREE.Quaternion()))
+  expect(n.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(c.quaternion))).toBeGreaterThan(0.999)
+})
+
 test('a burst throws sparks; the oldest burst is replaced when the pool is full', () => {
   const r = new RuneBursts(new THREE.Scene(), texs(), 3)
-  r.spawn(new THREE.Vector3(), 10, cam())
+  r.spawn(new THREE.Vector3(), 10, UP, cam())
   expect(r.sparks.count()).toBeGreaterThan(20)
-  for (let i = 0; i < 6; i++) r.spawn(new THREE.Vector3(i, 0, 0), 10, cam())
+  for (let i = 0; i < 6; i++) r.spawn(new THREE.Vector3(i, 0, 0), 10, UP, cam())
   expect(r.count()).toBe(3)
 })
 
@@ -106,7 +134,7 @@ test('sparks fly outward in the screen plane, slow down, shrink and vanish', () 
   const s = new RuneSparks(new THREE.Scene(), 100)
   const c = cam()
   const at = new THREE.Vector3(0, 10, -40)
-  s.spawn(at, 10, c, 30)
+  s.spawn(at, 10, c.quaternion, 30)
   const d0 = s.distances(at)
   s.update(0.2)
   const d1 = s.distances(at)
@@ -119,6 +147,6 @@ test('sparks fly outward in the screen plane, slow down, shrink and vanish', () 
 
 test('sparks are capped', () => {
   const s = new RuneSparks(new THREE.Scene(), 50)
-  for (let i = 0; i < 5; i++) s.spawn(new THREE.Vector3(), 10, cam(), 30)
+  for (let i = 0; i < 5; i++) s.spawn(new THREE.Vector3(), 10, cam().quaternion, 30)
   expect(s.count()).toBeLessThanOrEqual(50)
 })

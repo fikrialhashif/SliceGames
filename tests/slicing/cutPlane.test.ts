@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
-import { buildCutPlane, pickTargets, toScreen } from '../../src/slicing/cutPlane'
+import { buildCutPlane, cutPlaneAt, pickTargets, toScreen } from '../../src/slicing/cutPlane'
 import type { Cuttable, Swipe } from '../../src/types'
 
 function cam(): THREE.PerspectiveCamera {
@@ -77,4 +77,31 @@ test('box on the cut plane but outside the swipe wedge is not picked', () => {
 test('box not crossed by the plane is not picked', () => {
   const c = cam()
   expect(pickTargets(buildCutPlane(c, H)!, H, c, [box(0, 5, -10)])).toEqual([])
+})
+
+test('cutPlaneAt: a level swipe below centre cuts level through the point, not tilted toward the eye', () => {
+  const c = cam()
+  const low: Swipe = { from: { x: -0.5, y: -0.3 }, to: { x: 0.5, y: -0.3 }, speed: 5 }
+  const at = new THREE.Vector3(0.4, -3, -20)
+  const p = cutPlaneAt(c, low, at)!
+  expect(Math.abs(p.normal.y)).toBeGreaterThan(0.999)
+  expect(p.distanceToPoint(at)).toBeCloseTo(0)
+  // The eye is not on it (unlike buildCutPlane).
+  expect(Math.abs(p.distanceToPoint(c.position))).toBeGreaterThan(2)
+})
+
+test('cutPlaneAt: the plane holds the swipe direction and the view direction', () => {
+  const c = cam()
+  const diag: Swipe = { from: { x: 0.1, y: 0.5 }, to: { x: 0.6, y: -0.2 }, speed: 5 }
+  const p = cutPlaneAt(c, diag, new THREE.Vector3(3, 1, -15))!
+  const fwd = c.getWorldDirection(new THREE.Vector3())
+  expect(Math.abs(p.normal.dot(fwd))).toBeLessThan(1e-6)
+  const camPlane = buildCutPlane(c, diag)!
+  // Both planes share the drawn line's direction.
+  const line = new THREE.Vector3().crossVectors(camPlane.normal, p.normal).normalize()
+  expect(Math.abs(line.dot(fwd))).toBeLessThan(0.5)
+})
+
+test('cutPlaneAt: zero-length swipe gives null', () => {
+  expect(cutPlaneAt(cam(), { from: { x: 0.2, y: 0.1 }, to: { x: 0.2, y: 0.1 }, speed: 5 }, new THREE.Vector3(0, 0, -5))).toBeNull()
 })

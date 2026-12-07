@@ -198,3 +198,17 @@ test('cut pieces keep casting and receiving shadows like the object they came fr
     expect(o.mesh.receiveShadow).toBe(true)
   }
 })
+
+test('a level swipe above centre cuts the tower level at the drawn height and reports the cut disc', async () => {
+  const t = tower(0, -20)
+  const { w } = await setup([t])
+  const cuts: CutInfo[] = []
+  const high: Swipe = { from: { x: -0.6, y: 0.2 }, to: { x: 0.6, y: 0.2 }, speed: 5 }
+  expect(applySwipe(w, high, cam(), 1, (c) => cuts.push(c))).toBe(1)
+  const c = cuts[0]
+  expect(Math.abs(c.normal.y)).toBeGreaterThan(0.999)
+  // Height of the drawn line at the tower's depth: eye + 0.2 · tan(35°) · 20.
+  expect(c.point.y).toBeCloseTo(1.7 + 0.2 * Math.tan((35 * Math.PI) / 180) * 20, 0)
+  // Cross-section of an 8 × 8 tower.
+  expect(c.radius).toBeCloseTo(4, 0)
+})

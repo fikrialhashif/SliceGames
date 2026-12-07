@@ -25,6 +25,21 @@ export function buildCutPlane(camera: THREE.PerspectiveCamera, s: Swipe): THREE.
 }
 
 /**
+ * Cut plane for the object at `through` (a point on the drawn line at that
+ * object's depth): it holds the drawn line's direction and the view direction,
+ * so a level line cuts level wherever it is drawn instead of tilting toward the
+ * eye. Null for a zero-length line.
+ */
+export function cutPlaneAt(camera: THREE.PerspectiveCamera, s: Swipe, through: THREE.Vector3): THREE.Plane | null {
+  camera.updateMatrixWorld()
+  const line = rayDir(camera, s.to).sub(rayDir(camera, s.from))
+  const forward = camera.getWorldDirection(new THREE.Vector3())
+  const n = new THREE.Vector3().crossVectors(line, forward)
+  if (n.lengthSq() < 1e-12) return null
+  return new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), through)
+}
+
+/**
  * Cuttable objects that the swipe actually crosses: bbox straddles the plane,
  * centre within `reach` and in front of the camera, and the bbox's angular
  * extent (measured inside the cut plane) overlaps the swipe's from→to wedge.

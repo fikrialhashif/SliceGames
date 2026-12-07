@@ -15,6 +15,6 @@ export function camStatus(s: CamInput): { mode: CamMode; text: string } {
   if (s.hand === 'none') return { mode: 'search', text: 'Mencari tangan' }
   if (s.calibrating) return { mode: 'calib', text: 'Kalibrasi' }
   if (s.hand === 'left') return { mode: 'wrong', text: 'Pakai tangan kanan' }
-  if (!s.sign) return { mode: 'locked', text: s.skill === 'gun' ? 'Buat pistol' : 'Buat sign tebas' }
-  return { mode: 'ready', text: s.skill === 'gun' ? 'Siap menembak' : 'Siap menebas' }
+  if (!s.sign) return { mode: 'locked', text: s.skill === 'gun' ? 'Buat pistol' : 'Satukan jempol + telunjuk' }
+  return { mode: 'ready', text: s.skill === 'gun' ? 'Siap menembak' : 'Tarik, lalu lepas' }
 }

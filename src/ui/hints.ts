@@ -1,6 +1,6 @@
 import type { SkillId } from '../skills'
 
-/** After this many successful cuts the sign/swipe hints are no longer needed. */
+/** After this many successful cuts the pinch/drag hints are no longer needed. */
 export const HINT_CUTS = 3
 
 export type HintState = {
@@ -24,6 +24,6 @@ export function hintFor(s: HintState): string | null {
     if (!s.sign) return 'Buat pistol: telunjuk lurus + jempol tegak, jari lain ditekuk'
     return 'Hentakkan tangan sedikit ke atas untuk menembak!'
   }
-  if (!s.sign) return 'Buat sign: telunjuk + jari tengah lurus, dua jari lain ditekuk'
-  return 'Kibas!'
+  if (!s.sign) return 'Satukan jempol dan telunjuk'
+  return 'Tarik garis, lalu lepas jarinya untuk memotong'
 }

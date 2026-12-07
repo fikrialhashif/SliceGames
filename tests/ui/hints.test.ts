@@ -3,11 +3,12 @@ import { HINT_CUTS, hintFor, type HintState } from '../../src/ui/hints'
 
 const base: HintState = { hand: 'right', sign: false, cuts: 0, calibrating: false }
 
-test('guides step by step: show the hand, make the sign, then swipe', () => {
+test('guides step by step: show the hand, pinch, then drag and let go', () => {
   expect(hintFor({ ...base, hand: 'none' })).toMatch(/tangan kanan/i)
   expect(hintFor({ ...base, hand: 'left' })).toMatch(/tangan kanan/i)
-  expect(hintFor(base)).toMatch(/sign/i)
-  expect(hintFor({ ...base, sign: true })).toMatch(/kibas/i)
+  expect(hintFor(base)).toMatch(/jempol/i)
+  expect(hintFor(base)).toMatch(/telunjuk/i)
+  expect(hintFor({ ...base, sign: true })).toMatch(/lepas/i)
 })
 
 test('every state gets a different hint', () => {

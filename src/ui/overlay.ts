@@ -26,6 +26,7 @@ const CSS = `
 .tj-btn{margin-top:18px;padding:12px 32px;font:800 17px system-ui,sans-serif;letter-spacing:.04em;border:0;border-radius:10px;background:linear-gradient(100deg,var(--a),var(--b));color:#16101f;cursor:pointer;box-shadow:0 8px 24px -8px var(--b)}
 .tj-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .tj-slash{position:fixed;inset:0;pointer-events:none;z-index:4}
+.tj-slow{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at 50% 50%,rgba(30,18,60,.12) 30%,rgba(40,24,70,.6) 75%,rgba(18,10,36,.92))}
 .tj-hidden{display:none!important}
 
 /* Hand console: skill bar stacked on the camera frame, bottom-left. */
@@ -84,7 +85,6 @@ const CSS = `
 .tj-help:hover{opacity:1}
 .tj-help span{white-space:nowrap}
 .tj-help kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-right:2px;padding:0 4px;border-radius:5px;background:rgba(255,255,255,.12);border-bottom:2px solid rgba(255,255,255,.08);color:var(--ink);font:700 10.5px system-ui,sans-serif}
-.tj-sign-img{display:block;margin:4px auto 0;width:120px;height:140px}
 .tj-banner{position:fixed;left:50%;top:18px;transform:translateX(-50%);min-width:320px;max-width:min(560px,90vw);padding:12px 20px;border-radius:12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--a);color:var(--ink);font:600 15px/1.4 system-ui,sans-serif;text-align:center;z-index:7;animation:tj-rise .25s ease-out both;box-shadow:0 12px 30px -12px rgba(0,0,0,.6)}
 .tj-hint{position:fixed;left:50%;bottom:15vh;transform:translateX(-50%);max-width:min(620px,60vw);padding:10px 22px;border-radius:999px;background:rgba(10,8,22,.62);border:1px solid var(--line);color:#fff;font:650 17px/1.3 system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6);z-index:5;pointer-events:none;animation:tj-rise .25s ease-out both}
 .tj-hint.go{padding:4px 26px;background:none;border-color:transparent;font:900 italic 44px/1 system-ui,'Arial Black',sans-serif;letter-spacing:.02em;color:transparent;background-image:linear-gradient(100deg,#fff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 3px 0 rgba(0,0,0,.45)) drop-shadow(0 0 14px var(--b))}
@@ -113,17 +113,19 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.tj-cam-edge::before,.tj-cam-scan,.tj-cam i,.tj-cam-tag b,.tj-card p:first-child::before{animation:none!important}}
 `
 
-// Back of a right hand making the slash sign: index + middle up, ring + pinky folded.
-export const SIGN_SVG = `<svg class="tj-sign-img" viewBox="0 0 120 140" aria-label="Contoh sign: telunjuk dan jari tengah lurus, jari manis dan kelingking ditekuk">
-  <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round">
-    <rect x="30" y="66" width="60" height="58" rx="16"/>
-    <rect x="38" y="10" width="16" height="66" rx="8"/>
-    <rect x="57" y="4" width="16" height="72" rx="8"/>
-    <rect x="72" y="62" width="15" height="22" rx="7"/>
-    <rect x="86" y="68" width="13" height="19" rx="6"/>
-    <path d="M32 92 Q12 84 14 66 Q16 58 24 62 L36 80 Z"/>
+// Back of a right hand pinching: thumb and index tips joined, the other three fingers up.
+export const PINCH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh: ujung jempol dan telunjuk disatukan, tiga jari lain tegak">
+  <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="44" y="8" width="15" height="70" rx="7.5"/>
+    <rect x="62" y="14" width="14" height="64" rx="7"/>
+    <rect x="79" y="28" width="12" height="52" rx="6"/>
+    <rect x="34" y="66" width="60" height="58" rx="16"/>
+    <path d="M42 72 C40 54 34 40 26 34" fill="none" stroke-width="15"/>
+    <path d="M42 72 C40 54 34 40 26 34" fill="none" stroke="#e0ac85" stroke-width="9"/>
+    <path d="M38 104 C20 98 12 74 22 40" fill="none" stroke-width="15"/>
+    <path d="M38 104 C20 98 12 74 22 40" fill="none" stroke="#e0ac85" stroke-width="9"/>
   </g>
-  <g fill="#ffd25a"><circle cx="46" cy="14" r="6"/><circle cx="65" cy="8" r="6"/></g>
+  <circle cx="24" cy="36" r="7" fill="#ffd25a"/>
 </svg>`
 
 let root: HTMLDivElement | null = null
@@ -362,6 +364,25 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
   debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\n${thumbLine}\nlurus ≥ ${th.extend.toFixed(2)}, tekuk < ${th.curl.toFixed(2)}`
 }
 
+let cutLine: { from: Vec2; to: Vec2 } | null = null
+let slowBox: HTMLDivElement | null = null
+
+/** The cut line being drawn (screen NDC), or null when none. Drawn by drawSlashes. */
+export function setCutLine(from: Vec2 | null, to: Vec2 | null): void {
+  cutLine = from && to ? { from, to } : null
+}
+
+/** Darken the screen edges while time is slowed (0 = normal speed, 1 = fully slowed). */
+export function setSlowMo(amount: number): void {
+  if (!slowBox) {
+    slowBox = document.createElement('div')
+    slowBox.className = 'tj-slow'
+    ensureRoot().appendChild(slowBox)
+  }
+  const v = Math.min(1, Math.max(0, amount)).toFixed(2)
+  if (slowBox.style.opacity !== v) slowBox.style.opacity = v
+}
+
 let slashCanvas: HTMLCanvasElement | null = null
 let slashes: { from: Vec2; to: Vec2; born: number }[] = []
 const SLASH_LIFE_MS = 350
@@ -401,6 +422,39 @@ export function drawSlashes(nowMs: number): void {
     ctx.lineTo(bx, by)
     ctx.stroke()
   }
+  if (cutLine) drawCutLine(ctx, px(cutLine.from), px(cutLine.to), nowMs)
+  ctx.shadowBlur = 0
+}
+
+/** Golden glowing line with a bright anchor where the pinch began and a pulsing spark at the fingers. */
+function drawCutLine(ctx: CanvasRenderingContext2D, a: readonly [number, number], b: readonly [number, number], nowMs: number): void {
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs / 90)
+  const grad = ctx.createLinearGradient(a[0], a[1], b[0], b[1])
+  grad.addColorStop(0, 'rgba(255, 214, 120, 0.55)')
+  grad.addColorStop(1, 'rgba(255, 248, 225, 1)')
+  ctx.lineCap = 'round'
+  ctx.shadowColor = '#ffab2e'
+  for (const [w, blur, style] of [
+    [14, 30, 'rgba(255, 171, 46, 0.35)'],
+    [4, 14, grad],
+  ] as const) {
+    ctx.shadowBlur = blur
+    ctx.strokeStyle = style
+    ctx.lineWidth = w
+    ctx.beginPath()
+    ctx.moveTo(a[0], a[1])
+    ctx.lineTo(b[0], b[1])
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#fff3d4'
+  ctx.shadowBlur = 18
+  ctx.beginPath()
+  ctx.arc(a[0], a[1], 5, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.shadowBlur = 26
+  ctx.beginPath()
+  ctx.arc(b[0], b[1], 6 + 4 * pulse, 0, Math.PI * 2)
+  ctx.fill()
 }
 
 let fpsBox: HTMLDivElement | null = null

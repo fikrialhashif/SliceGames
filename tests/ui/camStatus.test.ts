@@ -11,12 +11,12 @@ describe('camStatus', () => {
   })
 
   it('locks onto the right hand and asks for the skill sign', () => {
-    expect(camStatus({ hand: 'right', sign: false, skill: 'slice', calibrating: false })).toEqual({ mode: 'locked', text: 'Buat sign tebas' })
+    expect(camStatus({ hand: 'right', sign: false, skill: 'slice', calibrating: false })).toEqual({ mode: 'locked', text: 'Satukan jempol + telunjuk' })
     expect(camStatus({ hand: 'right', sign: false, skill: 'gun', calibrating: false })).toEqual({ mode: 'locked', text: 'Buat pistol' })
   })
 
   it('is ready when the sign is held', () => {
-    expect(camStatus({ hand: 'right', sign: true, skill: 'slice', calibrating: false })).toEqual({ mode: 'ready', text: 'Siap menebas' })
+    expect(camStatus({ hand: 'right', sign: true, skill: 'slice', calibrating: false })).toEqual({ mode: 'ready', text: 'Tarik, lalu lepas' })
     expect(camStatus({ hand: 'right', sign: true, skill: 'gun', calibrating: false })).toEqual({ mode: 'ready', text: 'Siap menembak' })
   })
 

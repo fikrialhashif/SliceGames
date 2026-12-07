@@ -3,7 +3,7 @@ import { PUSH_APART_SPEED, SLICE_PUSH_SPEED } from '../config'
 import type { PhysicsWorld } from '../physics/world'
 import type { Cuttable, Swipe } from '../types'
 import { disposeOutline } from '../world/highlight'
-import { buildCutPlane, pickTargets } from './cutPlane'
+import { buildCutPlane, cutPlaneAt, pickTargets } from './cutPlane'
 import { decideFall } from './fallRules'
 import type { PieceManager } from './pieceManager'
 import { sliceMesh } from './sliceMesh'
@@ -101,7 +101,21 @@ export function removePiece(w: SliceWorld, mesh: THREE.Mesh): void {
  * resting on the ground static, let the rest fall (pushed apart when both
  * halves stand). Returns the number of objects cut.
  */
-export type CutInfo = { point: THREE.Vector3; color: THREE.Color; size: number; kind: string }
+export type CutInfo = {
+  point: THREE.Vector3
+  color: THREE.Color
+  size: number
+  kind: string
+  /** Normal of the cut plane. */
+  normal: THREE.Vector3
+  /** Half the widest span of the object inside the cut plane (m): the size of the cut face. */
+  radius: number
+}
+
+/** Span of a box of size `size` along unit direction `d`. */
+function spanAlong(size: THREE.Vector3, d: THREE.Vector3): number {
+  return Math.abs(d.x) * size.x + Math.abs(d.y) * size.y + Math.abs(d.z) * size.z
+}
 
 export function applySwipe(
   w: SliceWorld,
@@ -119,7 +133,13 @@ export function applySwipe(
   if (swipeDir.lengthSq() < 1e-9) swipeDir.set(0, 0, 0)
   else swipeDir.normalize()
   let cut = 0
-  for (const target of pickTargets(plane, s, camera, w.objects)) if (splitTarget(w, target, plane, swipeDir, tSec, onCut)) cut++
+  const center = new THREE.Vector3()
+  for (const target of pickTargets(plane, s, camera, w.objects)) {
+    // Cut level/upright through the drawn line at this object's depth, not fanning out from the eye.
+    const through = plane.projectPoint(new THREE.Box3().setFromObject(target.mesh).getCenter(center), new THREE.Vector3())
+    const own = cutPlaneAt(camera, s, through)
+    if ((own && splitTarget(w, target, own, swipeDir, tSec, onCut)) || splitTarget(w, target, plane, swipeDir, tSec, onCut)) cut++
+  }
   return cut
 }
 
@@ -140,11 +160,19 @@ export function splitTarget(
   if (!halves) return false
   const tb = new THREE.Box3().setFromObject(target.mesh)
   const mat = Array.isArray(target.mesh.material) ? target.mesh.material[0] : target.mesh.material
+  const size = tb.getSize(new THREE.Vector3())
+  // In-plane axes: the horizontal-most one first, then its partner.
+  const u = new THREE.Vector3().crossVectors(plane.normal, new THREE.Vector3(0, 1, 0))
+  if (u.lengthSq() < 1e-6) u.set(1, 0, 0)
+  u.normalize()
+  const v = new THREE.Vector3().crossVectors(plane.normal, u).normalize()
   onCut({
     point: plane.projectPoint(tb.getCenter(new THREE.Vector3()), new THREE.Vector3()),
     color: ((mat as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x888888)).clone(),
-    size: tb.getSize(new THREE.Vector3()).length(),
+    size: size.length(),
     kind: target.mesh.userData.kind,
+    normal: plane.normal.clone(),
+    radius: 0.5 * Math.max(spanAlong(size, u), spanAlong(size, v)),
   })
   detach(w, target.mesh, target.dynamic)
   const boxPos = new THREE.Box3().setFromObject(halves.positive)
