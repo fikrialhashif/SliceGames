@@ -3,6 +3,8 @@ import type { SlashSound } from './audio/sound'
 import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } from './config'
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
+import { FpsGuard } from './render/fpsGuard'
+import { PostRenderer, skyTexture } from './render/post'
 import { collide, obstacleBoxes } from './player/collision'
 import { bindKeys, updatePlayer, type PlayerState } from './player/tankControls'
 import { applySwipe, fadePiece, removePiece, type SliceWorld } from './slicing/applySwipe'
@@ -26,7 +28,10 @@ import { Highlighter } from './world/highlight'
 
 const CITY_SEED = 1337
 const PLAYER_RADIUS = 0.4
-const SKY = 0xa8d4f0
+const SKY_TOP = 0x8cc0ec
+const HAZE = 0xcfe0ea
+/** Below this render FPS for a few seconds, bloom switches itself off. */
+const BLOOM_MIN_FPS = 45
 
 /** Build the 3D world and run the game loop. */
 export async function startGame(video: HTMLVideoElement, tracker: HandTracker, sound: SlashSound | null): Promise<void> {
@@ -36,18 +41,22 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   document.querySelector('#app')!.replaceChildren(renderer.domElement)
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(SKY)
-  scene.fog = new THREE.Fog(SKY, 80, 220)
+  scene.background = skyTexture(SKY_TOP, HAZE)
+  // Soft haze: far blocks melt into the horizon colour.
+  scene.fog = new THREE.Fog(HAZE, 45, 210)
   scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6a50, 1.4))
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.6)
   sun.position.set(60, 120, 40)
   scene.add(sun)
 
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 400)
+  const post = new PostRenderer(renderer, scene, camera)
+  const bloomGuard = new FpsGuard(BLOOM_MIN_FPS, 3, 2)
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
     renderer.setSize(innerWidth, innerHeight)
+    post.setSize(innerWidth, innerHeight)
   })
 
   const physics = await PhysicsWorld.create()
@@ -102,6 +111,11 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     }
     if (e.code === 'KeyM' && sound) sound.setMuted(!sound.muted)
     if (e.code === 'KeyH') overlay.setDebugVisible(!overlay.isDebugVisible())
+    if (e.code === 'KeyB') {
+      post.bloom = !post.bloom
+      bloomGuard.userChose()
+      overlay.showBanner(post.bloom ? 'Efek cahaya: nyala' : 'Efek cahaya: mati', undefined, 1500)
+    }
   })
   let player: PlayerState = { x: 0, z: 0, yaw: 0 }
   let obstacles = obstacleBoxes(world.objects)
@@ -221,11 +235,15 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     camera.position.x += jitter.x
     camera.position.y += jitter.y
     camera.updateMatrixWorld()
-    renderer.render(scene, camera)
+    post.render(dt)
     overlay.drawSlashes(now, blade.points(t), swipes.stroking)
     renderFrames++
     if (now - fpsWindow >= 1000) {
       overlay.setFps(trackFrames, renderFrames)
+      if (post.bloom && bloomGuard.feed(renderFrames)) {
+        post.bloom = false
+        overlay.showBanner('Efek cahaya dimatikan agar game tetap lancar (B untuk menyalakan)', undefined, 3500)
+      }
       trackFrames = renderFrames = 0
       fpsWindow = now
     }

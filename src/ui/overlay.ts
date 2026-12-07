@@ -250,7 +250,8 @@ export function drawSlashes(nowMs: number, blade: TrailPoint[] = [], hot = false
   ctx.clearRect(0, 0, c.width, c.height)
   slashes = slashes.filter((s) => nowMs - s.born < SLASH_LIFE_MS)
   const px = (p: Vec2) => [((p.x + 1) / 2) * c.width, ((1 - p.y) / 2) * c.height] as const
-  ctx.lineCap = 'round'
+  // Butt caps: overlapping round caps of translucent segments show as beads.
+  ctx.lineCap = 'butt'
   ctx.shadowColor = hot ? '#9fe8ff' : '#ffd25a'
   ctx.shadowBlur = hot ? 24 : 12
   for (let i = 1; i < blade.length; i++) {
@@ -264,6 +265,7 @@ export function drawSlashes(nowMs: number, blade: TrailPoint[] = [], hot = false
     ctx.lineTo(bx, by)
     ctx.stroke()
   }
+  ctx.lineCap = 'round'
   for (const s of slashes) {
     const k = 1 - (nowMs - s.born) / SLASH_LIFE_MS
     const [ax, ay] = px(s.from)
@@ -307,7 +309,7 @@ export function isDebugVisible(): boolean {
 export function showHelp(): void {
   const el = document.createElement('div')
   el.className = 'tj-help'
-  el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> maju/mundur · <kbd>A</kbd><kbd>D</kbd> putar · <kbd>M</kbd> suara · <kbd>C</kbd> kalibrasi · <kbd>H</kbd> info'
+  el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> maju/mundur · <kbd>A</kbd><kbd>D</kbd> putar · <kbd>M</kbd> suara · <kbd>C</kbd> kalibrasi · <kbd>H</kbd> info · <kbd>B</kbd> efek cahaya'
   ensureRoot().appendChild(el)
 }
 
