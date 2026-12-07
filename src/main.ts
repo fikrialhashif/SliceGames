@@ -1,7 +1,6 @@
 import { SlashSound } from './audio/sound'
 import { startWebcam } from './camera/webcam'
-import { startGame } from './game'
-import { HandTracker } from './tracking/handTracker'
+import type { HandTracker } from './tracking/handTracker'
 import * as overlay from './ui/overlay'
 
 let sound: SlashSound | null = null
@@ -25,8 +24,12 @@ async function start(): Promise<void> {
   }
   overlay.attachPreview(cam.video)
   overlay.showLoading('Memuat pelacak tangan dan kota…')
+  // Heavy modules (MediaPipe, three.js, Rapier) load only after Mulai, in parallel.
+  const gameModule = import('./game')
+  gameModule.catch(() => {}) // awaited (and reported) below
   let tracker: HandTracker
   try {
+    const { HandTracker } = await import('./tracking/handTracker')
     tracker = await HandTracker.create()
   } catch (e) {
     console.error(e)
@@ -34,6 +37,7 @@ async function start(): Promise<void> {
     return
   }
   try {
+    const { startGame } = await gameModule
     await startGame(cam.video, tracker, sound)
   } catch (e) {
     console.error(e)
