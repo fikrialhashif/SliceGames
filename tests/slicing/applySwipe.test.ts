@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { PhysicsWorld } from '../../src/physics/world'
-import { applySwipe, fadePiece, fadeWarmUpSample, removePiece, type SliceWorld } from '../../src/slicing/applySwipe'
+import { applySwipe, type CutInfo, fadePiece, fadeWarmUpSample, removePiece, type SliceWorld } from '../../src/slicing/applySwipe'
 import { PieceManager } from '../../src/slicing/pieceManager'
 import type { Cuttable, Swipe } from '../../src/types'
 
@@ -134,12 +134,13 @@ test('a fading piece can no longer be cut', async () => {
   expect(applySwipe(w, H, cam(), 1)).toBe(0)
 })
 
-test('onCut reports a point on the cut, the object colour and its size', async () => {
+test('onCut reports a point on the cut, the object colour, its size and kind', async () => {
   const t = tower(0, -20)
   ;(t.mesh.material as THREE.MeshStandardMaterial).color.set(0x336699)
   const { w } = await setup([t])
-  const cuts: { point: THREE.Vector3; color: THREE.Color; size: number }[] = []
+  const cuts: CutInfo[] = []
   applySwipe(w, H, cam(), 0, (c) => cuts.push(c))
+  expect(cuts[0].kind).toBe('building')
   expect(cuts).toHaveLength(1)
   expect(cuts[0].point.y).toBeCloseTo(1.7, 1)
   expect(cuts[0].point.z).toBeCloseTo(-20, 0)

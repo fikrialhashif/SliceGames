@@ -25,9 +25,10 @@ import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
 import { hintFor } from './ui/hints'
 import * as overlay from './ui/overlay'
-import { generateCity } from './world/city'
+import { generateCity, roadCentres } from './world/city'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
+import { Birds, Leaves, Smoke, Traffic } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { Clouds, mountainRing, SkyDome, sunDirection, sunDisc } from './world/sky'
 
@@ -84,6 +85,16 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     o.mesh.receiveShadow = true
     o.mesh.castShadow = o.mesh.userData.kind !== 'ground'
   }
+  // Living city: traffic (cuttable, kinematic bodies), birds, falling leaves, chimney smoke.
+  const traffic = new Traffic(scene, CITY_SEED, roadCentres(), 12, (m) => physics.follow(m))
+  for (const o of traffic.objects) {
+    physics.addKinematic(o.mesh)
+    objects.push(o)
+  }
+  const birds = new Birds(scene, CITY_SEED)
+  const leaves = new Leaves(scene)
+  const smoke = new Smoke(scene, objects)
+  let leafTimer = 0
   const impacts = new ImpactWatcher<THREE.Mesh>()
   let lastRumble = -Infinity
   let rumbleSpan = 0
@@ -247,6 +258,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         const cut = applySwipe(world, swipe, camera, t, (c) => {
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
           dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
+          if (c.kind === 'tree') leaves.spawn(c.point, 30, 1.6)
           if (c.size > biggest) biggestAt.copy(c.point)
           biggest = Math.max(biggest, c.size)
         })
@@ -309,6 +321,16 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     dust.update(dt)
     runes.update(dt, camera)
     clouds.update(dt)
+    traffic.update(dt, camera.position)
+    birds.update(dt)
+    smoke.update(dt)
+    leafTimer -= dt
+    if (leafTimer <= 0) {
+      leafTimer = 0.35
+      const crown = nearbyCrown(world.objects, camera.position)
+      if (crown) leaves.spawn(crown, 1, 1.2)
+    }
+    leaves.update(dt)
     sky.update(camera)
     shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame)
     // Shake only the rendered view, after hand/cut maths used the steady camera.
@@ -335,4 +357,14 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     }
   }
   startLoop(frame)
+}
+
+const crownBox = new THREE.Box3()
+/** A point in the crown of a random standing tree within 35 m, or null. */
+function nearbyCrown(objects: SliceWorld['objects'], at: THREE.Vector3): THREE.Vector3 | null {
+  const near = objects.filter((o) => !o.dynamic && o.mesh.userData.kind === 'tree' && o.mesh.position.distanceTo(at) < 35)
+  if (near.length === 0) return null
+  const tree = near[Math.floor(Math.random() * near.length)].mesh
+  crownBox.setFromObject(tree)
+  return crownBox.getCenter(new THREE.Vector3()).setY(crownBox.min.y + (crownBox.max.y - crownBox.min.y) * 0.65)
 }

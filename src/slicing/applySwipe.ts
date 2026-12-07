@@ -86,7 +86,7 @@ export function removePiece(w: SliceWorld, mesh: THREE.Mesh): void {
  * resting on the ground static, let the rest fall (pushed apart when both
  * halves stand). Returns the number of objects cut.
  */
-export type CutInfo = { point: THREE.Vector3; color: THREE.Color; size: number }
+export type CutInfo = { point: THREE.Vector3; color: THREE.Color; size: number; kind: string }
 
 export function applySwipe(
   w: SliceWorld,
@@ -114,6 +114,7 @@ export function applySwipe(
       point: plane.projectPoint(tb.getCenter(new THREE.Vector3()), new THREE.Vector3()),
       color: ((mat as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x888888)).clone(),
       size: tb.getSize(new THREE.Vector3()).length(),
+      kind: target.mesh.userData.kind,
     })
     detach(w, target.mesh, target.dynamic)
     const boxPos = new THREE.Box3().setFromObject(halves.positive)

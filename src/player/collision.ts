@@ -40,7 +40,7 @@ const box = new THREE.Box3()
 export function obstacleBoxes(objects: Cuttable[]): Rect[] {
   const out: Rect[] = []
   for (const o of objects) {
-    if (!o.cuttable || o.dynamic) continue
+    if (!o.cuttable || o.dynamic || o.mesh.userData.moving) continue
     const kind = o.mesh.userData.kind
     if (kind === 'tree') {
       const { x, z } = o.mesh.position

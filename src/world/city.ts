@@ -6,6 +6,14 @@ import type { Cuttable } from '../types'
 
 export type CityKind = 'ground' | 'building' | 'apartment' | 'tree' | 'prop' | 'car'
 
+/** Centre lines of the road grid (the same list for x- and z-roads); one runs through 0. */
+export function roadCentres(): number[] {
+  const half = CITY_SIZE / 2
+  const roads: number[] = []
+  for (let c = -Math.floor(half / ROAD_SPACING) * ROAD_SPACING; c <= half; c += ROAD_SPACING) roads.push(c)
+  return roads
+}
+
 /** Small seeded PRNG (mulberry32) → floats in [0, 1). */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0
@@ -172,8 +180,16 @@ const nonIdx = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g)
 const slab = (w: number, h: number, d: number, x: number, y: number, z: number) =>
   nonIdx(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z))
 
-/** Roof slab + parapet, water tank, AC units, antenna; anything plain (non-facade). */
-function roofParts(style: BuildingStyle, w: number, h: number, d: number, rand: () => number, front: number): THREE.BufferGeometry[] {
+/** Roof slab + parapet, water tank, AC units, antenna, chimney (top written to `chimney`); anything plain (non-facade). */
+function roofParts(
+  style: BuildingStyle,
+  w: number,
+  h: number,
+  d: number,
+  rand: () => number,
+  front: number,
+  chimney?: THREE.Vector3,
+): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [boxFaces(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0).toNonIndexed(), [2, 3])]
   const sink = 0.02
   const top = h - sink
@@ -205,6 +221,11 @@ function roofParts(style: BuildingStyle, w: number, h: number, d: number, rand: 
     parts.push(nonIdx(new THREE.CylinderGeometry(0.05, 0.08, ah, 5).translate(x, top + ah / 2, z)))
     parts.push(slab(0.7, 0.05, 0.05, x, top + ah * 0.7, z))
   }
+  if ((style === 'ruko' && rand() < 0.6) || (style === 'apartment' && rand() < 0.4)) {
+    const [x, z] = spot(0.3)
+    parts.push(slab(0.55, 1.4, 0.55, x, top, z), slab(0.7, 0.12, 0.7, x, top + 1.4, z))
+    chimney?.set(x, top + 1.52, z)
+  }
   if (style === 'ruko') {
     // shop awning over the ground floor on the street side
     parts.push(slab(w + 0.2, 0.18, 1.1, 0, FLOOR_HEIGHT - 0.2, front * (d / 2 + 0.5)))
@@ -223,13 +244,15 @@ function roofParts(style: BuildingStyle, w: number, h: number, d: number, rand: 
 /** One closed mesh: facade walls (group 0) + roof and details (group 1). */
 function buildingMesh(style: BuildingStyle, floors: number, w: number, d: number, rand: () => number, front: number): THREE.Mesh {
   const h = floors * FLOOR_HEIGHT
-  const roof = mergeGeometries(roofParts(style, w, h, d, rand, front))!
+  const chimney = new THREE.Vector3(NaN, 0, 0)
+  const roof = mergeGeometries(roofParts(style, w, h, d, rand, front, chimney))!
   const geo = mergeGeometries([facadeWalls(w, h, d), roof], true)!
   const colorIdx = Math.floor(rand() * PALETTE[style].length)
   const variant = Math.floor(rand() * FACADE_VARIANTS)
   const m = new THREE.Mesh(geo, [facadeMaterial(style, colorIdx, variant), ROOF])
   m.userData.style = style
   m.userData.floors = floors
+  if (!Number.isNaN(chimney.x)) m.userData.chimney = chimney // mesh-local top of the chimney
   return m
 }
 
@@ -269,9 +292,7 @@ function treeMesh(rand: () => number): THREE.Mesh {
 export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
   const rand = mulberry32(seed)
   const out: Cuttable[] = []
-  const half = CITY_SIZE / 2
-  const roads: number[] = []
-  for (let c = -Math.floor(half / ROAD_SPACING) * ROAD_SPACING; c <= half; c += ROAD_SPACING) roads.push(c)
+  const roads = roadCentres()
   const extras = newGroundExtras()
   const clearOfSpawn = (x: number, z: number) => Math.hypot(x, z) > 9
   const prop = (m: THREE.Mesh, type: 'lamp' | 'bench' | 'hydrant', x: number, z: number, rotY = 0) => {

@@ -46,3 +46,17 @@ test('velocity reports a falling body and nothing for static or unknown meshes',
   expect(w.velocity(s)).toBeNull()
   expect(w.velocity(new THREE.Mesh())).toBeNull()
 })
+
+test('a kinematic body follows its mesh, so falling pieces land on a moving car where it is now', async () => {
+  const w = await PhysicsWorld.create()
+  const car = new THREE.Mesh(new THREE.BoxGeometry(4, 2, 4).translate(0, 1, 0))
+  w.addKinematic(car)
+  car.position.set(20, 0, 0)
+  w.follow(car)
+  w.step(1 / 60)
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))
+  box.position.set(20, 6, 0)
+  w.addDynamic(box)
+  for (let i = 0; i < 120; i++) w.step(1 / 60)
+  expect(box.position.y).toBeGreaterThan(2.2) // resting on the car's roof, not the ground
+})

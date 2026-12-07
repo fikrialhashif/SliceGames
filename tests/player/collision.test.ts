@@ -51,3 +51,9 @@ test('parked cars block the player; small street props do not', () => {
   expect(boxes).toHaveLength(1)
   expect(boxes[0]).toEqual({ minX: 7, maxX: 13, minZ: 7, maxZ: 13 })
 })
+
+test('cars driving in traffic are not fixed obstacles', () => {
+  const moving = obj('car', 10, 10)
+  moving.mesh.userData.moving = true
+  expect(obstacleBoxes([moving])).toHaveLength(0)
+})

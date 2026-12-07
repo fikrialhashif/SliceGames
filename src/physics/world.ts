@@ -48,6 +48,21 @@ export class PhysicsWorld {
     this.add(mesh, RAPIER.RigidBodyDesc.fixed())
   }
 
+  /** A body moved by code (traffic): call follow() after moving the mesh. */
+  addKinematic(mesh: THREE.Mesh): void {
+    this.add(mesh, RAPIER.RigidBodyDesc.kinematicPositionBased())
+  }
+
+  /** Move a kinematic body to its mesh's current position/rotation (applied at the next step). */
+  follow(mesh: THREE.Mesh): void {
+    const body = this.bodies.get(mesh)
+    if (!body || !body.isKinematic()) return
+    const p = mesh.position
+    const q = mesh.quaternion
+    body.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z })
+    body.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+  }
+
   addDynamic(mesh: THREE.Mesh, impulse?: THREE.Vector3): void {
     const body = this.add(mesh, RAPIER.RigidBodyDesc.dynamic())
     this.dynamic.add(mesh)
