@@ -55,3 +55,13 @@ test('losing the hand forgets the motion', () => {
   run(p, [...hold(5), [null, 0], ...grow(1, 0.2, 0.3)])
   expect(run(p, [...hold(1, 0.3)], 1)).toHaveLength(0)
 })
+
+test('readiness for the skill ring refills over the cooldown', () => {
+  const p = new PalmPush()
+  expect(p.readiness(0)).toBe(1)
+  const shots = run(p, [...hold(10), ...grow(4, 0.2, 0.3)])
+  const at = shots[0].frame / FPS
+  expect(p.readiness(at)).toBeLessThan(0.05)
+  expect(p.readiness(at + PUSH_COOLDOWN_S / 2)).toBeCloseTo(0.5, 1)
+  expect(p.readiness(at + PUSH_COOLDOWN_S)).toBe(1)
+})

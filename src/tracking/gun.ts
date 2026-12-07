@@ -47,6 +47,12 @@ export class GunTrigger {
     this.minSpeed = GUN_KICK_SPEED / sensitivity
   }
 
+  /** 1 when a shot can fire, refilling from 0 over the cooldown after one (for the skill ring). */
+  readiness(tSec: number): number {
+    if (tSec >= this.cooldownUntil) return 1
+    return Math.max(0, 1 - (this.cooldownUntil - tSec) / GUN_COOLDOWN_S)
+  }
+
   push(p: Vec2 | null, tSec: number, signActive: boolean): Shot | null {
     if (p === null || !signActive) {
       this.trail = []

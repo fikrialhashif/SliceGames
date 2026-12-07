@@ -1,4 +1,4 @@
-import { SENSITIVITY_MAX, SENSITIVITY_MIN } from '../settings'
+import { FEATURE_INFO, type Features, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../settings'
 
 /** What Esc does in game: close the menu, skip a running calibration, or open the menu. */
 export function escapeAction(paused: boolean, calibrating: boolean): 'resume' | 'skip-calibration' | 'pause' {
@@ -36,10 +36,21 @@ const CSS = `
 .tj-gear:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .tj-gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tj-pause{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:rgba(8,7,18,.62);backdrop-filter:blur(6px);animation:tj-fade .18s ease-out both}
-.tj-pause-card{width:min(400px,92vw);max-height:calc(100vh - 24px);overflow:auto;padding:22px 26px 18px;border-radius:18px;background:rgba(16,13,32,.94);border:1px solid var(--line);border-top:3px solid var(--a);box-shadow:0 24px 60px -20px rgba(0,0,0,.8);color:var(--ink);font:15px/1.4 system-ui,'Segoe UI',sans-serif}
+.tj-pause-card{width:min(720px,94vw);max-height:calc(100vh - 24px);overflow:auto;padding:22px 26px 18px;border-radius:18px;background:rgba(16,13,32,.94);border:1px solid var(--line);border-top:3px solid var(--a);box-shadow:0 24px 60px -20px rgba(0,0,0,.8);color:var(--ink);font:15px/1.4 system-ui,'Segoe UI',sans-serif}
 .tj-pause-card h2{margin:0;font:900 26px/1.1 system-ui,sans-serif;letter-spacing:.02em}
 .tj-pause-card .sub{margin:4px 0 16px;color:var(--mute);font-size:13px}
 .tj-pause-card .tj-btn{width:100%;margin:0 0 18px}
+.tj-pause-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+@media (max-width:700px){.tj-pause-cols{grid-template-columns:1fr}}
+.tj-switch{display:flex;align-items:flex-start;gap:10px;margin:0 0 10px;cursor:pointer}
+.tj-switch input{appearance:none;flex:none;width:36px;height:20px;margin:1px 0 0;border-radius:999px;background:rgba(255,255,255,.16);position:relative;cursor:pointer;transition:background .2s}
+.tj-switch input::after{content:'';position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s}
+.tj-switch input:checked{background:linear-gradient(100deg,var(--a),var(--b))}
+.tj-switch input:checked::after{transform:translateX(16px)}
+.tj-switch input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tj-switch b{display:block;font-weight:700}
+.tj-switch small{display:block;color:var(--mute);font-size:12px;line-height:1.35}
+.tj-pause-act:disabled{opacity:.4;cursor:default}
 .tj-pause-sec{margin:0 0 8px;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
 .tj-pause-row{margin:0 0 14px}
 .tj-pause-row label{display:flex;justify-content:space-between;font-weight:650;margin-bottom:6px}
@@ -73,6 +84,10 @@ export interface PauseMenuOptions {
   onRecalibrate: () => void
   onRestart: () => void
   onQuit: () => void
+  features: Features
+  onFeature: (key: keyof Features, on: boolean) => void
+  onPhoto: () => void
+  onReplayTutorial: () => void
 }
 
 /** In-game settings: a gear button (top right) that pauses the game and opens a small menu. */
@@ -116,6 +131,7 @@ export class PauseMenu {
   <h2 id="tj-pause-title">Jeda</h2>
   <p class="sub">Game berhenti sementara.</p>
   <button class="tj-btn" data-resume>Lanjutkan</button>
+  <div class="tj-pause-cols"><div>
   <p class="tj-pause-sec">Pengaturan</p>
   <div class="tj-pause-row"><label for="tj-p-vol">Volume suara <output>${vol}%</output></label>
     <input id="tj-p-vol" type="range" min="0" max="100" step="5" value="${vol}"></div>
@@ -127,6 +143,16 @@ export class PauseMenu {
     <button class="tj-pause-act" data-restart>Ulangi kota</button>
     <button class="tj-pause-act quit" data-quit>Kembali ke Menu Utama</button>
   </div>
+  </div><div>
+  <p class="tj-pause-sec">Fitur</p>
+  ${FEATURE_INFO.map(
+    (f) => `<label class="tj-switch"><input type="checkbox" data-feature="${f.key}"${this.opts.features[f.key] ? ' checked' : ''}><span><b>${f.label}</b><small>${f.note}</small></span></label>`,
+  ).join('')}
+  <div class="tj-pause-acts">
+    <button class="tj-pause-act" data-photo${this.opts.features.photoMode ? '' : ' disabled'}>Mode foto (P)</button>
+    <button class="tj-pause-act" data-tutorial>Ulangi tutorial</button>
+  </div>
+  </div></div>
   <p class="tj-pause-foot"><kbd>Esc</kbd> untuk lanjut</p>
 </div>`
     const volIn = p.querySelector<HTMLInputElement>('#tj-p-vol')!
@@ -140,6 +166,23 @@ export class PauseMenu {
       this.sensitivity = Number(sensIn.value) / 100
       sensIn.previousElementSibling!.querySelector('output')!.textContent = `${sensIn.value}%`
       this.opts.onSensitivity(this.sensitivity)
+    })
+    const photoBtn = p.querySelector<HTMLButtonElement>('[data-photo]')!
+    for (const box of p.querySelectorAll<HTMLInputElement>('[data-feature]')) {
+      box.addEventListener('change', () => {
+        const key = box.dataset.feature as keyof Features
+        this.opts.features[key] = box.checked
+        if (key === 'photoMode') photoBtn.disabled = !box.checked
+        this.opts.onFeature(key, box.checked)
+      })
+    }
+    photoBtn.addEventListener('click', () => {
+      this.close()
+      this.opts.onPhoto()
+    })
+    p.querySelector('[data-tutorial]')!.addEventListener('click', () => {
+      this.close()
+      this.opts.onReplayTutorial()
     })
     p.querySelector('[data-resume]')!.addEventListener('click', () => this.close())
     p.querySelector('[data-recal]')!.addEventListener('click', () => {

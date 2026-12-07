@@ -50,6 +50,9 @@ import { ShockwaveFx } from './combat/shockwaveFx'
 import { PinchHold, type HoldState } from './tracking/pinch'
 import { handScale, PalmPush } from './tracking/push'
 import type { Vec2 } from './types'
+import { Cinematic } from './world/cinematic'
+import { PhotoBar, photoFileName } from './ui/photoMode'
+import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type TutorialEvent } from './ui/tutorial'
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
@@ -69,6 +72,8 @@ const BLOOM_MIN_FPS = 45
 /** How far a bolt can hit (m). */
 const GUN_RANGE = 160
 const CAMERA_FOV = 70
+/** Something this big (m, box diagonal) coming down gets the cinematic. */
+const CINEMATIC_SIZE = 20
 
 /** Build the 3D world and run the game loop. */
 export async function startGame(
@@ -156,7 +161,7 @@ export async function startGame(
   // Skills (1 slice, 2 gun, 3 black hole, 4 lift, 5 push); each counts its own successful uses for the hints.
   let skill: SkillId = 'slice'
   const uses: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0 }
-  const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ key: k.key, label: k.label, active: k.id === skill })))
+  const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ id: k.id, key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
   const gun = new GunTrigger(settings.sensitivity)
   const gunFx = new GunFx(scene)
@@ -208,27 +213,48 @@ export async function startGame(
 
   // In-game settings (gear button or Esc): pauses everything while open.
   let paused = false
+  const features = settings.features
+  /** Stop time and sound, and drop anything half-done so it cannot fire the moment play resumes. */
+  const freeze = () => {
+    sound?.setPaused(true)
+    caster.cancelCharge()
+    pinch.cancel()
+    grip.cancel()
+    tk.release(performance.now() / 1000, false)
+    signActive = false
+    overlay.setCutLine(null, null)
+    overlay.drawCrosshair(null, false)
+    overlay.showHint(null)
+    overlay.drawSlashes(performance.now())
+  }
+  const unfreeze = () => {
+    sound?.setPaused(false)
+    smoother.reset()
+  }
   const menu = new PauseMenu(overlay.addToHud, {
     volume: settings.volume,
     sensitivity: settings.sensitivity,
+    features,
     onOpen: () => {
       paused = true
-      sound?.setPaused(true)
-      // Drop anything half-done so it cannot fire the moment play resumes.
-      caster.cancelCharge()
-      pinch.cancel()
-      grip.cancel()
-      tk.release(performance.now() / 1000, false)
-      signActive = false
-      overlay.setCutLine(null, null)
-      overlay.drawCrosshair(null, false)
-      overlay.showHint(null)
-      overlay.drawSlashes(performance.now())
+      freeze()
     },
     onClose: () => {
       paused = false
-      sound?.setPaused(false)
-      smoother.reset()
+      unfreeze()
+    },
+    onFeature: (key, on) => {
+      hooks.saveSettings(settings)
+      if (key === 'tutorial' && !on) {
+        tutorial = null
+        overlay.showTutorial(null)
+      }
+      if (key === 'skillMeter' && !on) overlay.setSkillMeters({})
+    },
+    onPhoto: () => setPhoto(true),
+    onReplayTutorial: () => {
+      tutorial = new Tutorial()
+      showTut()
     },
     onVolume: (v) => {
       settings.volume = v
@@ -246,6 +272,16 @@ export async function startGame(
   })
 
   addEventListener('keydown', (e) => {
+    if (photo) {
+      if (e.code === 'KeyP' || e.code === 'Escape') setPhoto(false)
+      else if (e.code === 'Enter') savePhoto()
+      else if (e.code === 'KeyT') togglePhotoHand()
+      return
+    }
+    if (e.code === 'KeyP' && !paused) {
+      if (features.photoMode) setPhoto(true)
+      return
+    }
     if (e.code === 'Escape') {
       const act = escapeAction(paused, calibrator !== null)
       if (act === 'pause') menu.open()
@@ -350,6 +386,86 @@ export async function startGame(
   let comboShown = false
   let nextMeasure = 0
   overlay.setScore(0, 0, best)
+
+  // First-game tutorial: one step per skill, ticked off as the player pulls each one off.
+  let tutorial: Tutorial | null = features.tutorial && !loadTutorialDone(store) ? new Tutorial() : null
+  let tutTimer = 0
+  const skipTut = () => {
+    tutorial = null
+    clearTimeout(tutTimer)
+    saveTutorialDone(store, true)
+    overlay.showTutorial(null)
+  }
+  const showTut = () => overlay.showTutorial(tutorial?.current ?? null, tutorial?.index ?? 0, TUTORIAL_STEPS.length, skipTut)
+  showTut()
+  const tutEvent = (ev: TutorialEvent) => {
+    const step = tutorial?.current
+    if (!tutorial || !step || !tutorial.feed(ev)) return
+    overlay.showTutorial(step, tutorial.index - 1, TUTORIAL_STEPS.length, skipTut, true)
+    sound?.ready()
+    clearTimeout(tutTimer)
+    tutTimer = window.setTimeout(() => {
+      if (!tutorial) return
+      if (tutorial.done) {
+        skipTut()
+        overlay.showBanner('Tutorial selesai! Hancurkan kotanya sesukamu.', undefined, 3000)
+      } else showTut()
+    }, 1400)
+  }
+
+  // Cinematic: a big collapse slows time and swings the view aside for a moment.
+  const cine = new Cinematic()
+  const bigFall = (focus: THREE.Vector3, size: number, t: number) => {
+    if (features.cinematic && size >= CINEMATIC_SIZE) cine.trigger(focus, camera.position, t)
+  }
+
+  // Photo mode (P): the world freezes, the HUD hides, the view can still turn and walk.
+  let photo = false
+  let photoHand = true
+  const photoBar = new PhotoBar({ onSave: () => savePhoto(), onToggleHand: () => togglePhotoHand(), onExit: () => setPhoto(false) })
+  function setPhoto(on: boolean): void {
+    if (on === photo || (on && !features.photoMode)) return
+    photo = on
+    if (on) {
+      freeze()
+      overlay.setHudVisible(false)
+      energy.group.visible = false
+      photoBar.open(photoHand)
+    } else {
+      photoBar.close()
+      overlay.setHudVisible(true)
+      unfreeze()
+    }
+  }
+  function togglePhotoHand(): void {
+    photoHand = !photoHand
+    photoBar.setHand(photoHand)
+  }
+  function savePhoto(): void {
+    // Draw a fresh frame and copy it at once (the canvas is cleared after it is shown).
+    post.render(0)
+    renderer.domElement.toBlob((blob) => {
+      if (!blob) return
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = photoFileName(new Date())
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }, 'image/png')
+    photoBar.flash()
+  }
+  function photoFrame(now: number): void {
+    const dt = Math.min((now - last) / 1000, 0.1)
+    last = fpsWindow = now
+    player = updatePlayer(player, keys, dt)
+    player = { ...player, ...collide(player, PLAYER_RADIUS, obstacles) }
+    camera.position.set(player.x, EYE_HEIGHT, player.z)
+    camera.rotation.set(0, player.yaw, 0)
+    camera.updateMatrixWorld()
+    if (photoHand && shown) hand.update(shown, toScreen(shown[8]), camera, false)
+    hand.group.visible = photoHand && !!shown
+    post.render(0)
+  }
   /** Something `size` m across was destroyed at time t: combo, points, HUD. */
   const scored = (size: number, t: number) => {
     const c = combo.hit(t)
@@ -369,6 +485,7 @@ export async function startGame(
       ? hit.point.clone()
       : new THREE.Vector3(aim.x, aim.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(GUN_RANGE).add(camera.position)
     sound?.shot()
+    tutEvent('gun')
     bolts.muzzle(muzzleAt)
     gunFx.muzzle(muzzleAt, to.clone().sub(muzzleAt).normalize(), camera)
     recoil.kick(1)
@@ -381,6 +498,7 @@ export async function startGame(
       const alive = world.objects.includes(hit.target) && hit.target.mesh.parent !== null
       const r = alive ? applyHit(world, hit, performance.now() / 1000) : null
       const big = r?.effect === 'break'
+      if (big && r) bigFall(r.point, r.size, performance.now() / 1000)
       if (r && r.effect !== 'ground') {
         uses.gun++
         scored(r.size, performance.now() / 1000)
@@ -404,6 +522,9 @@ export async function startGame(
     const shoved = shockwave(world, camera.position, fwd, strength, t)
     shockFx.spawn(camera.position, fwd.setY(0).normalize(), strength)
     uses.push++
+    tutEvent('push')
+    const tallest = shoved.filter((h) => h.torn).reduce((a, h) => (h.size > (a?.size ?? 0) ? h : a), null as (typeof shoved)[number] | null)
+    if (tallest) bigFall(tallest.point, tallest.size, t)
     for (const h of shoved) {
       scored(h.size, t)
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
@@ -428,6 +549,10 @@ export async function startGame(
     if (paused) {
       // Frozen: the last frame stays on screen; no tracking, physics or time passing.
       last = fpsWindow = now
+      return
+    }
+    if (photo) {
+      photoFrame(now)
       return
     }
     prof.frameStart()
@@ -478,9 +603,11 @@ export async function startGame(
         slowmo.burst()
         holeFovKick = 8
         uses.hole++
+        tutEvent('hole-open')
       }
       if (hole.event === 'collapse') {
         holeFx.close()
+        tutEvent('hole-blast')
         sound?.stopHole(true, IMPLODE_S)
         blastAt = t + IMPLODE_S
         holeFovKick = -6
@@ -537,6 +664,7 @@ export async function startGame(
       if (g?.holding && g.at) liftAim = g.at
       if (g?.released && tk.held) {
         tk.release(t)
+        tutEvent('lift-throw')
         sound?.whoosh(1.5)
       }
       if (skill === 'lift') signActive = tk.held !== null
@@ -569,6 +697,8 @@ export async function startGame(
         })
         if (cut > 0) {
           uses.slice++
+          tutEvent('slice')
+          bigFall(biggestAt, biggest, t)
           cutThisFrame = true
           runes.spawn(biggestAt, biggestFace, biggestNormal, camera)
           slowmo.burst()
@@ -598,6 +728,16 @@ export async function startGame(
 
     prof.mark('tracking')
     hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
+    if (features.skillMeter) {
+      const gr = gun.readiness(t)
+      const pr = palmPush.readiness(t)
+      overlay.setSkillMeters({
+        gun: gr < 1 ? { fill: gr, state: 'cooldown' } : null,
+        push: pr < 1 ? { fill: pr, state: 'cooldown' } : null,
+        hole: hole.phase === 'charging' ? { fill: hole.progress, state: 'charging' } : hole.phase === 'active' ? { fill: 1, state: 'holding' } : null,
+        lift: tk.held ? { fill: 1, state: 'holding' } : null,
+      })
+    }
     const pistol = skill === 'gun' && signActive && !!shown
     gunFx.setCharge(pistol ? hand.joint(8).getWorldPosition(chargeAt) : null)
     if (pistol && !gunReady && t - lastReadyChime > 0.6) {
@@ -613,7 +753,8 @@ export async function startGame(
     energy.update(bladeTarget(blade.points(t), false, false, energy.angle, camera.aspect), bladeAt, camera, dt)
     // World time: slowed while a cut line is drawn, frozen for a beat when it lands.
     const k = slowmo.update(dt, skill === 'slice' && signActive)
-    const wdt = dt * k
+    const cs = cine.update(t)
+    const wdt = dt * Math.min(k, cs.timeScale)
     // Black hole pressure: charge riser and rumble, then a throbbing dark vignette while it is open.
     const charging = hole.phase === 'charging'
     // The seed grows right where the hole will open, out in the city (never inside the hand).
@@ -746,6 +887,10 @@ export async function startGame(
     // Shake only the rendered view, after hand/cut maths used the steady camera.
     camera.position.x += jitter.x
     camera.position.y += jitter.y
+    // Cinematic swing: the view (and the hand in it) moves aside for a moment.
+    camera.position.add(cs.offset)
+    hand.group.position.add(cs.offset)
+    energy.group.position.add(cs.offset)
     // Gun recoil: a quick upward kick of the view and an FOV punch.
     const rc = recoil.update(dt)
     camera.rotation.x = rc.pitch

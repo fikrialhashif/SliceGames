@@ -36,3 +36,8 @@ test('restart flag survives storage that throws', () => {
   expect(() => requestAutostart(broken)).not.toThrow()
   expect(takeAutostart(broken)).toBe(false)
 })
+
+test('photos are saved with a sortable, dated file name', async () => {
+  const { photoFileName } = await import('../../src/ui/photoMode')
+  expect(photoFileName(new Date(2026, 11, 7, 9, 5, 3))).toBe('gestura-20261207-090503.png')
+})

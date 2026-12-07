@@ -1,4 +1,4 @@
-import { MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVITY_MIN, type MapId, type Quality, type Settings } from '../settings'
+import { FEATURE_INFO, type Features, MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVITY_MIN, type MapId, type Quality, type Settings } from '../settings'
 import { PINCH_SVG } from './overlay'
 import { HAND_CREDIT } from '../hand/riggedHand'
 import { HOLE_CHARGE_S } from '../tracking/palm'
@@ -56,6 +56,12 @@ const CSS = `
 .tt-tab.on{background:linear-gradient(90deg,var(--a),var(--b));color:#14101f}
 .tt-tab:focus-visible,.tt-seg button:focus-visible,.tt-card:focus-visible,.tt-act:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .tt-row{margin:0 0 18px}
+.tt-switch{display:flex!important;justify-content:flex-start!important;align-items:center;gap:12px;cursor:pointer}
+.tt-switch input{appearance:none;flex:none;width:40px;height:22px;margin:0;border-radius:999px;background:rgba(255,255,255,.16);position:relative;cursor:pointer;transition:background .2s}
+.tt-switch input::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
+.tt-switch input:checked{background:linear-gradient(100deg,var(--a),var(--b))}
+.tt-switch input:checked::after{transform:translateX(18px)}
+.tt-switch input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .tt-row label{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
 .tt-row label output{font:700 14px ui-monospace,monospace;color:var(--a)}
 .tt-row p{margin:6px 0 0;color:#9d97bb;font-size:13px}
@@ -160,7 +166,7 @@ const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Hentak: telapak 
 </svg>`
 
 type Screen = 'main' | 'maps' | 'options'
-type OptTab = 'audio' | 'video' | 'gesture' | 'controls'
+type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls'
 
 let styled = false
 
@@ -262,6 +268,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       ['audio', 'Suara'],
       ['video', 'Grafis'],
       ['gesture', 'Gestur'],
+      ['features', 'Fitur'],
       ['controls', 'Kontrol'],
     ]
     let body = ''
@@ -269,6 +276,10 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       body = `<div class="tt-row"><label for="tt-vol">Volume suara <output>${Math.round(s.volume * 100)}%</output></label>
         <input id="tt-vol" class="tt-range" type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}">
         <p>0% = tanpa suara. Di dalam game, tombol M membisukan/menyalakan suara.</p></div>`
+    } else if (tab === 'features') {
+      body = FEATURE_INFO.map(
+        (f) => `<div class="tt-row"><label class="tt-switch"><input type="checkbox" data-feature="${f.key}"${s.features[f.key] ? ' checked' : ''}> ${f.label}</label><p>${f.note}</p></div>`,
+      ).join('')
     } else if (tab === 'video') {
       body = `<div class="tt-row"><label>Kualitas grafis</label><div class="tt-seg">${(['low', 'medium', 'high'] as Quality[])
         .map((q) => `<button data-q="${q}" class="${q === s.quality ? 'on' : ''}">${QUALITY[q].label}</button>`)
@@ -291,6 +302,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <kbd>4</kbd><span>Skill Angkat</span>
           <kbd>5</kbd><span>Skill Hentak</span>
           <kbd>Esc</kbd><span>Menu jeda & pengaturan</span>
+          <kbd>P</kbd><span>Mode foto</span>
           <kbd>C</kbd><span>Kalibrasi sign</span>
           <kbd>M</kbd><span>Suara nyala / mati</span>
           <kbd>B</kbd><span>Efek cahaya & bayangan</span>
@@ -334,6 +346,13 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         s.quality = b.dataset.q as Quality
         p.querySelectorAll('.tt-seg button').forEach((x) => x.classList.toggle('on', x === b))
         p.querySelector('.tt-seg + p')!.textContent = qualityNote(s.quality)
+        opts.onSound('select')
+        changed()
+      })
+    }
+    for (const box of p.querySelectorAll<HTMLInputElement>('[data-feature]')) {
+      box.addEventListener('change', () => {
+        s.features[box.dataset.feature as keyof Features] = box.checked
         opts.onSound('select')
         changed()
       })

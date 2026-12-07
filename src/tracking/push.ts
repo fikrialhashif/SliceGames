@@ -23,6 +23,12 @@ export class PalmPush {
   private samples: { t: number; s: number }[] = []
   private readyAt = -Infinity
 
+  /** 1 when a push can fire, refilling from 0 over the cooldown after one (for the skill ring). */
+  readiness(t: number): number {
+    if (t >= this.readyAt) return 1
+    return Math.max(0, 1 - (this.readyAt - t) / PUSH_COOLDOWN_S)
+  }
+
   /** One tracking frame: pose (null when no hand), hand scale and time. */
   push(pose: HandPose | null, scale: number, t: number): { strength: number } | null {
     if (pose !== 'open' || scale <= 0) {

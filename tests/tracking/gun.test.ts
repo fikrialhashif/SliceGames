@@ -88,3 +88,13 @@ test('sensitivity can be changed mid-game (pause menu)', () => {
   g.setSensitivity(2)
   expect(run(g, small, 10)).toHaveLength(1)
 })
+
+test('readiness for the skill ring: 1 when ready, refilling during the cooldown after a shot', () => {
+  const g = new GunTrigger()
+  expect(g.readiness(0)).toBe(1)
+  const shots = run(g, [...still(10), ...kick(3, 0.15), ...still(2, 0.1, 0.15)])
+  const at = shots[0].frame / FPS
+  expect(g.readiness(at + 0.001)).toBeLessThan(0.1)
+  expect(g.readiness(at + GUN_COOLDOWN_S / 2)).toBeCloseTo(0.5, 1)
+  expect(g.readiness(at + GUN_COOLDOWN_S + 0.01)).toBe(1)
+})

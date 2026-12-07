@@ -3,6 +3,28 @@
 export type Quality = 'low' | 'medium' | 'high'
 export type MapId = 'senja' | 'neon'
 
+/** Optional extras, each switchable in Opsi and the pause menu. */
+export interface Features {
+  /** Rings on the skill chips: cooldowns and charge. */
+  skillMeter: boolean
+  /** Step-by-step tutorial on the first game. */
+  tutorial: boolean
+  /** P freezes the view without the HUD to take a picture. */
+  photoMode: boolean
+  /** Slow-motion camera move when a big building comes down. */
+  cinematic: boolean
+}
+
+/** Names and short notes of the features, for Opsi and the pause menu. */
+export const FEATURE_INFO: { key: keyof Features; label: string; note: string }[] = [
+  { key: 'skillMeter', label: 'Indikator skill', note: 'Cincin di tombol skill: jeda tembak/hentak, isian blackhole, benda yang diangkat.' },
+  { key: 'tutorial', label: 'Tutorial', note: 'Panduan langkah demi langkah tiap skill saat pertama main.' },
+  { key: 'photoMode', label: 'Mode foto', note: 'Tombol P membekukan layar tanpa HUD untuk menyimpan foto kehancuran.' },
+  { key: 'cinematic', label: 'Replay sinematik', note: 'Saat gedung besar runtuh, waktu melambat dan kamera bergeser sejenak.' },
+]
+
+export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true }
+
 export interface Settings {
   /** master volume 0..1 */
   volume: number
@@ -10,10 +32,11 @@ export interface Settings {
   /** gesture sensitivity: >1 needs smaller/slower hand moves, <1 bigger/faster ones */
   sensitivity: number
   map: MapId
+  features: Features
 }
 
 export const SETTINGS_KEY = 'tebas-jari.settings'
-export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja' }
+export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES }
 export const SENSITIVITY_MIN = 0.5
 export const SENSITIVITY_MAX = 2
 
@@ -63,7 +86,15 @@ export function parseSettings(raw: string | null): Settings {
     quality: o.quality === 'low' || o.quality === 'medium' || o.quality === 'high' ? o.quality : d.quality,
     sensitivity: clamp(num(o.sensitivity, d.sensitivity), SENSITIVITY_MIN, SENSITIVITY_MAX),
     map: MAPS.some((m) => m.id === o.map) ? (o.map as MapId) : d.map,
+    features: parseFeatures(o.features),
   }
+}
+
+function parseFeatures(v: unknown): Features {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  const out = { ...DEFAULT_FEATURES }
+  for (const k of Object.keys(out) as (keyof Features)[]) if (typeof o[k] === 'boolean') out[k] = o[k]
+  return out
 }
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
@@ -72,7 +103,7 @@ export function loadSettings(storage: Storage): Settings {
   try {
     return parseSettings(storage.getItem(SETTINGS_KEY))
   } catch {
-    return { ...DEFAULT_SETTINGS }
+    return { ...DEFAULT_SETTINGS, features: { ...DEFAULT_FEATURES } }
   }
 }
 

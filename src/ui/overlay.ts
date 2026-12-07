@@ -125,6 +125,26 @@ const CSS = `
 .tj-combo-m{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:linear-gradient(100deg,var(--a),var(--b));color:#16101f;font:900 15px system-ui,sans-serif}
 .tj-combo-p{display:block;margin-top:4px;color:#fff;font:800 16px system-ui,sans-serif;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 @media (max-width:760px){.tj-score{width:170px}.tj-combo-n{font-size:38px}}
+/* Skill rings: cooldown refilling, charge growing, or holding something. */
+.tj-skill kbd{position:relative}
+.tj-skill kbd::before{content:'';position:absolute;inset:-4px;border-radius:8px;padding:2px;background:conic-gradient(var(--ring-c,var(--a)) calc(var(--fill,0)*360deg),rgba(255,255,255,.12) 0);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;opacity:0;transition:opacity .2s}
+.tj-skill[data-meter] kbd::before{opacity:1}
+.tj-skill[data-meter=cooldown]{--ring-c:#9a94b8}
+.tj-skill[data-meter=holding] kbd::before{animation:tj-breathe .9s ease-in-out infinite}
+.tj-skill.on[data-meter] kbd::before{--ring-c:#16101f;background:conic-gradient(#16101f calc(var(--fill,0)*360deg),rgba(22,16,31,.2) 0)}
+/* First-game tutorial card, under the score panel. */
+.tj-tut{position:fixed;left:18px;top:118px;z-index:6;width:280px;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--a);box-shadow:0 12px 30px -12px rgba(0,0,0,.6);animation:tj-rise-l .3s ease-out both}
+.tj-tut small{display:block;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.tj-tut b{display:block;margin:2px 0 4px;font:900 18px/1.2 system-ui,sans-serif}
+.tj-tut p{margin:0;font-size:13.5px;line-height:1.45}
+.tj-tut-dots{display:flex;gap:5px;margin:10px 0 0}
+.tj-tut-dots i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.14)}
+.tj-tut-dots i.on{background:linear-gradient(90deg,var(--a),var(--b))}
+.tj-tut button{margin-top:10px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--mute);font:700 12px system-ui,sans-serif;cursor:pointer}
+.tj-tut button:hover{color:var(--ink);border-color:var(--a)}
+.tj-tut.ok{border-left-color:#5fdc6a}
+@keyframes tj-rise-l{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.tj-hud.tj-hud-off>*{visibility:hidden!important}
 @media (max-width:760px){.tj-cam{width:200px;height:150px}.tj-cam.small{width:136px;height:102px}.tj-help{display:none}.tj-debug{bottom:240px}}
 @media (prefers-reduced-motion:reduce){.tj-cam-edge::before,.tj-cam-scan,.tj-cam i,.tj-cam-tag b,.tj-card p:first-child::before{animation:none!important}}
 `
@@ -513,6 +533,7 @@ export function showHelp(): void {
     ['<kbd>C</kbd>', 'kalibrasi'],
     ['<kbd>B</kbd>', 'efek cahaya'],
     ['<kbd>H</kbd>', 'info'],
+    ['<kbd>P</kbd>', 'foto'],
     ['<kbd>Esc</kbd>', 'menu'],
   ]
     .map(([k, t]) => `<span>${k} ${t}</span>`)
@@ -599,14 +620,14 @@ const SKILL_ICONS: Record<string, string> = {
 }
 
 /** Skill chips above the camera frame: the active one lit. */
-export function setSkills(skills: { key: string; label: string; active: boolean }[]): void {
+export function setSkills(skills: { id: string; key: string; label: string; active: boolean }[]): void {
   if (!skillBar) {
     skillBar = document.createElement('div')
     skillBar.className = 'tj-skills'
     ensureConsole().prepend(skillBar)
   }
   skillBar.innerHTML = skills
-    .map((s) => `<span class="tj-skill${s.active ? ' on' : ''}"><kbd>${s.key}</kbd>${SKILL_ICONS[s.label] ?? ''}${s.label}</span>`)
+    .map((s) => `<span class="tj-skill${s.active ? ' on' : ''}" data-id="${s.id}"><kbd>${s.key}</kbd>${SKILL_ICONS[s.label] ?? ''}${s.label}</span>`)
     .join('')
 }
 
@@ -667,4 +688,48 @@ export function showCombo(count: number, mult = 1, gained = 0): void {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     comboBox.querySelector('.tj-combo-n')!.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' })
   }
+}
+
+export type SkillMeter = { fill: number; state: 'cooldown' | 'charging' | 'holding' }
+
+/** Rings on the skill chips (null for a skill = no ring). Cheap to call every frame. */
+export function setSkillMeters(meters: Record<string, SkillMeter | null>): void {
+  if (!skillBar) return
+  for (const chip of skillBar.querySelectorAll<HTMLElement>('.tj-skill')) {
+    const m = meters[chip.dataset.id ?? ''] ?? null
+    const state = m?.state ?? ''
+    if ((chip.dataset.meter ?? '') !== state) {
+      if (state) chip.dataset.meter = state
+      else delete chip.dataset.meter
+    }
+    const fill = m ? (Math.round(m.fill * 50) / 50).toFixed(2) : ''
+    if (chip.style.getPropertyValue('--fill') !== fill) chip.style.setProperty('--fill', fill)
+  }
+}
+
+let tutBox: HTMLDivElement | null = null
+
+/** Tutorial card (left, under the score): step `index` of `total`, or null to hide. `ok` marks it done for a moment. */
+export function showTutorial(step: { title: string; text: string } | null, index = 0, total = 1, onSkip?: () => void, ok = false): void {
+  if (!step) {
+    tutBox?.remove()
+    tutBox = null
+    return
+  }
+  if (!tutBox) {
+    tutBox = document.createElement('div')
+    tutBox.className = 'tj-tut'
+    tutBox.setAttribute('role', 'status')
+    ensureRoot().appendChild(tutBox)
+  }
+  tutBox.classList.toggle('ok', ok)
+  tutBox.innerHTML = `<small>Tutorial ${Math.min(index + 1, total)}/${total}</small><b>${ok ? '✓ ' : ''}${step.title}</b><p>${step.text}</p>
+<div class="tj-tut-dots">${Array.from({ length: total }, (_, i) => `<i class="${i < index || (ok && i === index) ? 'on' : ''}"></i>`).join('')}</div>
+<button type="button">Lewati tutorial</button>`
+  tutBox.querySelector('button')!.addEventListener('click', () => onSkip?.())
+}
+
+/** Hide the whole HUD (photo mode) or show it again. */
+export function setHudVisible(v: boolean): void {
+  ensureRoot().classList.toggle('tj-hud-off', !v)
 }
