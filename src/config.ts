@@ -45,7 +45,7 @@ export const SIDEWALK_WIDTH = 1.6
 export const SWAP_HANDEDNESS = false
 
 /** Distance (m) in front of the camera at which the 3D hand is drawn. */
-export const HAND_DISTANCE = 0.6
+export const HAND_DISTANCE = 0.3
 /** Wrist → middle knuckle length (m) of the 3D hand. */
 export const HAND_SIZE = 0.1
 /** Webcam image width / height, to undo MediaPipe's per-axis normalisation. */

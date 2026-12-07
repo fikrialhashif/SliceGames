@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { HandModel } from '../../src/hand/handModel'
-import { SLASH_SIGN } from '../fixtures/hands'
+import { OPEN_PALM, SLASH_SIGN } from '../fixtures/hands'
 
 function cam(): THREE.PerspectiveCamera {
   const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 1000)
@@ -18,13 +18,13 @@ test('no landmarks hides the hand', () => {
   expect(h.group.visible).toBe(false)
 })
 
-test('hand is shown ~0.6 m in front of the camera', () => {
+test('hand is shown close, ~0.3 m in front of the camera, so it looks big', () => {
   const h = new HandModel()
   const c = cam()
   h.update(SLASH_SIGN, { x: 0.3, y: -0.2 }, c, false)
   expect(h.group.visible).toBe(true)
   const p = h.group.getWorldPosition(new THREE.Vector3())
-  expect(Math.abs(p.distanceTo(c.position) - 0.6)).toBeLessThan(0.05)
+  expect(Math.abs(p.distanceTo(c.position) - 0.3)).toBeLessThan(0.03)
   const toHand = p.clone().sub(c.position).normalize()
   expect(toHand.dot(c.getWorldDirection(new THREE.Vector3()))).toBeGreaterThan(0.5)
 })
@@ -103,6 +103,13 @@ test('the palm is a solid volume, not a flat sheet', () => {
   expect((h.palm.material as THREE.Material).side).not.toBe(THREE.DoubleSide)
 })
 
+test('the palm is rounded like a pillow: smooth outline with several rings, not one flat facet', () => {
+  const h = new HandModel()
+  h.update(OPEN_PALM, { x: 0, y: 0 }, cam(), false)
+  expect(h.palm.geometry.attributes.position.count).toBeGreaterThan(100)
+  expect(h.palm.geometry.attributes.position.count).toBeLessThan(400)
+})
+
 test('five nails sit on the back of the fingertips', () => {
   const h = new HandModel()
   const c = cam()
@@ -137,15 +144,42 @@ test('a forearm starts just inside the palm at the wrist and runs away from the 
   expect(elbow.clone().project(c).y).toBeLessThan(wrist.clone().project(c).y)
 })
 
-test('the arm wears a sleeve in a different colour from the skin, low poly', () => {
+test('the arm is bare skin all the way (no sleeve), low poly', () => {
   const h = new HandModel()
   h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
-  const skin = (h.forearm.material as THREE.MeshStandardMaterial).color.getHex()
-  for (const m of [h.sleeve, h.upperArm]) {
-    const mat = m.material as THREE.MeshStandardMaterial
-    expect(mat.color.getHex()).not.toBe(skin)
-    expect(m.geometry.attributes.position.count).toBeLessThan(100)
+  const skin = (h.joint(5).material as THREE.MeshStandardMaterial).color.getHex()
+  expect('sleeve' in h).toBe(false)
+  for (const m of [h.forearm, h.upperArm, h.elbow]) {
+    expect((m.material as THREE.MeshStandardMaterial).color.getHex()).toBe(skin)
+    expect(m.geometry.attributes.position.count).toBeLessThan(400)
     expect(m.visible).toBe(true)
+  }
+})
+
+test('the forearm is thicker at the elbow than at the wrist', () => {
+  const h = new HandModel()
+  const p = (h.forearm.geometry as THREE.CylinderGeometry).parameters
+  expect(p.radiusTop).toBeGreaterThan(p.radiusBottom * 1.2)
+})
+
+test('the arm leaves toward the lower right of the view, like a right arm', () => {
+  const h = new HandModel()
+  const c = cam()
+  h.update(SLASH_SIGN, { x: 0, y: 0 }, c, false)
+  h.group.updateMatrixWorld(true)
+  const wrist = h.joint(0).getWorldPosition(new THREE.Vector3()).project(c)
+  const elbow = h.elbow.getWorldPosition(new THREE.Vector3()).project(c)
+  expect(elbow.x).toBeGreaterThan(wrist.x)
+  expect(elbow.y).toBeLessThan(wrist.y)
+})
+
+test('skin looks soft and warm: physical material with sheen, not plastic', () => {
+  const h = new HandModel()
+  for (const m of [h.joint(5), h.bones[3], h.palm, h.forearm]) {
+    const mat = m.material as THREE.MeshPhysicalMaterial
+    expect(mat).toBeInstanceOf(THREE.MeshPhysicalMaterial)
+    expect(mat.sheen).toBeGreaterThan(0)
+    expect(mat.roughness).toBeGreaterThan(0.4)
   }
 })
 

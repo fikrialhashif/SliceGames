@@ -9,12 +9,25 @@ const NAIL_TIPS = [4, 8, 12, 16, 20]
 /** Palm outline (wrist, thumb base, knuckles); a hypothenar point is added between 17 and 0. */
 const PALM_OUTLINE = [0, 1, 2, 5, 9, 13, 17]
 /** Half the palm's thickness (m). */
-const PALM_HALF_THICKNESS = 0.0135
+const PALM_HALF_THICKNESS = 0.015
+/** Points around the smoothed palm outline. */
+const PALM_SEGMENTS = 28
+/** Rings from the rim inward: [shrink toward the centre, lift off the mid-plane in half-thicknesses]. */
+const PALM_RINGS: [number, number][] = [
+  [1, 0.55],
+  [0.85, 0.92],
+  [0.55, 1.12],
+  [0.25, 1.22],
+]
+/** Lift of the palm's centre in half-thicknesses. */
+const PALM_DOME = 1.25
 /** The landmark that sits exactly on the screen point (index fingertip). */
 const ANCHOR = 8
 
-const SKIN = 0xe0ac85
-const NAIL = 0xf3cfc0
+const SKIN = 0xeab89a
+/** Reddish warm sheen at grazing angles: a cheap stand-in for light scattering under the skin. */
+const SKIN_SHEEN = 0xff9a80
+const NAIL = 0xf1cdbf
 const GLOW_INTENSITY = 2
 
 /**
@@ -34,16 +47,48 @@ const baseRadius = (i: number) => (PARENT[i] === 0 ? RADIUS[i] * (i === 1 ? 1 : 
 
 const UP = new THREE.Vector3(0, 1, 0)
 
-const SLEEVE = 0x2f3f6e
-const CUFF = 0xd8c9a8
 /** Player's right shoulder in camera space (m): right, below and just behind the eye. */
 const SHOULDER = new THREE.Vector3(0.22, -0.32, 0.08)
-const FOREARM_LENGTH = 0.27
-const FOREARM_RADIUS = 0.024
-const SLEEVE_RADIUS = 0.04
-const UPPER_ARM_RADIUS = 0.05
-/** The sleeve covers the forearm from this fraction of its length (from the wrist). */
-const SLEEVE_FROM = 0.4
+const FOREARM_LENGTH = 0.3
+/** Forearm radius at the wrist; it swells ~1.5× toward the elbow (muscle belly). */
+const FOREARM_RADIUS = 0.025
+const UPPER_ARM_RADIUS = 0.042
+
+/** Soft, warm skin: physical material with a reddish sheen and a faint warm glow from within. */
+function skinMaterial(emissive = 0x40160a, emissiveIntensity = 0.25): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: SKIN,
+    roughness: 0.55,
+    sheen: 0.6,
+    sheenRoughness: 0.45,
+    sheenColor: SKIN_SHEEN,
+    emissive,
+    emissiveIntensity,
+  })
+}
+
+/**
+ * Unit-length forearm (+y from wrist to elbow), radius 1 at the wrist: it
+ * swells toward the elbow with a muscle belly in the middle. Rings are slightly flattened like a real forearm. Built as a
+ * CylinderGeometry so tests can read radiusTop / radiusBottom.
+ */
+function forearmGeometry(): THREE.CylinderGeometry {
+  const top = 1.5
+  const g = new THREE.CylinderGeometry(top, 1, 1, 20, 8)
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) + 0.5
+    const linear = 1 + (top - 1) * y
+    // Widens toward the elbow with a muscle belly bulging around the middle.
+    const profile = 1 + (top - 1) * y + 0.22 * Math.sin(Math.PI * y)
+    const k = profile / linear
+    pos.setX(i, pos.getX(i) * k)
+    pos.setZ(i, pos.getZ(i) * k * 0.85)
+  }
+  g.translate(0, 0.5, 0)
+  g.computeVertexNormals()
+  return g
+}
 
 /** Point a unit-height cylinder (origin at its base, +y up) from `from` to `to`. */
 function placeLimb(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
@@ -57,28 +102,26 @@ function placeLimb(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, rad
 /**
  * 3D human hand driven by MediaPipe landmarks, drawn in front of the FPP
  * camera: tapered rounded finger segments with smooth knuckles, a solid palm,
- * fingernails, and the arm in a sleeve.
+ * fingernails, and a bare forearm running off the lower right of the view.
  */
 export class HandModel {
   readonly group = new THREE.Group()
   readonly bones: THREE.Mesh[] = []
-  /** Forearm (skin) from the wrist to the elbow, the sleeve over it, and the upper arm to the shoulder. */
+  /** Bare forearm from the wrist to the elbow, and the upper arm on to the shoulder. */
   readonly forearm: THREE.Mesh
-  readonly sleeve: THREE.Mesh
   readonly upperArm: THREE.Mesh
   readonly elbow: THREE.Mesh
-  private readonly cuff: THREE.Mesh
   readonly palm: THREE.Mesh
   /** Nails of the thumb, index, middle, ring and pinky. */
   readonly nails: THREE.Mesh[] = []
   private readonly joints: THREE.Mesh[] = []
-  private readonly tipMaterial: THREE.MeshStandardMaterial
+  private readonly tipMaterial: THREE.MeshPhysicalMaterial
   private readonly local = Array.from({ length: 21 }, () => new THREE.Vector3())
 
   constructor() {
-    const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.6 })
-    this.tipMaterial = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.6, emissive: 0xffc040, emissiveIntensity: 0 })
-    const jointGeo = new THREE.SphereGeometry(1, 12, 8)
+    const skin = skinMaterial()
+    this.tipMaterial = skinMaterial(0xffc040, 0)
+    const jointGeo = new THREE.SphereGeometry(1, 16, 12)
     for (let i = 0; i < 21; i++) {
       const j = new THREE.Mesh(jointGeo, TIPS.includes(i) ? this.tipMaterial : skin)
       j.scale.setScalar(RADIUS[i])
@@ -86,46 +129,51 @@ export class HandModel {
       this.group.add(j)
       if (i > 0) {
         // Open tapered tube; the joint spheres round off both ends like a capsule.
-        const geo = new THREE.CylinderGeometry(RADIUS[i], baseRadius(i), 1, 10, 1, true).translate(0, 0.5, 0)
+        const geo = new THREE.CylinderGeometry(RADIUS[i], baseRadius(i), 1, 16, 1, true).translate(0, 0.5, 0)
         const b = new THREE.Mesh(geo, skin)
         this.bones.push(b)
         this.group.add(b)
       }
     }
-    // Solid palm: outline (+ hypothenar point) on both faces with a slightly domed centre.
-    const n = PALM_OUTLINE.length + 1
+    // Pillow-shaped palm: a smoothed outline, shrunk in rings toward a domed
+    // centre on both faces (top = palm side, bottom = back of the hand).
+    const M = PALM_SEGMENTS
+    const ringCount = PALM_RINGS.length
+    const perFace = ringCount * M + 1
     const palmGeo = new THREE.BufferGeometry()
-    palmGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((2 * n + 2) * 3), 3))
+    palmGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * perFace * 3), 3))
     const idx: number[] = []
-    const top = (k: number) => k % n
-    const bot = (k: number) => n + (k % n)
-    const cTop = 2 * n
-    const cBot = 2 * n + 1
-    for (let k = 0; k < n; k++) {
-      idx.push(cTop, top(k), top(k + 1))
-      idx.push(cBot, bot(k + 1), bot(k))
-      idx.push(top(k), bot(k), bot(k + 1), top(k), bot(k + 1), top(k + 1))
+    const v = (face: number, ring: number, k: number) => face * perFace + ring * M + (k % M)
+    const centreOf = (face: number) => face * perFace + ringCount * M
+    for (let face = 0; face < 2; face++) {
+      const quad = (a: number, b: number, c: number, d: number) => (face === 0 ? idx.push(a, b, c, a, c, d) : idx.push(a, c, b, a, d, c))
+      for (let r = 0; r + 1 < ringCount; r++) {
+        for (let k = 0; k < M; k++) quad(v(face, r, k), v(face, r, k + 1), v(face, r + 1, k + 1), v(face, r + 1, k))
+      }
+      const last = ringCount - 1
+      for (let k = 0; k < M; k++) {
+        if (face === 0) idx.push(v(face, last, k), v(face, last, k + 1), centreOf(face))
+        else idx.push(v(face, last, k + 1), v(face, last, k), centreOf(face))
+      }
     }
+    // Rim joining the outer rings of both faces.
+    for (let k = 0; k < M; k++) idx.push(v(1, 0, k), v(0, 0, k + 1), v(0, 0, k), v(1, 0, k), v(1, 0, k + 1), v(0, 0, k + 1))
     palmGeo.setIndex(idx)
     this.palm = new THREE.Mesh(palmGeo, skin)
     this.group.add(this.palm)
 
-    const nailMat = new THREE.MeshStandardMaterial({ color: NAIL, roughness: 0.3 })
-    const nailGeo = new THREE.SphereGeometry(1, 10, 6)
+    const nailMat = new THREE.MeshPhysicalMaterial({ color: NAIL, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.4 })
+    const nailGeo = new THREE.SphereGeometry(1, 12, 8)
     for (let k = 0; k < NAIL_TIPS.length; k++) {
       const nail = new THREE.Mesh(nailGeo, nailMat)
       this.nails.push(nail)
       this.group.add(nail)
     }
 
-    const cloth = new THREE.MeshStandardMaterial({ color: SLEEVE, roughness: 0.85 })
-    const limbGeo = new THREE.CylinderGeometry(1.25, 1, 1, 14, 1).translate(0, 0.5, 0)
-    this.forearm = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1, 1, 14, 1).translate(0, 0.5, 0), skin)
-    this.sleeve = new THREE.Mesh(limbGeo, cloth)
-    this.upperArm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1).translate(0, 0.5, 0), cloth)
-    this.elbow = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), cloth)
-    this.cuff = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: CUFF, roughness: 0.8 }))
-    this.group.add(this.forearm, this.sleeve, this.upperArm, this.elbow, this.cuff)
+    this.forearm = new THREE.Mesh(forearmGeometry(), skin)
+    this.upperArm = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1, 1, 20, 1).translate(0, 0.5, 0), skin)
+    this.elbow = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skin)
+    this.group.add(this.forearm, this.upperArm, this.elbow)
     this.group.visible = false
   }
 
@@ -192,16 +240,23 @@ export class HandModel {
       turn += a.cross(b).dot(normal)
     }
     if (turn < 0) outline.reverse()
+    const smooth = new THREE.CatmullRomCurve3(outline, true, 'centripetal').getSpacedPoints(PALM_SEGMENTS)
     const pos = this.palm.geometry.attributes.position as THREE.BufferAttribute
-    const n = outline.length
+    const M = PALM_SEGMENTS
+    const perFace = PALM_RINGS.length * M + 1
     const t = PALM_HALF_THICKNESS
-    outline.forEach((p, k) => {
-      pos.setXYZ(k, p.x + normal.x * t, p.y + normal.y * t, p.z + normal.z * t)
-      pos.setXYZ(n + k, p.x - normal.x * t, p.y - normal.y * t, p.z - normal.z * t)
-    })
-    const dome = t * 1.15
-    pos.setXYZ(2 * n, centre.x + normal.x * dome, centre.y + normal.y * dome, centre.z + normal.z * dome)
-    pos.setXYZ(2 * n + 1, centre.x - normal.x * dome, centre.y - normal.y * dome, centre.z - normal.z * dome)
+    const p = new THREE.Vector3()
+    for (let face = 0; face < 2; face++) {
+      const side = face === 0 ? 1 : -1
+      PALM_RINGS.forEach(([shrink, lift], r) => {
+        for (let k = 0; k < M; k++) {
+          p.copy(smooth[k]).sub(centre).multiplyScalar(shrink).add(centre).addScaledVector(normal, side * t * lift)
+          pos.setXYZ(face * perFace + r * M + k, p.x, p.y, p.z)
+        }
+      })
+      p.copy(centre).addScaledVector(normal, side * t * PALM_DOME)
+      pos.setXYZ(face * perFace + PALM_RINGS.length * M, p.x, p.y, p.z)
+    }
     pos.needsUpdate = true
     this.palm.geometry.computeVertexNormals()
     this.palm.geometry.computeBoundingSphere()
@@ -241,11 +296,8 @@ export class HandModel {
 
     // Start a little inside the palm so wrist and forearm join without a gap.
     placeLimb(this.forearm, wrist.clone().addScaledVector(axis, -0.02), elbow, FOREARM_RADIUS)
-    const sleeveStart = wrist.clone().lerp(elbow, SLEEVE_FROM)
-    placeLimb(this.sleeve, sleeveStart, elbow, SLEEVE_RADIUS * 0.85)
-    placeLimb(this.cuff, sleeveStart, sleeveStart.clone().lerp(elbow, 0.12), SLEEVE_RADIUS * 1.15)
     placeLimb(this.upperArm, elbow, shoulder, UPPER_ARM_RADIUS)
     this.elbow.position.copy(elbow)
-    this.elbow.scale.setScalar(UPPER_ARM_RADIUS * 1.05)
+    this.elbow.scale.setScalar(UPPER_ARM_RADIUS)
   }
 }
