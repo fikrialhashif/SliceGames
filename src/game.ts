@@ -25,7 +25,8 @@ import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
 import { hintFor } from './ui/hints'
 import * as overlay from './ui/overlay'
-import { generateCity, roadCentres } from './world/city'
+import { QUALITY, type Settings } from './settings'
+import { buildEnvironment } from './world/environment'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
 import { EnergyBolts } from './combat/bolts'
@@ -34,16 +35,12 @@ import { Recoil } from './combat/recoil'
 import { applyHit, findHit } from './combat/shoot'
 import { SKILLS, skillForKey, type SkillId } from './skills'
 import { GunTrigger, isGunSign } from './tracking/gun'
-import { Birds, Leaves, Smoke, Traffic } from './world/life'
+import { Leaves } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
-import { Clouds, mountainRing, SkyDome, sunDirection, sunDisc } from './world/sky'
 
-const CITY_SEED = 1337
 /** Minimum time (s) between two ground-impact rumbles (a bigger piece may cut in). */
 const RUMBLE_GAP_S = 0.35
 const PLAYER_RADIUS = 0.4
-/** Golden hour: low sun ahead-right of the starting view. */
-const SUN_DIR = sunDirection(21, -55)
 /** Below this render FPS for a few seconds, bloom switches itself off. */
 const BLOOM_MIN_FPS = 45
 /** How far a bolt can hit (m). */
@@ -51,9 +48,11 @@ const GUN_RANGE = 160
 const CAMERA_FOV = 70
 
 /** Build the 3D world and run the game loop. */
-export async function startGame(video: HTMLVideoElement, tracker: HandTracker, sound: SlashSound | null): Promise<void> {
+export async function startGame(video: HTMLVideoElement, tracker: HandTracker, sound: SlashSound | null, settings: Settings): Promise<void> {
+  const quality = QUALITY[settings.quality]
+  sound?.setVolume(settings.volume)
   const renderer = new THREE.WebGLRenderer({ antialias: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio))
   renderer.setSize(innerWidth, innerHeight)
   document.querySelector('#app')!.replaceChildren(renderer.domElement)
 
@@ -63,19 +62,10 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   renderer.shadowMap.autoUpdate = false
 
   const scene = new THREE.Scene()
-  const sky = new SkyDome(SUN_DIR)
-  sky.mesh.add(sunDisc(SUN_DIR, 420))
-  scene.add(sky.mesh)
-  const haze = sky.hazeColor()
-  scene.background = haze
-  // Soft haze: far blocks melt into the horizon colour; mountains and clouds sit beyond it, unfogged.
-  scene.fog = new THREE.Fog(haze, 50, 230)
-  scene.add(mountainRing(CITY_SEED))
-  const clouds = new Clouds(scene, CITY_SEED)
-  scene.add(new THREE.HemisphereLight(0xffe4c8, 0x5d5468, 1.15))
-  const sun = new THREE.DirectionalLight(0xffcf96, 2.7)
-  scene.add(sun, sun.target)
-  const shadows = new SunShadow(sun, SUN_DIR, () => (renderer.shadowMap.needsUpdate = true))
+  const physics = await PhysicsWorld.create()
+  // Map: sky, light, city and its traffic (cuttable, kinematic bodies).
+  const env = buildEnvironment(settings.map, scene, quality, (m) => physics.follow(m))
+  const shadows = new SunShadow(env.sun, env.sunDir, () => (renderer.shadowMap.needsUpdate = true))
 
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, innerWidth / innerHeight, 0.05, 600)
   camera.rotation.order = 'YXZ' // yaw, then recoil pitch
@@ -88,22 +78,13 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     post.setSize(innerWidth, innerHeight)
   })
 
-  const physics = await PhysicsWorld.create()
-  const objects = generateCity(CITY_SEED, scene)
-  for (const o of objects) {
-    if (o.cuttable) physics.addStatic(o.mesh)
-    o.mesh.receiveShadow = true
-    o.mesh.castShadow = o.mesh.userData.kind !== 'ground'
-  }
-  // Living city: traffic (cuttable, kinematic bodies), birds, falling leaves, chimney smoke.
-  const traffic = new Traffic(scene, CITY_SEED, roadCentres(), 12, (m) => physics.follow(m))
-  for (const o of traffic.objects) {
+  const objects = env.objects
+  for (const o of objects) if (o.cuttable) physics.addStatic(o.mesh)
+  for (const o of env.movers) {
     physics.addKinematic(o.mesh)
     objects.push(o)
   }
-  const birds = new Birds(scene, CITY_SEED)
   const leaves = new Leaves(scene)
-  const smoke = new Smoke(scene, objects)
   let leafTimer = 0
   const impacts = new ImpactWatcher<THREE.Mesh>()
   let lastRumble = -Infinity
@@ -136,7 +117,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const uses: Record<SkillId, number> = { slice: 0, gun: 0 }
   const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
-  const gun = new GunTrigger()
+  const gun = new GunTrigger(settings.sensitivity)
   const gunFx = new GunFx(scene)
   const bolts = new EnergyBolts(scene, 12, (p) => gunFx.ember(p))
   const recoil = new Recoil()
@@ -193,7 +174,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   let player: PlayerState = { x: 0, z: 0, yaw: 0 }
   let obstacles = obstacleBoxes(world.objects)
   const smoother = new LandmarkSmoother()
-  const swipes = new SwipeDetector()
+  const swipes = new SwipeDetector(settings.sensitivity)
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
   const blade = new BladeTrail()
   let shown: Landmark[] | null = null
@@ -226,6 +207,9 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   runes.warmUp(false)
   bolts.warmUp(false)
   gunFx.warmUp(false)
+  // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
+  post.bloom = quality.bloom
+  shadows.enabled = quality.shadows
 
   /** Fire one energy bolt from the fingertip at the aimed screen point; the hit lands when it arrives. */
   function fire(aim: { x: number; y: number }): void {
@@ -404,12 +388,9 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     debris.update(dt)
     dust.update(dt)
     runes.update(dt, camera)
-    clouds.update(dt)
     bolts.update(dt)
     gunFx.update(dt, camera)
-    traffic.update(dt, camera.position)
-    birds.update(dt)
-    smoke.update(dt)
+    env.update(dt, camera, camera.position)
     leafTimer -= dt
     if (leafTimer <= 0) {
       leafTimer = 0.35
@@ -417,7 +398,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       if (crown) leaves.spawn(crown, 1, 1.2)
     }
     leaves.update(dt)
-    sky.update(camera)
     shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame || shadowDirty)
     shadowDirty = false
     // Shake only the rendered view, after hand/cut maths used the steady camera.

@@ -47,13 +47,15 @@ export function stuntPose(u: number, trick: Trick): StuntPose {
 
 const flat = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, flatShading: true, ...extra })
-const ROADSTER_PAINT = [0xe8203a, 0xf4f4f8, 0x15161c, 0x1d5cff, 0xffc21a, 0x8a2be2].map((c) => flat(c, { roughness: 0.25, metalness: 0.45 }))
+// A faint self-glow keeps the paint readable under the dim night light.
+const paint = (c: number) => flat(c, { roughness: 0.3, metalness: 0.3, emissive: c, emissiveIntensity: 0.18 })
+const ROADSTER_PAINT = [0xe8203a, 0xf4f4f8, 0x2a2c36, 0x1d5cff, 0xffc21a, 0x8a2be2].map(paint)
 const DARK_GLASS = flat(0x10141c, { roughness: 0.15, metalness: 0.5 })
 const TYRE = flat(0x141418)
 const GLOWS = NEON_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2.6 }))
 const TAIL = new THREE.MeshStandardMaterial({ color: 0xff2030, emissive: 0xff1020, emissiveIntensity: 2.5 })
 const HEAD = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe8f4ff, emissiveIntensity: 2.5 })
-const HOVER_BODY = [0x2a2f3c, 0xd8dce6, 0x3a1f4a, 0x1d3a4a, 0x8a1d2a].map((c) => flat(c, { roughness: 0.3, metalness: 0.55 }))
+const HOVER_BODY = [0x4a5068, 0xd8dce6, 0x6a3a8a, 0x2d6a8a, 0xb8283a].map(paint)
 
 /** Wedge-shaped side profile (x = length, y = height) extruded across z. */
 function wedge(profile: [number, number][], width: number): THREE.BufferGeometry {

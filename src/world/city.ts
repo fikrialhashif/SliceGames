@@ -87,11 +87,11 @@ const LOOKS_NEON: Record<BuildingStyle, FacadeLook> = {
   apartment: { wall: [74, 72, 86], glass: [24, 28, 40], win: [0.22, 0.78, 0.35, 0.85], lit: 0.55, sheen: false },
 }
 const NIGHT_GLOW: Rgb[] = [
-  [90, 230, 255],
-  [255, 90, 220],
-  [180, 130, 255],
-  [255, 200, 130],
-  [255, 200, 130],
+  [40, 200, 255],
+  [255, 50, 200],
+  [150, 90, 255],
+  [255, 170, 80],
+  [255, 150, 60],
 ]
 
 function tex(data: Uint8Array, size: number): THREE.DataTexture {
@@ -168,7 +168,7 @@ function facadeMaterial(style: BuildingStyle, colorIdx: number, variant: number,
       map: t.map,
       emissive: 0xffffff,
       emissiveMap: t.glow,
-      emissiveIntensity: theme === 'neon' ? 1.25 : 0.85,
+      emissiveIntensity: theme === 'neon' ? 1.0 : 0.85,
       roughness: style === 'office' ? 0.45 : 0.85,
       metalness: style === 'office' ? 0.15 : 0,
     })

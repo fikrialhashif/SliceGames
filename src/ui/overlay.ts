@@ -48,7 +48,7 @@ const CSS = `
 `
 
 // Back of a right hand making the slash sign: index + middle up, ring + pinky folded.
-const SIGN_SVG = `<svg class="tj-sign-img" viewBox="0 0 120 140" aria-label="Contoh sign: telunjuk dan jari tengah lurus, jari manis dan kelingking ditekuk">
+export const SIGN_SVG = `<svg class="tj-sign-img" viewBox="0 0 120 140" aria-label="Contoh sign: telunjuk dan jari tengah lurus, jari manis dan kelingking ditekuk">
   <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round">
     <rect x="30" y="66" width="60" height="58" rx="16"/>
     <rect x="38" y="10" width="16" height="66" rx="8"/>
@@ -98,17 +98,6 @@ function showPanel(html: string, button?: { label: string; onClick: () => void }
 export function hide(): void {
   panel?.remove()
   panel = null
-}
-
-export function showStart(onStart: () => void): void {
-  showPanel(
-    `<h1>Tebas Jari</h1>
-     ${SIGN_SVG}
-     <p>Angkat tangan kanan di depan kamera.</p>
-     <p>Telunjuk + jari tengah lurus, jari manis + kelingking ditekuk, lalu kibaskan cepat untuk menebas.</p>
-     <p>W/S maju-mundur, A/D putar badan.</p>`,
-    { label: 'Mulai', onClick: onStart },
-  )
 }
 
 export function showLoading(text: string): void {

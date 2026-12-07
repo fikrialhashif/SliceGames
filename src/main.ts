@@ -1,22 +1,39 @@
 import { SlashSound } from './audio/sound'
 import { startWebcam } from './camera/webcam'
+import { loadSettings, saveSettings, type Settings } from './settings'
+import { CALIBRATION_KEY } from './tracking/calibration'
 import type { HandTracker } from './tracking/handTracker'
 import * as overlay from './ui/overlay'
+import { showTitle } from './ui/title'
+import type { TitleBackdrop } from './ui/titleScene'
 
 let sound: SlashSound | null = null
+let backdrop: TitleBackdrop | null = null
+const storage: Pick<Storage, 'getItem' | 'setItem'> = (() => {
+  try {
+    return localStorage
+  } catch {
+    return { getItem: () => null, setItem: () => {} }
+  }
+})()
+const settings: Settings = loadSettings(storage)
+
+/** AudioContext must be created from a click or key (browser autoplay rules). */
+function ensureSound(): void {
+  if (sound) return
+  try {
+    const ctx = new AudioContext()
+    void ctx.resume()
+    sound = new SlashSound(ctx)
+    sound.setVolume(settings.volume)
+    sound.loadWhoosh(`${import.meta.env.BASE_URL}sfx/blade-slice.mp3`).catch((e) => console.warn('Suara kibasan gagal dimuat, pakai suara sintetis:', e))
+  } catch (e) {
+    console.warn('Audio unavailable', e)
+  }
+}
 
 async function start(): Promise<void> {
-  // AudioContext must be created from the click (browser autoplay rules).
-  if (!sound) {
-    try {
-      const ctx = new AudioContext()
-      void ctx.resume()
-      sound = new SlashSound(ctx)
-      sound.loadWhoosh(`${import.meta.env.BASE_URL}sfx/blade-slice.mp3`).catch((e) => console.warn('Suara kibasan gagal dimuat, pakai suara sintetis:', e))
-    } catch (e) {
-      console.warn('Audio unavailable', e)
-    }
-  }
+  ensureSound()
   overlay.showLoading('Membuka kamera…')
   const cam = await startWebcam()
   if (!cam.ok) {
@@ -25,7 +42,7 @@ async function start(): Promise<void> {
   }
   overlay.attachPreview(cam.video)
   overlay.showLoading('Memuat pelacak tangan dan kota…')
-  // Heavy modules (MediaPipe, three.js, Rapier) load only after Mulai, in parallel.
+  // Heavy modules (MediaPipe, physics) load only after Mulai, in parallel.
   const gameModule = import('./game')
   gameModule.catch(() => {}) // awaited (and reported) below
   let tracker: HandTracker
@@ -39,7 +56,7 @@ async function start(): Promise<void> {
   }
   try {
     const { startGame } = await gameModule
-    await startGame(cam.video, tracker, sound)
+    await startGame(cam.video, tracker, sound, settings)
   } catch (e) {
     console.error(e)
     overlay.showLoading('Game gagal dimuat (grafis 3D atau physics tidak didukung). Coba Chrome/Edge terbaru lalu muat ulang halaman.')
@@ -48,4 +65,37 @@ async function start(): Promise<void> {
   overlay.hide()
 }
 
-overlay.showStart(start)
+const title = showTitle({
+  settings,
+  onChange: (s) => {
+    saveSettings(storage, s)
+    sound?.setVolume(s.volume)
+    backdrop?.setMap(s.map, s.quality)
+  },
+  onRecalibrate: () => {
+    try {
+      localStorage.removeItem(CALIBRATION_KEY)
+    } catch {
+      /* storage unavailable: the game calibrates anyway */
+    }
+  },
+  onSound: (k) => sound?.menu(k),
+  onFirstInteraction: () => {
+    ensureSound()
+    sound?.startAmbience()
+  },
+  onStart: async () => {
+    sound?.stopAmbience()
+    await title.close()
+    backdrop?.dispose()
+    backdrop = null
+    void start()
+  },
+})
+
+// The live city behind the menu (three.js); the menu works without it if WebGL fails.
+import('./ui/titleScene')
+  .then(({ TitleBackdrop }) => {
+    backdrop = new TitleBackdrop(document.body, settings.map, settings.quality)
+  })
+  .catch((e) => console.warn('Latar menu 3D tidak tersedia:', e))

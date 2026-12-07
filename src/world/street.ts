@@ -25,7 +25,7 @@ const NEON_GROUND = {
   grass: smooth(0x23252f),
   road: Object.assign(smooth(0x1e1f27), { roughness: 0.4, metalness: 0.25 }),
   sidewalk: smooth(0x3a3c4a),
-  marking: new THREE.MeshStandardMaterial({ color: 0x40e0ff, emissive: 0x18c8ff, emissiveIntensity: 0.9 }),
+  marking: new THREE.MeshStandardMaterial({ color: 0x1d6f8a, emissive: 0x0e8fc0, emissiveIntensity: 0.55 }),
 }
 const NEON_LAMP_HEADS = [0xff3cd2, 0x2ee6ff, 0xa66bff].map((c) => flat(0xffffff, { emissive: c, emissiveIntensity: 2.2 }))
 

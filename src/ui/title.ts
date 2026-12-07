@@ -1,0 +1,351 @@
+import { MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVITY_MIN, type MapId, type Quality, type Settings } from '../settings'
+import { SIGN_SVG } from './overlay'
+
+export type MenuSound = 'move' | 'select' | 'start'
+
+export interface TitleOptions {
+  settings: Settings
+  /** any setting changed (already applied to `settings`) */
+  onChange: (s: Settings) => void
+  onStart: () => void
+  /** forget the saved hand calibration so the game asks again */
+  onRecalibrate: () => void
+  onSound: (kind: MenuSound) => void
+  /** first click/key on the page: audio may start now */
+  onFirstInteraction: () => void
+}
+
+const CSS = `
+.tt-root{position:fixed;inset:0;z-index:10;color:#f4f1ff;font:16px/1.45 system-ui,'Segoe UI',sans-serif;overflow:hidden;--a:#ffb347;--b:#ff5e3a;--glow:rgba(255,150,60,.55)}
+.tt-root[data-map=neon]{--a:#3ef2ff;--b:#ff38d4;--glow:rgba(120,90,255,.6)}
+.tj-backdrop{position:fixed;inset:0;z-index:0;display:block}
+.tt-shade{position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(90deg,rgba(6,6,16,.86) 0%,rgba(6,6,16,.62) 32%,rgba(6,6,16,.05) 62%,rgba(6,6,16,.35) 100%),
+  radial-gradient(ellipse at 50% 120%,rgba(0,0,0,.6),transparent 60%)}
+.tt-scan{position:absolute;inset:0;pointer-events:none;opacity:.10;background:repeating-linear-gradient(0deg,rgba(255,255,255,.5) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
+.tt-left{position:absolute;left:clamp(24px,7vw,110px);top:50%;transform:translateY(-50%);width:min(460px,80vw)}
+.tt-kicker{font:700 12px/1 ui-monospace,monospace;letter-spacing:.5em;color:var(--a);opacity:.9;margin-bottom:14px;animation:tt-in .8s .1s both}
+.tt-logo{position:relative;margin:0;font:900 italic clamp(58px,9vw,112px)/.86 system-ui,'Arial Black',sans-serif;letter-spacing:-.02em;text-transform:uppercase;animation:tt-in .9s .2s both}
+.tt-logo span{display:block;background:linear-gradient(100deg,#fff 0%,var(--a) 38%,var(--b) 70%,#fff 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px var(--glow)) drop-shadow(0 4px 0 rgba(0,0,0,.35));animation:tt-sheen 6s linear infinite}
+.tt-logo span+span{margin-left:.55em}
+.tt-logo::after{content:'';position:absolute;left:-6%;top:49%;width:112%;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,#fff 45%,var(--a) 55%,transparent);box-shadow:0 0 18px var(--a),0 0 40px var(--b);transform:rotate(-8deg) scaleX(0);transform-origin:left;animation:tt-slash 5s 1.2s infinite}
+.tt-sub{margin:18px 0 34px;color:#cfc8e8;font-size:17px;letter-spacing:.04em;animation:tt-in .9s .35s both}
+.tt-menu{display:flex;flex-direction:column;gap:6px;animation:tt-in .9s .5s both}
+.tt-item{position:relative;display:flex;align-items:center;gap:16px;width:100%;padding:12px 18px 12px 26px;border:0;background:transparent;color:#e9e4ff;font:800 26px/1.1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-align:left;cursor:pointer;transition:color .15s,transform .15s,letter-spacing .2s}
+.tt-item small{font:600 11px ui-monospace,monospace;letter-spacing:.2em;color:#8c86a8;min-width:22px}
+.tt-item::before{content:'';position:absolute;inset:0;transform:skewX(-14deg) scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--glow),rgba(255,255,255,.04));border-left:4px solid var(--a);transition:transform .2s;z-index:-1}
+.tt-item:hover,.tt-item:focus-visible,.tt-item.on{color:#fff;transform:translateX(10px);letter-spacing:.18em;outline:none}
+.tt-item:hover::before,.tt-item:focus-visible::before,.tt-item.on::before{transform:skewX(-14deg) scaleX(1)}
+.tt-item:hover small,.tt-item:focus-visible small{color:var(--a)}
+.tt-chip{margin-top:28px;display:inline-flex;gap:8px;align-items:center;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);font-size:13px;color:#cfc8e8;animation:tt-in .9s .65s both}
+.tt-chip b{color:var(--a)}
+.tt-foot{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:center;gap:26px;font:12px ui-monospace,monospace;letter-spacing:.12em;color:#a49fc0;text-transform:uppercase;pointer-events:none;animation:tt-in 1s .9s both}
+.tt-foot kbd{font:700 11px ui-monospace,monospace;padding:1px 6px;margin-right:6px;border-radius:4px;background:rgba(255,255,255,.12);color:#fff}
+.tt-tap{position:absolute;right:24px;top:20px;font:12px ui-monospace,monospace;letter-spacing:.1em;color:#a49fc0;animation:tt-blink 2.4s infinite}
+.tt-panel{position:absolute;right:clamp(16px,6vw,96px);top:50%;width:min(520px,calc(100vw - 32px));max-height:82vh;overflow:auto;transform:translateY(-50%);padding:26px 28px;border-radius:18px;background:linear-gradient(160deg,rgba(26,22,48,.88),rgba(10,10,22,.9));border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.03) inset,0 0 60px -20px var(--glow);backdrop-filter:blur(10px);animation:tt-panel .35s cubic-bezier(.2,.9,.3,1.2) both}
+.tt-panel h2{margin:0 0 4px;font:900 italic 30px/1.1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.tt-panel h2 span{color:var(--a)}
+.tt-panel .tt-lead{margin:0 0 18px;color:#aaa4c6;font-size:14px}
+.tt-tabs{display:flex;gap:4px;margin:0 0 18px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3)}
+.tt-tab{flex:1;padding:8px 6px;border:0;border-radius:9px;background:transparent;color:#aaa4c6;font:700 13px system-ui,sans-serif;letter-spacing:.06em;cursor:pointer}
+.tt-tab.on{background:linear-gradient(90deg,var(--a),var(--b));color:#14101f}
+.tt-tab:focus-visible,.tt-seg button:focus-visible,.tt-card:focus-visible,.tt-act:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.tt-row{margin:0 0 18px}
+.tt-row label{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
+.tt-row label output{font:700 14px ui-monospace,monospace;color:var(--a)}
+.tt-row p{margin:6px 0 0;color:#9d97bb;font-size:13px}
+.tt-range{width:100%;accent-color:var(--a);height:6px}
+.tt-seg{display:flex;gap:6px}
+.tt-seg button{flex:1;padding:12px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#ddd8f2;font:700 14px system-ui,sans-serif;cursor:pointer;transition:background .15s}
+.tt-seg button.on{border-color:var(--a);background:linear-gradient(180deg,var(--glow),rgba(255,255,255,.04));color:#fff;box-shadow:0 0 18px -6px var(--a)}
+.tt-act{padding:10px 18px;border-radius:10px;border:1px solid var(--a);background:transparent;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
+.tt-act:hover{background:var(--glow)}
+.tt-back{margin-top:6px;padding:10px 18px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:#ddd8f2;font:700 13px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.tt-back:hover,.tt-back:focus-visible{background:rgba(255,255,255,.16);outline:none}
+.tt-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.tt-card{position:relative;padding:0;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:#111;color:#fff;text-align:left;cursor:pointer;overflow:hidden;transition:transform .15s,border-color .15s}
+.tt-card:hover{transform:translateY(-3px)}
+.tt-card.on{border-color:var(--a);box-shadow:0 0 28px -6px var(--a)}
+.tt-card .art{height:110px;position:relative}
+.tt-card .art.senja{background:linear-gradient(180deg,#4a7cc6 0%,#e7c3c4 55%,#ffb56e 75%,#3a2a3a 76%,#2a2030 100%)}
+.tt-card .art.senja::after{content:'';position:absolute;left:0;right:0;bottom:24%;height:42%;background:linear-gradient(90deg,#3a2c3c 0 8%,transparent 8% 11%,#4a3848 11% 22%,transparent 22% 26%,#3a2c3c 26% 31%,transparent 31% 35%,#4a3848 35% 52%,transparent 52% 56%,#3a2c3c 56% 64%,transparent 64% 68%,#4a3848 68% 84%,transparent 84% 88%,#3a2c3c 88% 100%);clip-path:polygon(0 30%,8% 30%,8% 60%,11% 60%,11% 0,22% 0,22% 50%,26% 50%,26% 20%,31% 20%,31% 70%,35% 70%,35% 10%,52% 10%,52% 45%,56% 45%,56% 25%,64% 25%,64% 60%,68% 60%,68% 5%,84% 5%,84% 40%,88% 40%,88% 25%,100% 25%,100% 100%,0 100%)}
+.tt-card .art.senja::before{content:'';position:absolute;right:22%;top:44%;width:26px;height:26px;border-radius:50%;background:#fff3c8;box-shadow:0 0 30px 12px rgba(255,200,120,.7)}
+.tt-card .art.neon{background:radial-gradient(ellipse at 50% 100%,#c03a8a 0%,#5a1f6e 30%,#0d0a2a 70%,#02020a 100%)}
+.tt-card .art.neon::after{content:'';position:absolute;left:0;right:0;bottom:0;height:70%;background:
+  linear-gradient(90deg,transparent 0 6%,#ff38d4 6% 6.8%,transparent 6.8% 30%,#3ef2ff 30% 30.8%,transparent 30.8% 62%,#9b5cff 62% 62.8%,transparent 62.8% 84%,#3ef2ff 84% 84.8%,transparent 84.8%),
+  linear-gradient(180deg,#161228,#0b0a1a);clip-path:polygon(0 40%,10% 40%,10% 10%,22% 10%,22% 55%,28% 55%,28% 0,40% 0,40% 35%,50% 35%,50% 20%,58% 20%,58% 50%,66% 50%,66% 5%,80% 5%,80% 45%,90% 45%,90% 25%,100% 25%,100% 100%,0 100%);filter:drop-shadow(0 0 6px #ff38d4)}
+.tt-card .art.neon::before{content:'';position:absolute;left:14%;top:18%;width:28px;height:8px;border-radius:4px;background:#3ef2ff;box-shadow:0 0 12px #3ef2ff,70px 14px 0 -1px #ff38d4,70px 14px 12px #ff38d4,130px -4px 0 -1px #fff,130px -4px 10px #9b5cff}
+.tt-card .info{padding:10px 12px 12px}
+.tt-card b{display:block;font-size:16px;letter-spacing:.04em}
+.tt-card span{display:block;margin-top:4px;color:#aaa4c6;font-size:12px;line-height:1.35}
+.tt-card .pick{position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:999px;background:var(--a);color:#14101f;font:800 11px system-ui,sans-serif;letter-spacing:.08em;display:none}
+.tt-card.on .pick{display:block}
+.tt-keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin:0 0 18px;font-size:14px}
+.tt-keys kbd{justify-self:start;font:700 12px ui-monospace,monospace;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.12);border-bottom:2px solid rgba(0,0,0,.4)}
+.tt-signs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tt-sign{padding:12px;border-radius:12px;background:rgba(255,255,255,.05);text-align:center;font-size:13px;color:#c9c3e2}
+.tt-sign b{display:block;margin:4px 0;color:#fff;font-size:15px}
+.tt-sign svg{display:block;margin:0 auto;width:96px;height:112px}
+@keyframes tt-in{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+.tt-logo{animation-name:tt-in}
+.tt-left .tt-logo,.tt-left .tt-menu,.tt-left .tt-sub,.tt-left .tt-kicker,.tt-left .tt-chip{will-change:transform}
+@keyframes tt-panel{from{opacity:0;transform:translate(30px,-50%) scale(.97)}to{opacity:1;transform:translateY(-50%)}}
+@keyframes tt-sheen{to{background-position:-220% 0}}
+@keyframes tt-slash{0%{transform:rotate(-8deg) scaleX(0);opacity:1}8%{transform:rotate(-8deg) scaleX(1);opacity:1}16%,100%{transform:rotate(-8deg) scaleX(1);opacity:0}}
+@keyframes tt-blink{50%{opacity:.35}}
+.tt-root.out{transition:opacity .6s;opacity:0}
+@media (prefers-reduced-motion:reduce){.tt-root *{animation:none!important;transition:none!important}}
+@media (max-width:820px){.tt-panel{right:16px;left:16px;width:auto}.tt-shade{background:rgba(6,6,16,.7)}}
+`
+
+// Right hand making the pistol: index pointing, thumb cocked up, other fingers curled.
+const GUN_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh sign pistol: telunjuk lurus, jempol tegak, jari lain ditekuk">
+  <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round">
+    <rect x="22" y="62" width="56" height="56" rx="16"/>
+    <rect x="60" y="64" width="54" height="17" rx="8.5"/>
+    <rect x="66" y="84" width="20" height="13" rx="6"/>
+    <rect x="66" y="98" width="18" height="12" rx="6"/>
+    <rect x="28" y="14" width="17" height="56" rx="8.5"/>
+  </g>
+  <g fill="#ffd25a"><circle cx="108" cy="72" r="6"/><circle cx="36" cy="20" r="6"/></g>
+  <path d="M92 52 l8 -10 M100 56 l12 -6" stroke="#ffd25a" stroke-width="3" stroke-linecap="round"/>
+</svg>`
+
+type Screen = 'main' | 'maps' | 'options'
+type OptTab = 'audio' | 'video' | 'gesture' | 'controls'
+
+let styled = false
+
+/** Show the title screen over a live backdrop; resolves the returned close() with a fade. */
+export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: () => Promise<void> } {
+  if (!styled) {
+    const st = document.createElement('style')
+    st.textContent = CSS
+    document.head.appendChild(st)
+    styled = true
+  }
+  const s = opts.settings
+  const root = document.createElement('div')
+  root.className = 'tt-root'
+  root.dataset.map = s.map
+  root.innerHTML = `
+    <div class="tt-shade"></div><div class="tt-scan"></div>
+    <div class="tt-left">
+      <div class="tt-kicker">GESTUR · KOTA · AKSI</div>
+      <h1 class="tt-logo"><span>Tebas</span><span>Jari</span></h1>
+      <div class="tt-sub">Tebas gedung dan tembakkan energi — cukup dengan jarimu.</div>
+      <nav class="tt-menu" aria-label="Menu utama">
+        <button class="tt-item" data-act="start"><small>01</small>Mulai</button>
+        <button class="tt-item" data-act="maps"><small>02</small>Pilih Map</button>
+        <button class="tt-item" data-act="options"><small>03</small>Opsi</button>
+      </nav>
+      <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
+    </div>
+    <div class="tt-tap">Klik atau tekan tombol untuk menyalakan suara</div>
+    <div class="tt-foot"><span><kbd>↑↓</kbd>Pilih</span><span><kbd>Enter</kbd>Oke</span><span><kbd>Esc</kbd>Kembali</span></div>`
+  document.body.appendChild(root)
+
+  const items = [...root.querySelectorAll<HTMLButtonElement>('.tt-item')]
+  const mapName = root.querySelector<HTMLElement>('.tt-mapname')!
+  const tap = root.querySelector<HTMLElement>('.tt-tap')!
+  let panel: HTMLElement | null = null
+  let screen: Screen = 'main'
+  let tab: OptTab = 'audio'
+  let started = false
+
+  const changed = () => {
+    root.dataset.map = s.map
+    mapName.textContent = MAPS.find((m) => m.id === s.map)!.name
+    opts.onChange(s)
+  }
+  mapName.textContent = MAPS.find((m) => m.id === s.map)!.name
+
+  let interacted = false
+  const firstInteraction = () => {
+    if (interacted) return
+    interacted = true
+    tap.remove()
+    opts.onFirstInteraction()
+  }
+  root.addEventListener('pointerdown', firstInteraction)
+
+  const back = () => {
+    panel?.remove()
+    panel = null
+    screen = 'main'
+    items.forEach((b) => b.classList.remove('on'))
+    items[0].focus()
+  }
+
+  const open = (next: Screen) => {
+    panel?.remove()
+    screen = next
+    items.forEach((b) => b.classList.toggle('on', b.dataset.act === next))
+    panel = document.createElement('section')
+    panel.className = 'tt-panel'
+    root.appendChild(panel)
+    if (next === 'maps') renderMaps(panel)
+    else renderOptions(panel)
+  }
+
+  const renderMaps = (p: HTMLElement) => {
+    p.innerHTML = `<h2>Pilih <span>Map</span></h2><p class="tt-lead">Kota di belakang menu langsung berganti sebagai pratinjau.</p>
+      <div class="tt-cards">${MAPS.map(
+        (m) => `<button class="tt-card${m.id === s.map ? ' on' : ''}" data-map="${m.id}"><div class="art ${m.id}"></div><i class="pick">DIPILIH</i>
+          <div class="info"><b>${m.name}</b><span>${m.blurb}</span></div></button>`,
+      ).join('')}</div>
+      <button class="tt-back">← Kembali</button>`
+    for (const c of p.querySelectorAll<HTMLButtonElement>('.tt-card')) {
+      c.addEventListener('click', () => {
+        s.map = c.dataset.map as MapId
+        p.querySelectorAll('.tt-card').forEach((x) => x.classList.toggle('on', x === c))
+        opts.onSound('select')
+        changed()
+      })
+    }
+    p.querySelector('.tt-back')!.addEventListener('click', back)
+    p.querySelector<HTMLButtonElement>('.tt-card.on')?.focus()
+  }
+
+  const renderOptions = (p: HTMLElement) => {
+    const tabs: [OptTab, string][] = [
+      ['audio', 'Suara'],
+      ['video', 'Grafis'],
+      ['gesture', 'Gestur'],
+      ['controls', 'Kontrol'],
+    ]
+    let body = ''
+    if (tab === 'audio') {
+      body = `<div class="tt-row"><label for="tt-vol">Volume suara <output>${Math.round(s.volume * 100)}%</output></label>
+        <input id="tt-vol" class="tt-range" type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}">
+        <p>0% = tanpa suara. Di dalam game, tombol M membisukan/menyalakan suara.</p></div>`
+    } else if (tab === 'video') {
+      body = `<div class="tt-row"><label>Kualitas grafis</label><div class="tt-seg">${(['low', 'medium', 'high'] as Quality[])
+        .map((q) => `<button data-q="${q}" class="${q === s.quality ? 'on' : ''}">${QUALITY[q].label}</button>`)
+        .join('')}</div>
+        <p>${qualityNote(s.quality)}</p></div>`
+    } else if (tab === 'gesture') {
+      const pct = Math.round(s.sensitivity * 100)
+      body = `<div class="tt-row"><label for="tt-sens">Sensitivitas gestur <output>${pct}%</output></label>
+        <input id="tt-sens" class="tt-range" type="range" min="${SENSITIVITY_MIN * 100}" max="${SENSITIVITY_MAX * 100}" step="10" value="${pct}">
+        <p>Lebih tinggi = kibasan dan hentakan kecil/pelan sudah terhitung. Turunkan kalau sering memotong atau menembak tanpa sengaja.</p></div>
+        <div class="tt-row"><label>Kalibrasi tangan</label><button class="tt-act" data-recal>Kalibrasi ulang saat mulai</button>
+        <p class="tt-recal-note">Game akan meminta kamu menahan sign 2 detik untuk menyesuaikan dengan tanganmu. Di dalam game juga bisa dengan tombol C.</p></div>`
+    } else {
+      body = `<div class="tt-keys">
+          <kbd>W / S</kbd><span>Maju / mundur</span>
+          <kbd>A / D</kbd><span>Putar badan</span>
+          <kbd>1</kbd><span>Skill Tebas</span>
+          <kbd>2</kbd><span>Skill Tembak</span>
+          <kbd>C</kbd><span>Kalibrasi sign</span>
+          <kbd>M</kbd><span>Suara nyala / mati</span>
+          <kbd>B</kbd><span>Efek cahaya & bayangan</span>
+          <kbd>H</kbd><span>Panel debug tangan</span>
+        </div>
+        <div class="tt-signs">
+          <div class="tt-sign">${SIGN_SVG.replace('class="tj-sign-img" ', '')}<b>Tebas</b>Telunjuk + jari tengah lurus, jari manis + kelingking ditekuk. Kibaskan cepat untuk menebas.</div>
+          <div class="tt-sign">${GUN_SVG}<b>Tembak</b>Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.</div>
+        </div>
+        <p class="tt-lead" style="margin-top:14px">Pakai tangan kanan, sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
+    }
+    p.innerHTML = `<h2><span>Opsi</span></h2><p class="tt-lead">Tersimpan otomatis di browser ini.</p>
+      <div class="tt-tabs" role="tablist">${tabs.map(([id, l]) => `<button class="tt-tab${id === tab ? ' on' : ''}" data-tab="${id}" role="tab">${l}</button>`).join('')}</div>
+      ${body}<button class="tt-back">← Kembali</button>`
+    for (const t of p.querySelectorAll<HTMLButtonElement>('.tt-tab')) {
+      t.addEventListener('click', () => {
+        tab = t.dataset.tab as OptTab
+        opts.onSound('move')
+        renderOptions(p)
+        p.querySelector<HTMLButtonElement>(`.tt-tab[data-tab="${tab}"]`)?.focus()
+      })
+    }
+    const vol = p.querySelector<HTMLInputElement>('#tt-vol')
+    vol?.addEventListener('input', () => {
+      s.volume = Number(vol.value) / 100
+      vol.previousElementSibling!.querySelector('output')!.textContent = `${vol.value}%`
+      changed()
+    })
+    vol?.addEventListener('change', () => opts.onSound('select'))
+    const sens = p.querySelector<HTMLInputElement>('#tt-sens')
+    sens?.addEventListener('input', () => {
+      s.sensitivity = Number(sens.value) / 100
+      sens.previousElementSibling!.querySelector('output')!.textContent = `${sens.value}%`
+      changed()
+    })
+    for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-seg button')) {
+      b.addEventListener('click', () => {
+        s.quality = b.dataset.q as Quality
+        p.querySelectorAll('.tt-seg button').forEach((x) => x.classList.toggle('on', x === b))
+        p.querySelector('.tt-seg + p')!.textContent = qualityNote(s.quality)
+        opts.onSound('select')
+        changed()
+      })
+    }
+    const recal = p.querySelector<HTMLButtonElement>('[data-recal]')
+    recal?.addEventListener('click', () => {
+      opts.onRecalibrate()
+      opts.onSound('select')
+      recal.textContent = 'Siap — kalibrasi saat mulai ✓'
+      recal.disabled = true
+    })
+    p.querySelector('.tt-back')!.addEventListener('click', back)
+  }
+
+  for (const b of items) {
+    b.addEventListener('mouseenter', () => {
+      if (document.activeElement !== b) b.focus()
+    })
+    b.addEventListener('focus', () => opts.onSound('move'))
+    b.addEventListener('click', () => {
+      firstInteraction()
+      const act = b.dataset.act as 'start' | Screen
+      if (act === 'start') {
+        if (started) return
+        started = true
+        opts.onSound('start')
+        opts.onStart()
+      } else if (screen === act) back()
+      else {
+        opts.onSound('select')
+        open(act)
+      }
+    })
+  }
+
+  const onKey = (e: KeyboardEvent) => {
+    firstInteraction()
+    if (e.code === 'Escape' && screen !== 'main') {
+      e.preventDefault()
+      opts.onSound('move')
+      back()
+      return
+    }
+    const i = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (screen === 'main' && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
+      e.preventDefault()
+      const d = e.code === 'ArrowDown' ? 1 : -1
+      items[i < 0 ? 0 : (i + d + items.length) % items.length].focus()
+    }
+  }
+  addEventListener('keydown', onKey)
+  queueMicrotask(() => items[0].focus({ preventScroll: true }))
+
+  return {
+    root,
+    close: () =>
+      new Promise<void>((resolve) => {
+        removeEventListener('keydown', onKey)
+        root.classList.add('out')
+        setTimeout(() => {
+          root.remove()
+          resolve()
+        }, 600)
+      }),
+  }
+}
+
+function qualityNote(q: Quality): string {
+  const p = QUALITY[q]
+  const parts = [p.bloom ? 'efek cahaya (bloom)' : 'tanpa bloom', p.shadows ? 'bayangan matahari' : 'tanpa bayangan', `${p.traffic} mobil di jalan`]
+  return `${parts.join(', ')}. ${q === 'high' ? 'Paling cantik; butuh GPU yang cukup.' : q === 'low' ? 'Paling ringan untuk laptop lama.' : 'Seimbang.'}`
+}
