@@ -42,6 +42,8 @@ test('quality tiers scale the expensive things up from low to high', () => {
   expect(QUALITY.low.shadows).toBe(false)
   expect(QUALITY.high.bloom).toBe(true)
   expect(QUALITY.high.shadows).toBe(true)
+  expect(QUALITY.high.ao).toBe(true)
+  expect(QUALITY.low.ao).toBe(false)
   expect(QUALITY.low.pixelRatio).toBeLessThan(QUALITY.high.pixelRatio)
   expect(QUALITY.low.traffic).toBeLessThan(QUALITY.high.traffic)
   expect(QUALITY.low.flyers).toBeLessThan(QUALITY.high.flyers)

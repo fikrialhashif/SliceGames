@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { PostRenderer } from '../render/post'
+import { configureRenderer, PostRenderer } from '../render/post'
 import { QUALITY, type MapId, type Quality } from '../settings'
 import { buildEnvironment, type Environment } from '../world/environment'
+import { loadModels } from '../world/models'
 import { titleOrbit } from './orbit'
 
 const FAR = new THREE.Vector3(1e4, 0, 1e4)
@@ -32,22 +33,29 @@ export class TitleBackdrop {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, Math.min(1.5, QUALITY[quality].pixelRatio)))
     this.renderer.setSize(innerWidth, innerHeight)
+    configureRenderer(this.renderer)
     this.renderer.domElement.className = 'tj-backdrop'
     host.prepend(this.renderer.domElement)
     addEventListener('resize', this.onResize)
-    this.setMap(map)
-    requestAnimationFrame(this.frame)
+    // build once the scanned models are in (or failed): the city places them as it is generated
+    loadModels().finally(() => {
+      this.setMap(map)
+      requestAnimationFrame(this.frame)
+    })
   }
 
   /** Rebuild the scene for another map (the menu's map picker previews it live). */
   setMap(map: MapId, quality: Quality = this.quality): void {
-    if (this.env?.map === map && quality === this.quality) return
+    if (!this.running || (this.env?.map === map && quality === this.quality)) return
     this.quality = quality
     this.clear()
     this.scene = new THREE.Scene()
     this.env = buildEnvironment(map, this.scene, QUALITY[quality])
     this.post = new PostRenderer(this.renderer, this.scene, this.camera)
     this.post.bloom = QUALITY[quality].bloom
+    this.post.ao = QUALITY[quality].ao
+    const env = this.env
+    env.loadSky(this.renderer).catch((e) => console.warn('Langit HDRI gagal dimuat:', e))
   }
 
   private clear(): void {

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { triplanar, triplanarOf } from '../render/pbr'
 import { Brush, computeMeshVolume, Evaluator, INTERSECTION, SUBTRACTION } from 'three-bvh-csg'
 
 const CUTTER_SIZE = 1000
@@ -21,6 +22,18 @@ export function baseMaterial(mesh: THREE.Mesh): THREE.Material {
 /** Darker, untextured copy of `base` for cut faces (cached per base material). */
 export function capMaterial(base: THREE.Material): THREE.Material {
   let cap = capCache.get(base)
+  const photo = triplanarOf(base)
+  if (!cap && photo) {
+    // Photo-textured: the inside shows as raw concrete (walls) or wood (trees).
+    const std = base as THREE.MeshStandardMaterial
+    const wood = photo.set === 'bark' || photo.set === 'leaves'
+    cap = triplanar(
+      new THREE.MeshStandardMaterial({ color: wood ? 0xc8a070 : std.color.clone().lerp(new THREE.Color(0x9a958c), 0.6).multiplyScalar(CAP_DARKEN), roughness: 1 }),
+      wood ? 'bark' : 'roof',
+      { metres: wood ? 0.6 : 1.5, albedo: wood ? 0.3 : 1 },
+    )
+    capCache.set(base, cap)
+  }
   if (!cap) {
     cap = base.clone()
     const std = cap as THREE.MeshStandardMaterial
