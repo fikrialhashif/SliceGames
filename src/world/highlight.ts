@@ -29,6 +29,13 @@ export class Highlighter {
     for (const m of next) markerOf(m).visible = true
     this.current = next
   }
+
+  /** A marker on a tiny box, only for compiling its shaders up front (see warmUpShaders). */
+  static warmUpSample(): THREE.Object3D {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01))
+    markerOf(m).visible = true
+    return m
+  }
 }
 
 function markerOf(m: THREE.Mesh): THREE.Group {

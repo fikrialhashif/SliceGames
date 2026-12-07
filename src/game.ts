@@ -4,10 +4,11 @@ import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } 
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
 import { FpsGuard } from './render/fpsGuard'
+import { FrameProfiler } from './render/frameProfiler'
 import { PostRenderer, skyTexture } from './render/post'
 import { collide, obstacleBoxes } from './player/collision'
 import { bindKeys, updatePlayer, type PlayerState } from './player/tankControls'
-import { applySwipe, fadePiece, removePiece, type SliceWorld } from './slicing/applySwipe'
+import { applySwipe, fadePiece, fadeWarmUpSample, removePiece, type SliceWorld } from './slicing/applySwipe'
 import { toScreen } from './slicing/cutPlane'
 import { PieceManager } from './slicing/pieceManager'
 import { inReach } from './slicing/targets'
@@ -138,7 +139,23 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   let renderFrames = 0
   let trackFrames = 0
 
+  // Compile every shader now (hand, highlight, instanced debris/dust): compiling
+  // one mid-game stalls a frame, badly on some GPUs/drivers.
+  const samples = [Highlighter.warmUpSample(), fadeWarmUpSample()]
+  scene.add(...samples)
+  hand.group.visible = true
+  renderer.compile(scene, camera)
+  // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
+  renderer.render(scene, camera)
+  post.render(0)
+  scene.remove(...samples)
+  hand.group.visible = false
+
+  const prof = new FrameProfiler()
+  let worstGap = 0
   const frame = (now: number) => {
+    prof.frameStart()
+    worstGap = Math.max(worstGap, now - last)
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
     const t = now / 1000
@@ -150,7 +167,9 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     camera.updateMatrixWorld()
     const jitter = shake.offset(dt)
 
+    prof.mark('game')
     const result = tracker.detect(video, now)
+    prof.mark('deteksi')
     if (tracker.frameId !== lastFrameId) {
       lastFrameId = tracker.frameId
       trackFrames++
@@ -191,6 +210,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       blade.push(tip, t, !!result && signActive)
       if (swipe) {
         sound?.whoosh(swipe.speed)
+        prof.mark('tracking')
         let biggest = 0
         const cut = applySwipe(world, swipe, camera, t, (c) => {
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
@@ -204,6 +224,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
           shake.kick(Math.min(1, 0.4 + biggest / 60))
         }
         overlay.addSlash(swipe.from, swipe.to, now)
+        prof.mark('potong')
       }
       highlighter.set(signActive ? inReach(camera, world.objects).map((o) => o.mesh) : [])
       overlay.setSignActive(signActive)
@@ -218,8 +239,11 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       overlay.drawHand(result, signActive)
     }
 
+    prof.mark('tracking')
     hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
+    prof.mark('tangan')
     physics.step(dt)
+    prof.mark('fisika')
     for (const o of world.objects) {
       if (!o.dynamic) continue
       const v = physics.velocity(o.mesh)
@@ -244,11 +268,16 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     camera.position.x += jitter.x
     camera.position.y += jitter.y
     camera.updateMatrixWorld()
+    prof.mark('efek')
     post.render(dt)
+    prof.mark('render')
     overlay.drawSlashes(now, blade.points(t), swipes.stroking)
+    prof.mark('overlay')
+    prof.frameEnd()
     renderFrames++
     if (now - fpsWindow >= 1000) {
-      overlay.setFps(trackFrames, renderFrames)
+      overlay.setFps(trackFrames, renderFrames, `jeda terlama ${worstGap.toFixed(0)} ms\n${FrameProfiler.format(prof.summary())}`)
+      worstGap = 0
       if (post.bloom && bloomGuard.feed(renderFrames)) {
         post.bloom = false
         overlay.showBanner('Efek cahaya dimatikan agar game tetap lancar (B untuk menyalakan)', undefined, 3500)

@@ -46,6 +46,18 @@ export function fadePiece(w: SliceWorld, mesh: THREE.Mesh, k: number): void {
   for (const m of mesh.material as THREE.Material[]) m.opacity = k
 }
 
+/**
+ * Fading pieces use transparent material copies, a separate shader variant.
+ * Compiling it at start and keeping this one material forever stops the
+ * shader from being freed after the last fade and recompiled at the next.
+ */
+const FADE_KEEPER = new THREE.MeshStandardMaterial({ flatShading: true, transparent: true, opacity: 0.5 })
+
+/** Mesh with the fading-piece shader variant, for warming shaders up. */
+export function fadeWarmUpSample(): THREE.Mesh {
+  return new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), FADE_KEEPER)
+}
+
 /** Remove an expired/overflow piece everywhere (PieceManager's onRemove). */
 export function removePiece(w: SliceWorld, mesh: THREE.Mesh): void {
   detach(w, mesh, false)

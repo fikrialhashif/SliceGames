@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { PhysicsWorld } from '../../src/physics/world'
-import { applySwipe, fadePiece, removePiece, type SliceWorld } from '../../src/slicing/applySwipe'
+import { applySwipe, fadePiece, fadeWarmUpSample, removePiece, type SliceWorld } from '../../src/slicing/applySwipe'
 import { PieceManager } from '../../src/slicing/pieceManager'
 import type { Cuttable, Swipe } from '../../src/types'
 
@@ -153,4 +153,23 @@ test('cutting a falling piece keeps both halves dynamic (no frozen static debris
   applySwipe(w, H, cam(), 1)
   expect(w.objects.every((o) => o.dynamic)).toBe(true)
   expect(w.pieces.count()).toBe(4)
+})
+
+test('the fade warm-up sample matches the shader variant of a fading piece', async () => {
+  const t = tower(0, -20)
+  const { w } = await setup([t])
+  applySwipe(w, V, cam(), 0)
+  const piece = w.objects.find((o) => o.dynamic)!.mesh
+  fadePiece(w, piece, 0.5)
+  const faded = (piece.material as THREE.MeshStandardMaterial[])[0]
+  const sample = fadeWarmUpSample().material as THREE.MeshStandardMaterial
+  expect(sample.type).toBe(faded.type)
+  expect(sample.transparent).toBe(true)
+  expect(sample.flatShading).toBe(faded.flatShading)
+  expect(sample.vertexColors).toBe(faded.vertexColors)
+  expect(sample.side).toBe(faded.side)
+})
+
+test('the fade warm-up sample keeps one material alive for good (its shader is never released)', () => {
+  expect(fadeWarmUpSample().material).toBe(fadeWarmUpSample().material)
 })

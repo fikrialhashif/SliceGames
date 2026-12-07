@@ -90,3 +90,8 @@ test('one piece does not report impacts back to back', () => {
   w.update('a', -5, 0.6)
   expect(w.update('a', 0, 0.62)).not.toBeNull()
 })
+
+test('debris has per-instance colours from the start (no shader variant switch at the first cut)', () => {
+  const d = new Debris(new THREE.Scene(), 10)
+  expect(d['mesh'].instanceColor).not.toBeNull()
+})

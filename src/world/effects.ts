@@ -20,6 +20,8 @@ export class Debris {
   constructor(scene: THREE.Scene, max = 300) {
     this.max = max
     this.mesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ flatShading: true }), max)
+    // Allocate colours now: creating them at the first spawn switches shader variant (a recompile mid-game).
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3)
     this.mesh.count = 0
     this.mesh.frustumCulled = false
     scene.add(this.mesh)

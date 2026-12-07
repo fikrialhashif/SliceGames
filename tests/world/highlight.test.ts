@@ -39,3 +39,17 @@ test('disposeOutline removes the marker', () => {
   expect(a.children).toHaveLength(0)
   expect(marker(a)).toBeUndefined()
 })
+
+test('warm-up sample uses the same outline and tint materials as real markers', () => {
+  const real = mesh()
+  new Highlighter().set([real])
+  const mats = (o: THREE.Object3D) => {
+    const out: THREE.Material[] = []
+    o.traverse((c) => {
+      if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) out.push(c.material as THREE.Material)
+    })
+    return out
+  }
+  const sample = Highlighter.warmUpSample()
+  for (const m of mats(marker(real)!)) expect(mats(sample)).toContain(m)
+})
