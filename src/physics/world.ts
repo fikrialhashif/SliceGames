@@ -95,6 +95,14 @@ export class PhysicsWorld {
     body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
   }
 
+  /** Scale only a dynamic body's spin by `k` (0..1). */
+  dampSpin(mesh: THREE.Mesh, k: number): void {
+    const body = this.bodies.get(mesh)
+    if (!body || !this.dynamic.has(mesh)) return
+    const w = body.angvel()
+    body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
+  }
+
   /** Linear velocity (m/s) of a dynamic body, or null for static/unknown meshes. */
   velocity(mesh: THREE.Mesh): THREE.Vector3 | null {
     const body = this.bodies.get(mesh)

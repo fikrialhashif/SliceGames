@@ -54,3 +54,16 @@ test('black hole skill: open the palm, hold it (counting down), then a fist to b
 test('an active black hole reminds how to stop it, whatever skill is selected', () => {
   expect(hintFor({ ...base, cuts: 50, hole: { phase: 'active', progress: 1 } })).toMatch(/genggam/i)
 })
+
+test('Angkat skill: pinch over something to hold it, then move and open to throw', () => {
+  const lift: HintState = { ...base, skill: 'lift' }
+  expect(hintFor(lift)).toMatch(/jepit/i)
+  expect(hintFor({ ...lift, sign: true })).toMatch(/lepas/i)
+  expect(hintFor({ ...lift, cuts: 5 })).toBeNull()
+})
+
+test('Hentak skill: open palm, then push it quickly toward the camera', () => {
+  const push: HintState = { ...base, skill: 'push' }
+  expect(hintFor(push)).toMatch(/telapak/i)
+  expect(hintFor({ ...push, sign: true })).toMatch(/dorong/i)
+})

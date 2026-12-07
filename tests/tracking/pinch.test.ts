@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { PINCH_MIN_LEN, PINCH_OFF, PINCH_ON, PinchCut, pinchPoint, pinchRatio } from '../../src/tracking/pinch'
+import { describe, expect, test } from 'vitest'
+import { PINCH_MIN_LEN, PINCH_OFF, PINCH_ON, PinchCut, PinchHold, pinchPoint, pinchRatio } from '../../src/tracking/pinch'
 import type { Landmark } from '../../src/types'
 
 const DT = 1 / 30
@@ -85,4 +85,32 @@ test('frames without a hand keep the stroke; cancel() drops it', () => {
   expect(feed(c, [[null, 0, 0], [null, 0, 0]], 1).last.drawing).toBe(true)
   c.cancel()
   expect(c.push(0.9, { x: 0, y: 0 }, 2).cut).toBeNull()
+})
+
+describe('PinchHold (Angkat)', () => {
+  test('holds while thumb and index stay joined, with the point following the fingers', () => {
+    const h = new PinchHold()
+    expect(h.push(0.8, { x: 0, y: 0 }, 0).holding).toBe(false)
+    const g = h.push(0.2, { x: 0.1, y: 0.2 }, 0.03)
+    expect(g).toMatchObject({ holding: true, grabbed: true, released: false })
+    // In the hysteresis band it keeps holding.
+    const m = h.push(0.38, { x: 0.3, y: 0.2 }, 0.06)
+    expect(m).toMatchObject({ holding: true, grabbed: false, at: { x: 0.3, y: 0.2 } })
+  })
+
+  test('lets go only after the fingers stay apart briefly (one glitchy frame does not drop it)', () => {
+    const h = new PinchHold()
+    h.push(0.2, { x: 0, y: 0 }, 0)
+    expect(h.push(0.9, { x: 0, y: 0 }, 0.03).holding).toBe(true)
+    expect(h.push(0.2, { x: 0, y: 0 }, 0.06).holding).toBe(true)
+    h.push(0.9, { x: 0, y: 0 }, 0.09)
+    const r = h.push(0.9, { x: 0, y: 0 }, 0.2)
+    expect(r).toMatchObject({ holding: false, released: true })
+  })
+
+  test('losing the hand lets go', () => {
+    const h = new PinchHold()
+    h.push(0.2, { x: 0, y: 0 }, 0)
+    expect(h.push(null, null, 0.05)).toMatchObject({ holding: false, released: true })
+  })
 })

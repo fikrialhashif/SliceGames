@@ -2,13 +2,15 @@ import { expect, test } from 'vitest'
 import { SKILLS, skillForKey } from '../src/skills'
 
 test('skills are chosen with the number keys: 1 slice, 2 gun, 3 black hole', () => {
-  expect(SKILLS.map((s) => s.id)).toEqual(['slice', 'gun', 'hole'])
+  expect(SKILLS.map((s) => s.id)).toEqual(['slice', 'gun', 'hole', 'lift', 'push'])
   expect(skillForKey('Digit1')).toBe('slice')
   expect(skillForKey('Numpad1')).toBe('slice')
   expect(skillForKey('Digit2')).toBe('gun')
   expect(skillForKey('Numpad2')).toBe('gun')
   expect(skillForKey('Digit3')).toBe('hole')
-  expect(skillForKey('Digit4')).toBeNull()
+  expect(skillForKey('Digit4')).toBe('lift')
+  expect(skillForKey('Digit5')).toBe('push')
+  expect(skillForKey('Digit6')).toBeNull()
   expect(skillForKey('KeyW')).toBeNull()
 })
 

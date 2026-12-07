@@ -44,6 +44,12 @@ import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
 import { HoleCaster, handPose, type HoleState } from './tracking/palm'
 import { loadRiggedHand } from './hand/riggedHand'
 import { escapeAction, PauseMenu } from './ui/pauseMenu'
+import { GRAB_RANGE, Telekinesis } from './combat/lift'
+import { shockwave } from './combat/shockwave'
+import { ShockwaveFx } from './combat/shockwaveFx'
+import { PinchHold, type HoldState } from './tracking/pinch'
+import { handScale, PalmPush } from './tracking/push'
+import type { Vec2 } from './types'
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
@@ -147,9 +153,9 @@ export async function startGame(
   const keys = bindKeys(window)
   overlay.setTheme(settings.map)
   overlay.showHelp()
-  // Skills (1 slice, 2 gun); each counts its own successful uses for the hints.
+  // Skills (1 slice, 2 gun, 3 black hole, 4 lift, 5 push); each counts its own successful uses for the hints.
   let skill: SkillId = 'slice'
-  const uses: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0 }
+  const uses: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0 }
   const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
   const gun = new GunTrigger(settings.sensitivity)
@@ -211,6 +217,8 @@ export async function startGame(
       // Drop anything half-done so it cannot fire the moment play resumes.
       caster.cancelCharge()
       pinch.cancel()
+      grip.cancel()
+      tk.release(performance.now() / 1000, false)
       signActive = false
       overlay.setCutLine(null, null)
       overlay.drawCrosshair(null, false)
@@ -270,6 +278,12 @@ export async function startGame(
   let obstacles = obstacleBoxes(world.objects)
   const smoother = new LandmarkSmoother()
   const pinch = new PinchCut()
+  // Angkat (4): hold one thing and carry it with the hand. Hentak (5): palm push shockwave.
+  const grip = new PinchHold()
+  const tk = new Telekinesis(world)
+  let liftAim: Vec2 | null = null
+  const palmPush = new PalmPush()
+  const shockFx = new ShockwaveFx(scene)
   const slowmo = new SlowMo()
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
   const blade = new BladeTrail()
@@ -293,6 +307,7 @@ export async function startGame(
   holeFx.warmUp(true)
   bolts.warmUp(true)
   gunFx.warmUp(true)
+  shockFx.warmUp(true)
   renderer.compile(scene, camera)
   shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
@@ -309,6 +324,7 @@ export async function startGame(
   holeFx.warmUp(false)
   bolts.warmUp(false)
   gunFx.warmUp(false)
+  shockFx.warmUp(false)
   // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
   post.bloom = quality.bloom
   shadows.enabled = quality.shadows
@@ -380,6 +396,30 @@ export async function startGame(
       shake.kick(big ? 0.6 : 0.15)
       if (big) overlay.flashScreen(0.55, 'fire')
     })
+  }
+
+  /** Hentak: a shockwave from the player along the view; everything in its cone is shoved away. */
+  function hentak(strength: number, t: number): void {
+    const fwd = camera.getWorldDirection(new THREE.Vector3())
+    const shoved = shockwave(world, camera.position, fwd, strength, t)
+    shockFx.spawn(camera.position, fwd.setY(0).normalize(), strength)
+    uses.push++
+    for (const h of shoved) {
+      scored(h.size, t)
+      dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
+    }
+    shake.kick(0.6 + 0.8 * strength)
+    overlay.flashScreen(0.2 + 0.3 * strength)
+    overlay.pulseCam(1)
+    rippleAge = 0
+    rippleAt = new THREE.Vector2(0.5, 0.5)
+    holeFovKick = Math.max(holeFovKick, 7 * strength)
+    sound?.impact(true)
+    if (shoved.length > 0) {
+      sound?.collapse(10 + 25 * strength)
+      obstacles = obstacleBoxes(world.objects)
+      shadowDirty = true
+    }
   }
 
   const prof = new FrameProfiler()
@@ -474,6 +514,36 @@ export async function startGame(
         pinch.cancel()
         stroke = null
       }
+      // Angkat: pinch over a thing to hold it; let go to throw (a brief dropout keeps holding).
+      let g: HoldState | null = null
+      if (skill !== 'lift' || calibrator || hold.lost() || (result && result.handedness !== 'Right')) g = grip.push(null, null, t)
+      else if (result && smoothed) g = grip.push(pinchRatio(smoothed), pinchPoint(smoothed), t)
+      if (g?.grabbed && g.at) {
+        const hit = findHit(camera, g.at, world.objects, GRAB_RANGE)
+        const got = hit ? tk.grab(hit.target, hit.point, camera.position) : null
+        if (hit && got) {
+          uses.lift++
+          sound?.ready()
+          overlay.pulseCam(0.6)
+          if (got.torn) {
+            scored(got.size, t)
+            dust.spawn(hit.point.clone().setY(0), 6, Math.min(5, 1 + got.size * 0.15))
+            shake.kick(Math.min(0.6, got.size / 40))
+            obstacles = obstacleBoxes(world.objects)
+            shadowDirty = true
+          }
+        }
+      }
+      if (g?.holding && g.at) liftAim = g.at
+      if (g?.released && tk.held) {
+        tk.release(t)
+        sound?.whoosh(1.5)
+      }
+      if (skill === 'lift') signActive = tk.held !== null
+      // Hentak: an open palm pushed quickly toward the webcam.
+      const pushed = skill === 'push' && !calibrator && result && smoothed ? palmPush.push(pose, handScale(smoothed), t) : palmPush.push(null, 0, t)
+      if (skill === 'push') signActive = pose === 'open' && !calibrator
+      if (pushed) hentak(pushed.strength, t)
       const tip = result && smoothed ? toScreen(smoothed[8]) : null
       blade.push(tip, t, false)
       const swipe = stroke?.cut ?? null
@@ -512,7 +582,12 @@ export async function startGame(
         overlay.addSlash(swipe.from, swipe.to, now)
         prof.mark('potong')
       }
-      highlighter.set(signActive && skill === 'slice' ? inReach(camera, world.objects).map((o) => o.mesh) : [])
+      // Angkat shows what it would pick up (or what it holds).
+      const hover = skill === 'lift' && !tk.held && smoothed ? findHit(camera, pinchPoint(smoothed), world.objects, GRAB_RANGE) : null
+      const canLift = hover && hover.target.cuttable && hover.target.mesh.userData.kind !== 'ground' ? [hover.target.mesh] : []
+      highlighter.set(
+        signActive && skill === 'slice' ? inReach(camera, world.objects).map((o) => o.mesh) : skill === 'lift' ? (tk.held ? [tk.held.mesh] : canLift) : [],
+      )
       const aiming = skill === 'gun' && signActive && tip ? tip : null
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
@@ -611,6 +686,7 @@ export async function startGame(
       }
     }
     prof.mark('tangan')
+    if (tk.held && liftAim) tk.hold(camera.position, new THREE.Vector3(liftAim.x, liftAim.y, 0.5).unproject(camera).sub(camera.position).normalize(), wdt)
     physics.step(wdt)
     prof.mark('fisika')
     for (const o of world.objects) {
@@ -655,6 +731,7 @@ export async function startGame(
     runes.update(dt, camera)
     holeFx.update(dt, camera)
     bolts.update(wdt)
+    shockFx.update(dt)
     gunFx.update(wdt, camera)
     env.update(wdt, camera, camera.position)
     leafTimer -= wdt

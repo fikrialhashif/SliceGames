@@ -32,4 +32,13 @@ describe('camStatus', () => {
     expect(camStatus({ ...b, hole: { phase: 'active', progress: 1 } })).toEqual({ mode: 'ready', text: 'Genggam untuk meledakkan' })
     expect(camStatus({ ...b, skill: 'slice', hole: { phase: 'active', progress: 1 } }).text).toBe('Genggam untuk meledakkan')
   })
+
+  it('Angkat and Hentak say what to do and when they are ready', () => {
+    const l = { hand: 'right' as const, sign: false, skill: 'lift' as const, calibrating: false }
+    expect(camStatus(l)).toEqual({ mode: 'locked', text: 'Jepit untuk mengangkat' })
+    expect(camStatus({ ...l, sign: true })).toEqual({ mode: 'ready', text: 'Mengangkat' })
+    const p = { hand: 'right' as const, sign: false, skill: 'push' as const, calibrating: false }
+    expect(camStatus(p)).toEqual({ mode: 'locked', text: 'Buka telapak tangan' })
+    expect(camStatus({ ...p, sign: true })).toEqual({ mode: 'ready', text: 'Dorong ke kamera!' })
+  })
 })

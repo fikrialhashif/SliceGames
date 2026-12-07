@@ -21,6 +21,11 @@ export function camStatus(s: CamInput): { mode: CamMode; text: string } {
     if (s.hole?.phase === 'charging') return { mode: 'ready', text: `Blackhole ${Math.round(s.hole.progress * 100)}%` }
     return { mode: 'locked', text: 'Buka telapak tangan' }
   }
-  if (!s.sign) return { mode: 'locked', text: s.skill === 'gun' ? 'Buat pistol' : 'Satukan jempol + telunjuk' }
-  return { mode: 'ready', text: s.skill === 'gun' ? 'Siap menembak' : 'Tarik, lalu lepas' }
+  const text = {
+    slice: ['Satukan jempol + telunjuk', 'Tarik, lalu lepas'],
+    gun: ['Buat pistol', 'Siap menembak'],
+    lift: ['Jepit untuk mengangkat', 'Mengangkat'],
+    push: ['Buka telapak tangan', 'Dorong ke kamera!'],
+  }[s.skill]
+  return s.sign ? { mode: 'ready', text: text[1] } : { mode: 'locked', text: text[0] }
 }

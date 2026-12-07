@@ -29,6 +29,14 @@ export function hintFor(s: HintState): string | null {
   }
   if (s.cuts >= HINT_CUTS) return null
   if (s.hand === 'left') return 'Pakai tangan kanan'
+  if (s.skill === 'lift') {
+    if (!s.sign) return 'Arahkan ke benda, lalu jepit jempol + telunjuk untuk mengangkatnya'
+    return 'Gerakkan tangan, lalu lepas jepitan untuk melempar!'
+  }
+  if (s.skill === 'push') {
+    if (!s.sign) return 'Buka telapak tangan ke arah kamera'
+    return 'Dorong telapak cepat ke arah kamera!'
+  }
   if (s.skill === 'gun') {
     if (!s.sign) return 'Buat pistol: telunjuk lurus + jempol tegak, jari lain ditekuk'
     return 'Hentakkan tangan sedikit ke atas untuk menembak!'

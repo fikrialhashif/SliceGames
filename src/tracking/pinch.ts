@@ -86,3 +86,56 @@ export class PinchCut {
     return len >= this.minLen ? { from, to, speed: len / dur } : null
   }
 }
+
+/** Fingers must stay apart this long (s) before a held thing is let go. */
+const LET_GO_S = 0.08
+
+export type HoldState = {
+  /** Thumb and index joined: something can be held. */
+  holding: boolean
+  /** The fingers joined on this frame. */
+  grabbed: boolean
+  /** The fingers let go (or the hand was lost) on this frame. */
+  released: boolean
+  /** Screen NDC point between the fingers while holding. */
+  at: Vec2 | null
+}
+
+/** Angkat: join thumb and index to hold, move to carry, open to let go. */
+export class PinchHold {
+  private joined = false
+  private at: Vec2 | null = null
+  private openSince: number | null = null
+
+  push(ratio: number | null, at: Vec2 | null, t: number): HoldState {
+    let grabbed = false
+    let released = false
+    if (ratio === null || !at) {
+      released = this.joined
+      this.joined = false
+    } else if (!this.joined) {
+      if (ratio < PINCH_ON) {
+        this.joined = grabbed = true
+        this.at = at
+        this.openSince = null
+      }
+    } else if (ratio > PINCH_OFF) {
+      this.openSince ??= t
+      if (t - this.openSince >= LET_GO_S) {
+        this.joined = false
+        released = true
+      }
+    } else {
+      this.openSince = null
+      this.at = at
+    }
+    if (!this.joined) this.openSince = null
+    return { holding: this.joined, grabbed, released, at: this.joined ? this.at : null }
+  }
+
+  /** Let go without a release event (skill switched, game paused). */
+  cancel(): void {
+    this.joined = false
+    this.openSince = null
+  }
+}
