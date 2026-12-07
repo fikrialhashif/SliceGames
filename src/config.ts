@@ -56,3 +56,5 @@ export const SLICE_PUSH_SPEED = 3
 export const SWIPE_LOSS_GRACE_S = 0.2
 /** MediaPipe detection / presence / tracking confidence (lower keeps blurred fast hands). */
 export const HAND_MIN_CONFIDENCE = 0.3
+/** Pieces fade out over this many seconds at the end of their life. */
+export const PIECE_FADE_S = 1

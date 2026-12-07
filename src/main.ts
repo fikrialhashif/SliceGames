@@ -1,9 +1,22 @@
+import { SlashSound } from './audio/sound'
 import { startWebcam } from './camera/webcam'
 import { startGame } from './game'
 import { HandTracker } from './tracking/handTracker'
 import * as overlay from './ui/overlay'
 
+let sound: SlashSound | null = null
+
 async function start(): Promise<void> {
+  // AudioContext must be created from the click (browser autoplay rules).
+  if (!sound) {
+    try {
+      const ctx = new AudioContext()
+      void ctx.resume()
+      sound = new SlashSound(ctx)
+    } catch (e) {
+      console.warn('Audio unavailable', e)
+    }
+  }
   overlay.showLoading('Membuka kamera…')
   const cam = await startWebcam()
   if (!cam.ok) {
@@ -20,7 +33,7 @@ async function start(): Promise<void> {
     overlay.showLoading('Pelacak tangan gagal dimuat. Muat ulang halaman untuk mencoba lagi.')
     return
   }
-  await startGame(cam.video, tracker)
+  await startGame(cam.video, tracker, sound)
   overlay.hide()
 }
 

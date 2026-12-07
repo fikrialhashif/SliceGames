@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { PUSH_APART_SPEED, SLICE_PUSH_SPEED } from '../config'
 import type { PhysicsWorld } from '../physics/world'
 import type { Cuttable, Swipe } from '../types'
+import { disposeOutline } from '../world/highlight'
 import { buildCutPlane, pickTargets } from './cutPlane'
 import { decideFall } from './fallRules'
 import type { PieceManager } from './pieceManager'
@@ -21,7 +22,28 @@ function detach(w: SliceWorld, mesh: THREE.Mesh, forgetPiece: boolean): void {
   const i = w.objects.findIndex((c) => c.mesh === mesh)
   if (i >= 0) w.objects.splice(i, 1)
   if (forgetPiece) w.pieces.forget(mesh)
+  disposeOutline(mesh)
+  if (mesh.userData.ownMaterials) for (const m of mesh.material as THREE.Material[]) m.dispose()
   mesh.geometry.dispose()
+}
+
+/**
+ * Set a piece's opacity (0..1), first giving it private transparent copies of
+ * its materials. A fading piece is no longer cuttable.
+ */
+export function fadePiece(w: SliceWorld, mesh: THREE.Mesh, k: number): void {
+  if (!mesh.userData.ownMaterials) {
+    const o = w.objects.find((c) => c.mesh === mesh)
+    if (o) o.cuttable = false
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    mesh.material = mats.map((m) => {
+      const c = m.clone()
+      c.transparent = true
+      return c
+    })
+    mesh.userData.ownMaterials = true
+  }
+  for (const m of mesh.material as THREE.Material[]) m.opacity = k
 }
 
 /** Remove an expired/overflow piece everywhere (PieceManager's onRemove). */
@@ -34,7 +56,15 @@ export function removePiece(w: SliceWorld, mesh: THREE.Mesh): void {
  * resting on the ground static, let the rest fall (pushed apart when both
  * halves stand). Returns the number of objects cut.
  */
-export function applySwipe(w: SliceWorld, s: Swipe, camera: THREE.PerspectiveCamera, tSec: number): number {
+export type CutInfo = { point: THREE.Vector3; color: THREE.Color; size: number }
+
+export function applySwipe(
+  w: SliceWorld,
+  s: Swipe,
+  camera: THREE.PerspectiveCamera,
+  tSec: number,
+  onCut: (c: CutInfo) => void = () => {},
+): number {
   const plane = buildCutPlane(camera, s)
   if (!plane) return 0
   // World-space direction of the swipe (from → to), flattened, to knock pieces along it.
@@ -48,6 +78,13 @@ export function applySwipe(w: SliceWorld, s: Swipe, camera: THREE.PerspectiveCam
     const halves = sliceMesh(target.mesh, plane)
     if (!halves) continue
     cut++
+    const tb = new THREE.Box3().setFromObject(target.mesh)
+    const mat = Array.isArray(target.mesh.material) ? target.mesh.material[0] : target.mesh.material
+    onCut({
+      point: plane.projectPoint(tb.getCenter(new THREE.Vector3()), new THREE.Vector3()),
+      color: ((mat as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x888888)).clone(),
+      size: tb.getSize(new THREE.Vector3()).length(),
+    })
     detach(w, target.mesh, target.dynamic)
     const boxPos = new THREE.Box3().setFromObject(halves.positive)
     const boxNeg = new THREE.Box3().setFromObject(halves.negative)
@@ -57,7 +94,7 @@ export function applySwipe(w: SliceWorld, s: Swipe, camera: THREE.PerspectiveCam
       [halves.negative, boxNeg, fall.bDynamic, -1],
     ]
     for (const [mesh, box, dynamic, side] of parts) {
-      mesh.userData = { ...target.mesh.userData }
+      mesh.userData = { kind: target.mesh.userData.kind }
       w.scene.add(mesh)
       w.objects.push({ mesh, cuttable: true, dynamic })
       if (!dynamic) {

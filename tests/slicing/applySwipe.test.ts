@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { PhysicsWorld } from '../../src/physics/world'
-import { applySwipe, removePiece, type SliceWorld } from '../../src/slicing/applySwipe'
+import { applySwipe, fadePiece, removePiece, type SliceWorld } from '../../src/slicing/applySwipe'
 import { PieceManager } from '../../src/slicing/pieceManager'
 import type { Cuttable, Swipe } from '../../src/types'
 
@@ -101,4 +101,49 @@ test('after a horizontal cut the top half visibly topples off in the swipe direc
   expect(up.y).toBeLessThan(0.9)
   top.mesh.updateMatrixWorld()
   expect(new THREE.Box3().setFromObject(top.mesh).getCenter(new THREE.Vector3()).x).toBeGreaterThan(0.3)
+})
+
+test('halves only inherit the object kind, not per-mesh extras like outlines', async () => {
+  const t = tower(0, -20)
+  t.mesh.userData.highlight = new THREE.Group()
+  const { w } = await setup([t])
+  applySwipe(w, H, cam(), 0)
+  for (const o of w.objects) expect(o.mesh.userData).toEqual({ kind: 'building' })
+})
+
+test('fading a piece uses its own transparent material copies, leaving shared ones intact', async () => {
+  const t = tower(0, -20)
+  const shared = t.mesh.material as THREE.Material
+  const { w } = await setup([t])
+  applySwipe(w, H, cam(), 0)
+  const piece = w.objects.find((o) => o.dynamic)!.mesh
+  fadePiece(w, piece, 0.4)
+  const mats = piece.material as THREE.Material[]
+  for (const m of mats) {
+    expect(m).not.toBe(shared)
+    expect(m.transparent).toBe(true)
+    expect(m.opacity).toBeCloseTo(0.4)
+  }
+  expect(shared.transparent).toBe(false)
+  expect(shared.opacity).toBe(1)
+})
+
+test('a fading piece can no longer be cut', async () => {
+  const { w } = await setup([tower(0, -20)])
+  applySwipe(w, V, cam(), 0)
+  for (const o of [...w.objects]) fadePiece(w, o.mesh, 0.5)
+  expect(applySwipe(w, H, cam(), 1)).toBe(0)
+})
+
+test('onCut reports a point on the cut, the object colour and its size', async () => {
+  const t = tower(0, -20)
+  ;(t.mesh.material as THREE.MeshStandardMaterial).color.set(0x336699)
+  const { w } = await setup([t])
+  const cuts: { point: THREE.Vector3; color: THREE.Color; size: number }[] = []
+  applySwipe(w, H, cam(), 0, (c) => cuts.push(c))
+  expect(cuts).toHaveLength(1)
+  expect(cuts[0].point.y).toBeCloseTo(1.7, 1)
+  expect(cuts[0].point.z).toBeCloseTo(-20, 0)
+  expect(cuts[0].color.getHex()).toBe(0x336699)
+  expect(cuts[0].size).toBeGreaterThan(20)
 })

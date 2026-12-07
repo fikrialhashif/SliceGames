@@ -36,3 +36,13 @@ test('forget drops a piece without calling onRemove', () => {
   expect(pm.count()).toBe(0)
   expect(removed).toEqual([])
 })
+
+test('pieces fade out over the last second of their life', () => {
+  const fades: number[] = []
+  const pm = new PieceManager(3, 6, () => {}, (_m, k) => fades.push(k), 1)
+  pm.add(mesh(), 0)
+  pm.update(4)
+  expect(fades).toEqual([])
+  pm.update(5.5)
+  expect(fades[0]).toBeCloseTo(0.5)
+})
