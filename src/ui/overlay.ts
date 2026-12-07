@@ -26,6 +26,8 @@ const CSS = `
 .tj-help kbd{font:600 11px ui-monospace,monospace;background:#eee;color:#222;border-radius:3px;padding:0 4px}
 .tj-sign-img{display:block;margin:4px auto 0;width:120px;height:140px}
 .tj-banner{position:fixed;left:50%;top:56px;transform:translateX(-50%);min-width:320px;padding:12px 18px;border-radius:10px;background:rgba(20,24,32,.85);color:#f3f0e8;font:15px/1.4 system-ui,sans-serif;text-align:center;z-index:7}
+.tj-hint{position:fixed;left:50%;bottom:16vh;transform:translateX(-50%);max-width:70vw;padding:8px 18px;border-radius:999px;background:rgba(20,24,32,.55);color:#fff;font:600 18px/1.3 system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6);z-index:5;pointer-events:none;transition:opacity .2s}
+.tj-hint.go{font-size:30px;letter-spacing:.06em;color:#ffe9a8;background:rgba(20,24,32,.35)}
 .tj-bar{height:6px;margin-top:8px;border-radius:3px;background:#444;overflow:hidden}
 .tj-bar>i{display:block;height:100%;background:#f2b33d}
 .tj-fps{position:fixed;right:12px;top:12px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
@@ -313,6 +315,23 @@ let banner: HTMLDivElement | null = null
 let bannerTimer = 0
 
 /** Non-blocking message under the sign pill; progress 0..1 draws a bar; null hides it. */
+let hintBox: HTMLDivElement | null = null
+let hintText: string | null = null
+
+/** Short instruction near the bottom centre; null hides it. Cheap to call every frame. */
+export function showHint(text: string | null): void {
+  if (text === hintText) return
+  hintText = text
+  if (!hintBox) {
+    hintBox = document.createElement('div')
+    hintBox.className = 'tj-hint'
+    ensureRoot().appendChild(hintBox)
+  }
+  hintBox.textContent = text ?? ''
+  hintBox.classList.toggle('tj-hidden', text === null)
+  hintBox.classList.toggle('go', text === 'Kibas!')
+}
+
 export function showBanner(text: string | null, progress?: number, hideAfterMs?: number): void {
   if (!banner) {
     banner = document.createElement('div')

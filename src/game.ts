@@ -18,6 +18,7 @@ import { SwipeDetector } from './tracking/swipe'
 import type { Landmark } from './types'
 import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
+import { hintFor } from './ui/hints'
 import * as overlay from './ui/overlay'
 import { generateCity } from './world/city'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
@@ -109,6 +110,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
   const blade = new BladeTrail()
   let shown: Landmark[] | null = null
+  let handedness: 'Left' | 'Right' | null = null
+  let cuts = 0
   let lastFrameId = tracker.frameId
   let smoothed: Landmark[] | null = null
   let signActive = false
@@ -135,6 +138,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       trackFrames++
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
+        handedness = result.handedness
         signActive = isSlashSign(smoothed, result.handedness, thresholds)
       }
       if (calibrator) {
@@ -176,6 +180,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
           biggest = Math.max(biggest, c.size)
         })
         if (cut > 0) {
+          cuts++
           obstacles = obstacleBoxes(world.objects)
           sound?.hit(cut)
           sound?.collapse(biggest)
@@ -185,6 +190,14 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       }
       highlighter.set(signActive ? inReach(camera, world.objects).map((o) => o.mesh) : [])
       overlay.setSignActive(signActive)
+      overlay.showHint(
+        hintFor({
+          hand: !shown ? 'none' : handedness === 'Left' ? 'left' : 'right',
+          sign: signActive,
+          cuts,
+          calibrating: calibrator !== null,
+        }),
+      )
       overlay.drawHand(result, signActive)
     }
 
