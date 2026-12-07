@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
+import { buildHandSkin } from '../../src/hand/handMesh'
 import { HandModel } from '../../src/hand/handModel'
 import { FIST, OPEN_PALM, SLASH_SIGN } from '../fixtures/hands'
 
@@ -95,7 +96,7 @@ test('glow lights the index and middle fingertips', () => {
 
 test('skin looks soft and warm: physical material with sheen, not plastic', () => {
   const h = new HandModel()
-  for (const m of [h.skin, h.forearm, h.upperArm]) {
+  for (const m of [h.skin]) {
     const mat = m.material as THREE.MeshPhysicalMaterial
     expect(mat).toBeInstanceOf(THREE.MeshPhysicalMaterial)
     expect(mat.sheen).toBeGreaterThan(0)
@@ -118,7 +119,7 @@ test('the palm direction is tracked in camera space and faces the camera when th
 
 test('skin shader tints palm vs back, maps creases per side and adds the tip glow', () => {
   const h = new HandModel()
-  for (const m of [h.skin, h.forearm]) {
+  for (const m of [h.skin]) {
     const mat = m.material as THREE.MeshPhysicalMaterial
     const shader = {
       uniforms: {} as Record<string, THREE.IUniform>,
@@ -175,15 +176,40 @@ test('a forearm starts inside the wrist and runs away from the fingers, down tow
   expect(elbow.clone().project(c).y).toBeLessThan(wrist.clone().project(c).y)
 })
 
-test('the arm is bare skin all the way (no sleeve)', () => {
+test('the arm wears a dark matte long sleeve from the wrist to the shoulder', () => {
   const h = new HandModel()
   h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
   const skin = (h.skin.material as THREE.MeshStandardMaterial).color.getHex()
-  expect('sleeve' in h).toBe(false)
-  for (const m of [h.forearm, h.upperArm, h.elbow]) {
-    expect((m.material as THREE.MeshStandardMaterial).color.getHex()).toBe(skin)
+  const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+  for (const m of [h.forearm, h.upperArm, h.elbow, h.cuff]) {
+    const mat = m.material as THREE.MeshPhysicalMaterial
+    expect(mat).toBeInstanceOf(THREE.MeshPhysicalMaterial)
+    expect(mat.color.getHex()).not.toBe(skin)
+    expect(lum(mat.color)).toBeLessThan(0.06)
+    // Cloth: rough, with a soft fabric sheen, no skin shader.
+    expect(mat.roughness).toBeGreaterThan(0.75)
+    expect(mat.sheen).toBeGreaterThan(0)
     expect(m.visible).toBe(true)
   }
+})
+
+test('a sleeve keeps its dark cloth when the textured hand model loads', () => {
+  const h = new HandModel()
+  const before = (h.forearm.material as THREE.MeshStandardMaterial).color.getHex()
+  h.useRigged(buildHandSkin(), { wristHalfWidth: 0.025, wristHalfDepth: 0.017 })
+  expect((h.forearm.material as THREE.MeshStandardMaterial).color.getHex()).toBe(before)
+})
+
+test('a cuff wraps the wrist, a little wider than the sleeve, so the hand comes out of it', () => {
+  const h = new HandModel()
+  const c = cam()
+  h.update(SLASH_SIGN, { x: 0, y: 0 }, c, false)
+  h.group.updateMatrixWorld(true)
+  const wrist = w(h.joint(0))
+  expect(w(h.cuff).distanceTo(wrist)).toBeLessThan(0.03)
+  // Sleeve opening is looser than the bare wrist it covers.
+  expect(h.cuff.scale.x).toBeGreaterThan(h.forearm.scale.x)
+  expect(h.forearm.scale.x).toBeGreaterThan(0.0235)
 })
 
 test('the forearm is thicker at the elbow than at the wrist, flatter than it is wide', () => {

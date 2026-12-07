@@ -18,9 +18,15 @@ const SHOULDER = new THREE.Vector3(0.22, -0.32, 0.08)
 const FOREARM_LENGTH = 0.3
 /** Forearm half-width at the wrist, just inside the hand skin's wrist (no z-fighting); it swells ~1.5× toward the elbow. */
 const FOREARM_RADIUS = 0.0235
-const UPPER_ARM_RADIUS = 0.042
+const UPPER_ARM_RADIUS = 0.046
 /** The forearm starts this far down the wrist, inside the hand skin's wrist stub. */
 const FOREARM_INSET = 0.03
+/** Long sleeve: dark matte cloth, a little looser than the arm, with a cuff at the wrist. */
+const SLEEVE = 0x1d1e21
+const SLEEVE_SHEEN = 0x6c7078
+const SLEEVE_LOOSE = 1.22
+const CUFF_LOOSE = 1.38
+const CUFF_LENGTH = 0.03
 
 
 /** Palm-side skin is lighter and pinker; the back of the hand is tanner. Multiplies SKIN. */
@@ -210,6 +216,34 @@ function forearmGeometry(): THREE.CylinderGeometry {
   return g
 }
 
+/**
+ * Forearm-shaped sleeve with soft folds: cloth bunches in diagonal ripples
+ * near the cuff and smooths out toward the elbow.
+ */
+function sleeveGeometry(): THREE.CylinderGeometry {
+  const g = forearmGeometry()
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    const t = Math.atan2(z, x)
+    const fold = 1 + (0.045 * Math.sin(26 * y + 2 * t) + 0.02 * Math.sin(47 * y - 3 * t)) * (1 - 0.7 * y)
+    pos.setX(i, x * fold)
+    pos.setZ(i, z * fold)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+function clothMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: SLEEVE,
+    roughness: 0.92,
+    sheen: 1,
+    sheenRoughness: 0.75,
+    sheenColor: SLEEVE_SHEEN,
+  })
+}
+
 const UP = new THREE.Vector3(0, 1, 0)
 
 /** Point a unit-height cylinder (origin at its base, +y up) from `from` to `to`. */
@@ -224,8 +258,8 @@ function placeLimb(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, rad
 /**
  * Realistic first-person hand driven by MediaPipe landmarks: one continuous
  * skin (see handMesh) bent by 21 bones every frame, palm and back of the hand
- * in different tones with palm creases, fingernails, and a bare forearm
- * running off the lower right of the view.
+ * in different tones with palm creases, fingernails, and an arm in a dark
+ * long sleeve running off the lower right of the view.
  */
 export class HandModel {
   /** Skin tints, exposed for tests. */
@@ -234,10 +268,12 @@ export class HandModel {
   readonly group = new THREE.Group()
   /** The hand's skin: one smooth mesh from the fingertips down into the wrist. */
   readonly skin: THREE.Mesh
-  /** Bare forearm from the wrist to the elbow, and the upper arm on to the shoulder. */
+  /** Long sleeve: forearm from the wrist to the elbow, and the upper arm on to the shoulder. */
   readonly forearm: THREE.Mesh
   readonly upperArm: THREE.Mesh
   readonly elbow: THREE.Mesh
+  /** Sleeve cuff around the wrist; the hand comes out of it. */
+  readonly cuff: THREE.Mesh
   /** Nails of the thumb, index, middle, ring and pinky. */
   readonly nails: THREE.Mesh[] = []
   /** Direction the palm faces, in camera space (shared shader uniform). */
@@ -282,11 +318,13 @@ export class HandModel {
       this.group.add(nail)
     }
 
-    const arm = skinMaterial(this.palmDir)
-    this.forearm = new THREE.Mesh(forearmGeometry(), arm)
-    this.upperArm = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1, 1, 24, 1).translate(0, 0.5, 0), arm)
-    this.elbow = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), arm)
-    this.group.add(this.forearm, this.upperArm, this.elbow)
+    const cloth = clothMaterial()
+    this.forearm = new THREE.Mesh(sleeveGeometry(), cloth)
+    this.upperArm = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1, 1, 24, 1).translate(0, 0.5, 0), cloth)
+    this.elbow = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), cloth)
+    // Rounded band: a short tube with a slightly rolled edge.
+    this.cuff = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.94, 1, 32, 1).translate(0, 0.5, 0), cloth)
+    this.group.add(this.forearm, this.upperArm, this.elbow, this.cuff)
     this.group.visible = false
   }
 
@@ -297,7 +335,7 @@ export class HandModel {
    */
   useRigged(
     skin: HandSkin,
-    opts: { wristHalfWidth: number; wristHalfDepth: number; map?: THREE.Texture; normalMap?: THREE.Texture; tone?: THREE.Color },
+    opts: { wristHalfWidth: number; wristHalfDepth: number; map?: THREE.Texture; normalMap?: THREE.Texture },
   ): void {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(skin.positions.slice(), 3).setUsage(THREE.DynamicDrawUsage))
@@ -321,10 +359,7 @@ export class HandModel {
     this.bind = skin
     // The model's texture already has fingernails.
     for (const n of this.nails) n.visible = false
-    this.forearmFit = { w: opts.wristHalfWidth * 0.97, d: opts.wristHalfDepth * 0.97, inset: -0.006 }
-    if (opts.tone) {
-      for (const m of [this.forearm, this.upperArm, this.elbow]) (m.material as THREE.MeshPhysicalMaterial).color.copy(opts.tone)
-    }
+    this.forearmFit = { w: opts.wristHalfWidth * 0.97, d: opts.wristHalfDepth * 0.97, inset: 0.004 }
   }
 
   /** Marker at landmark i, in the hand group (for effects such as the gun muzzle). */
@@ -415,8 +450,8 @@ export class HandModel {
     this.armDir.copy(axis.lerp(toShoulder, 0.6).normalize())
     const elbow = wrist.clone().addScaledVector(this.armDir, FOREARM_LENGTH)
 
-    // Start inside the skin's wrist so hand and forearm join without a seam;
-    // the forearm's wide side lines up with the width of the hand.
+    // The sleeve starts at the wrist, a little looser than the arm, with its
+    // wide side lined up with the width of the hand.
     const start = wrist.clone().addScaledVector(this.armDir, this.forearmFit.inset)
     const y = elbow.clone().sub(start)
     const len = y.length()
@@ -425,8 +460,12 @@ export class HandModel {
     const z = x.clone().cross(y)
     this.forearm.position.copy(start)
     this.forearm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+    const { w, d } = this.forearmFit
     // The geometry is already 0.68 as deep as it is wide at the wrist.
-    this.forearm.scale.set(this.forearmFit.w, len, this.forearmFit.d / 0.68)
+    this.forearm.scale.set(w * SLEEVE_LOOSE, len, (d / 0.68) * SLEEVE_LOOSE)
+    this.cuff.position.copy(start).addScaledVector(y, -0.004)
+    this.cuff.quaternion.copy(this.forearm.quaternion)
+    this.cuff.scale.set(w * CUFF_LOOSE, CUFF_LENGTH, d * CUFF_LOOSE)
     placeLimb(this.upperArm, elbow, shoulder, UPPER_ARM_RADIUS)
     this.elbow.position.copy(elbow)
     this.elbow.scale.setScalar(UPPER_ARM_RADIUS)

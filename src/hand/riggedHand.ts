@@ -91,27 +91,6 @@ export interface RiggedHand {
   meta: RiggedHandMeta
   map: THREE.Texture
   normalMap: THREE.Texture
-  /** Average skin colour of the texture, for the procedural forearm. */
-  tone: THREE.Color
-}
-
-/** Average colour of the painted (non-black) texels of an image. */
-function averageTone(img: CanvasImageSource & { width: number; height: number }): THREE.Color {
-  const c = document.createElement('canvas')
-  c.width = 64
-  c.height = 64
-  const ctx = c.getContext('2d')!
-  ctx.drawImage(img, 0, 0, 64, 64)
-  const px = ctx.getImageData(0, 0, 64, 64).data
-  let r = 0, g = 0, b = 0, n = 0
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i] + px[i + 1] + px[i + 2] < 60) continue
-    r += px[i]
-    g += px[i + 1]
-    b += px[i + 2]
-    n++
-  }
-  return n ? new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace) : new THREE.Color(0xeab89a)
 }
 
 /** Load the prepared hand from `base` (…/models/hand/) in the browser. */
@@ -127,5 +106,5 @@ export async function loadRiggedHand(base: string): Promise<RiggedHand> {
   normalMap.flipY = false
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = 4
-  return { skin: bindRiggedHand(parseRiggedHand(meta, bin)), meta, map, normalMap, tone: averageTone(map.image as HTMLImageElement) }
+  return { skin: bindRiggedHand(parseRiggedHand(meta, bin)), meta, map, normalMap }
 }

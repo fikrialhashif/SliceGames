@@ -74,14 +74,15 @@ test('a hand using the model follows the landmarks: fingertips are covered by th
   }
 })
 
-test('with the model in use the forearm matches the model wrist and the nails come from the texture', () => {
+test('with the model in use the sleeve is sized from the model wrist, a little looser and the nails come from the texture', () => {
   const h = new HandModel()
   h.useRigged(bindRiggedHand(data), { wristHalfWidth: meta.wristHalfWidth, wristHalfDepth: meta.wristHalfDepth })
   for (const n of h.nails) expect(n.visible).toBe(false)
   const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 1000)
   c.updateMatrixWorld()
   h.update(OPEN_PALM, { x: 0, y: 0 }, c, false)
-  expect(h.forearm.scale.x).toBeCloseTo(meta.wristHalfWidth * 0.97, 4)
+  expect(h.forearm.scale.x).toBeGreaterThan(meta.wristHalfWidth)
+  expect(h.forearm.scale.x).toBeLessThan(meta.wristHalfWidth * 1.4)
 })
 
 test('the on-screen credit names the model, its author, links and the licence', () => {

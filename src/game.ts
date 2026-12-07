@@ -122,7 +122,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         wristHalfDepth: m.meta.wristHalfDepth,
         map: m.map,
         normalMap: m.normalMap,
-        tone: m.tone,
       }),
     )
     .catch((e) => console.warn('Model tangan gagal dimuat, pakai tangan prosedural:', e))
