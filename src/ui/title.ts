@@ -1,5 +1,6 @@
 import { MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVITY_MIN, type MapId, type Quality, type Settings } from '../settings'
 import { PINCH_SVG } from './overlay'
+import { HAND_CREDIT } from '../hand/riggedHand'
 
 export type MenuSound = 'move' | 'select' | 'start'
 
@@ -41,6 +42,8 @@ const CSS = `
 .tt-chip{margin-top:28px;display:inline-flex;gap:8px;align-items:center;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);font-size:13px;color:#cfc8e8;animation:tt-in .9s .65s both}
 .tt-chip b{color:var(--a)}
 .tt-foot{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:center;gap:26px;font:12px ui-monospace,monospace;letter-spacing:.12em;color:#a49fc0;text-transform:uppercase;pointer-events:none;animation:tt-in 1s .9s both}
+.tt-credit{position:absolute;right:14px;bottom:48px;max-width:330px;padding:4px 8px;border-radius:6px;background:rgba(10,8,20,.55);font:10px/1.4 ui-monospace,monospace;color:#c9c4e0;text-align:right}
+.tt-credit a{color:inherit}
 .tt-foot kbd{font:700 11px ui-monospace,monospace;padding:1px 6px;margin-right:6px;border-radius:4px;background:rgba(255,255,255,.12);color:#fff}
 .tt-tap{position:absolute;right:24px;top:20px;font:12px ui-monospace,monospace;letter-spacing:.1em;color:#a49fc0;animation:tt-blink 2.4s infinite}
 .tt-panel{position:absolute;right:clamp(16px,6vw,96px);top:50%;width:min(520px,calc(100vw - 32px));max-height:82vh;overflow:auto;transform:translateY(-50%);padding:26px 28px;border-radius:18px;background:linear-gradient(160deg,rgba(26,22,48,.88),rgba(10,10,22,.9));border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.03) inset,0 0 60px -20px var(--glow);backdrop-filter:blur(10px);animation:tt-panel .35s cubic-bezier(.2,.9,.3,1.2) both}
@@ -157,7 +160,9 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
     <div class="tt-tap">Klik atau tekan tombol untuk menyalakan suara</div>
-    <div class="tt-foot"><span><kbd>↑↓</kbd>Pilih</span><span><kbd>Enter</kbd>Oke</span><span><kbd>Esc</kbd>Kembali</span></div>`
+    <div class="tt-foot"><span><kbd>↑↓</kbd>Pilih</span><span><kbd>Enter</kbd>Oke</span><span><kbd>Esc</kbd>Kembali</span></div>
+    <div class="tt-credit">Model tangan: <a href="${HAND_CREDIT.source}" target="_blank" rel="noopener">“${HAND_CREDIT.title}”</a> oleh ${HAND_CREDIT.author},
+      <a href="${HAND_CREDIT.licenseUrl}" target="_blank" rel="noopener">${HAND_CREDIT.license}</a> (${HAND_CREDIT.changes})</div>`
   document.body.appendChild(root)
 
   const items = [...root.querySelectorAll<HTMLButtonElement>('.tt-item')]

@@ -363,8 +363,6 @@ export function buildHandSkin(): HandSkin {
     normals[3 * i + 2] = g.z
   }
 
-  const frames = boneFrames(REST, null)
-  const inv = frames.map((f) => f.q.clone().invert())
   const caps = HAND_BONES.map((b) =>
     b.to < 0
       ? { a: REST[0], b: REST[0].clone().add(new THREE.Vector3(0, -STUB_LEN, 0)), ra: 0.024, rb: 0.024 }
@@ -372,18 +370,12 @@ export function buildHandSkin(): HandSkin {
   )
   const bones = new Uint8Array(n * 3)
   const weights = new Float32Array(n * 3)
-  const localPos = new Float32Array(n * 9)
-  const localNormal = new Float32Array(n * 9)
   const uvs = new Float32Array(n * 2)
-  const glow = new Float32Array(n)
   const p = new THREE.Vector3()
-  const nn = new THREE.Vector3()
-  const lv = new THREE.Vector3()
   const scores = new Float32Array(HAND_BONES.length)
   const order = HAND_BONES.map((_, k) => k)
   for (let i = 0; i < n; i++) {
     p.fromArray(positions, 3 * i)
-    nn.fromArray(normals, 3 * i)
     for (let k = 0; k < caps.length; k++) {
       const c = caps[k]
       scores[k] = Math.exp(-Math.max(cone(p, c.a, c.b, c.ra, c.rb), 0) / BIND_FALLOFF)
@@ -392,23 +384,101 @@ export function buildHandSkin(): HandSkin {
     let sum = 0
     for (let k = 0; k < 3; k++) sum += scores[order[k]]
     for (let k = 0; k < 3; k++) {
-      const b = order[k]
-      bones[3 * i + k] = b
-      weights[3 * i + k] = sum > 0 ? scores[b] / sum : k === 0 ? 1 : 0
-      lv.copy(p).sub(frames[b].origin).applyQuaternion(inv[b])
-      localPos[9 * i + 3 * k] = lv.x
-      localPos[9 * i + 3 * k + 1] = lv.y / frames[b].len
-      localPos[9 * i + 3 * k + 2] = lv.z
-      lv.copy(nn).applyQuaternion(inv[b])
-      localNormal[9 * i + 3 * k] = lv.x
-      localNormal[9 * i + 3 * k + 1] = lv.y
-      localNormal[9 * i + 3 * k + 2] = lv.z
+      bones[3 * i + k] = order[k]
+      weights[3 * i + k] = sum > 0 ? scores[order[k]] / sum : k === 0 ? 1 : 0
     }
     uvs[2 * i] = THREE.MathUtils.clamp((0.036 - p.x) / 0.074, 0, 1)
     uvs[2 * i + 1] = THREE.MathUtils.clamp(p.y / 0.108, 0, 1)
-    const d = Math.min(p.distanceTo(REST[8]), p.distanceTo(REST[12]))
-    glow[i] = Math.exp(-((d / 0.014) ** 2))
   }
+  const { localPos, localNormal } = bindToFrames(boneFrames(REST, null), positions, normals, bones, weights)
+  const glow = tipGlow(REST, positions)
   cached = { positions, normals, indices: poly.indices, uvs, glow, bones, weights, localPos, localNormal }
   return cached
+}
+
+/**
+ * Store each vertex (and its normal) in the rest frame of each of its three
+ * bones, with y as a fraction of the bone's length so bones may stretch.
+ */
+export function bindToFrames(
+  frames: BoneFrame[],
+  positions: Float32Array,
+  normals: Float32Array,
+  bones: Uint8Array,
+  weights: Float32Array,
+): { localPos: Float32Array; localNormal: Float32Array } {
+  const n = positions.length / 3
+  const inv = frames.map((f) => f.q.clone().invert())
+  const localPos = new Float32Array(n * 9)
+  const localNormal = new Float32Array(n * 9)
+  const v = new THREE.Vector3()
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) {
+      if (weights[3 * i + k] === 0) continue
+      const b = bones[3 * i + k]
+      v.fromArray(positions, 3 * i).sub(frames[b].origin).applyQuaternion(inv[b])
+      localPos[9 * i + 3 * k] = v.x
+      localPos[9 * i + 3 * k + 1] = v.y / frames[b].len
+      localPos[9 * i + 3 * k + 2] = v.z
+      v.fromArray(normals, 3 * i).applyQuaternion(inv[b])
+      localNormal[9 * i + 3 * k] = v.x
+      localNormal[9 * i + 3 * k + 1] = v.y
+      localNormal[9 * i + 3 * k + 2] = v.z
+    }
+  }
+  return { localPos, localNormal }
+}
+
+/** 0..1 glow weight: 1 at the index and middle fingertips, fading within ~1.5 cm. */
+export function tipGlow(rest: THREE.Vector3[], positions: Float32Array): Float32Array {
+  const n = positions.length / 3
+  const glow = new Float32Array(n)
+  const p = new THREE.Vector3()
+  for (let i = 0; i < n; i++) {
+    p.fromArray(positions, 3 * i)
+    const d = Math.min(p.distanceTo(rest[8]), p.distanceTo(rest[12]))
+    glow[i] = Math.exp(-((d / 0.014) ** 2))
+  }
+  return glow
+}
+
+/** CPU skinning: each vertex is the weighted blend of its place in up to three bone frames. */
+export function applySkin(skin: HandSkin, frames: BoneFrame[], P: Float32Array, Q: Float32Array): void {
+  const nb = frames.length
+  const R = new Float32Array(nb * 9)
+  const e = new THREE.Matrix4()
+  frames.forEach((f, k) => {
+    const m = e.makeRotationFromQuaternion(f.q).elements // column-major
+    R[k * 9] = m[0]; R[k * 9 + 1] = m[1]; R[k * 9 + 2] = m[2]
+    R[k * 9 + 3] = m[4]; R[k * 9 + 4] = m[5]; R[k * 9 + 5] = m[6]
+    R[k * 9 + 6] = m[8]; R[k * 9 + 7] = m[9]; R[k * 9 + 8] = m[10]
+  })
+  const { bones, weights, localPos, localNormal } = skin
+  const count = skin.positions.length / 3
+  for (let i = 0; i < count; i++) {
+    let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0
+    for (let k = 0; k < 3; k++) {
+      const wt = weights[3 * i + k]
+      if (wt === 0) continue
+      const bone = bones[3 * i + k]
+      const f = frames[bone]
+      const r = bone * 9
+      const o = 9 * i + 3 * k
+      const lx = localPos[o], ly = localPos[o + 1] * f.len, lz = localPos[o + 2]
+      px += wt * (f.origin.x + R[r] * lx + R[r + 3] * ly + R[r + 6] * lz)
+      py += wt * (f.origin.y + R[r + 1] * lx + R[r + 4] * ly + R[r + 7] * lz)
+      pz += wt * (f.origin.z + R[r + 2] * lx + R[r + 5] * ly + R[r + 8] * lz)
+      const ax = localNormal[o], ay = localNormal[o + 1], az = localNormal[o + 2]
+      nx += wt * (R[r] * ax + R[r + 3] * ay + R[r + 6] * az)
+      ny += wt * (R[r + 1] * ax + R[r + 4] * ay + R[r + 7] * az)
+      nz += wt * (R[r + 2] * ax + R[r + 5] * ay + R[r + 8] * az)
+    }
+    P[3 * i] = px
+    P[3 * i + 1] = py
+    P[3 * i + 2] = pz
+    const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+    Q[3 * i] = nx / nl
+    Q[3 * i + 1] = ny / nl
+    Q[3 * i + 2] = nz / nl
+  }
 }

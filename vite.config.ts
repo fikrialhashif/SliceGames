@@ -2,6 +2,8 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  // Binary game data (e.g. the prepared hand model) is an asset, not code.
+  assetsInclude: ['**/*.bin'],
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',

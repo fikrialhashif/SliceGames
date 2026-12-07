@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { CAMERA_ASPECT, HAND_DISTANCE, HAND_SIZE } from '../config'
 import type { Landmark, Vec2 } from '../types'
-import { type BoneFrame, boneFrames, buildHandSkin, HAND_BONES, PARENT, RADIUS } from './handMesh'
+import { applySkin, type BoneFrame, boneFrames, buildHandSkin, type HandSkin, PARENT, RADIUS } from './handMesh'
 
 const NAIL_TIPS = [4, 8, 12, 16, 20]
 /** The landmark that sits exactly on the screen point (index fingertip). */
@@ -67,6 +67,20 @@ function addPalmTone(mat: THREE.MeshPhysicalMaterial, palmDir: THREE.Vector3, gl
       )
   }
   mat.customProgramCacheKey = () => (glow ? 'hand-skin-glow' : 'hand-skin')
+}
+
+/** Fingertip glow only (for the textured model, which has its own skin tones). */
+function addTipGlow(mat: THREE.MeshPhysicalMaterial, glow: THREE.IUniform<number>): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGlow = glow
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGlow = glow;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uGlow;\nvarying float vGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.75, 0.25) * uGlow * vGlow;')
+  }
+  mat.customProgramCacheKey = () => 'hand-model-glow'
 }
 
 /**
@@ -232,13 +246,12 @@ export class HandModel {
   readonly glowLevel: THREE.IUniform<number> = { value: 0 }
   private readonly joints: THREE.Object3D[] = []
   private readonly local = Array.from({ length: 21 }, () => new THREE.Vector3())
-  private readonly bind = buildHandSkin()
+  private bind = buildHandSkin()
+  /** Forearm half width / half depth at the wrist, and how far down the wrist it starts. */
+  private forearmFit = { w: FOREARM_RADIUS, d: FOREARM_RADIUS * 0.68, inset: FOREARM_INSET }
   private frames: BoneFrame[] | undefined
   private readonly armDir = new THREE.Vector3(0, -1, 0)
   private readonly across = new THREE.Vector3(1, 0, 0)
-  private readonly rot = new Float32Array(HAND_BONES.length * 9)
-  private readonly org = new Float32Array(HAND_BONES.length * 3)
-  private readonly len = new Float32Array(HAND_BONES.length)
 
   constructor() {
     const b = this.bind
@@ -275,6 +288,43 @@ export class HandModel {
     this.elbow = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), arm)
     this.group.add(this.forearm, this.upperArm, this.elbow)
     this.group.visible = false
+  }
+
+  /**
+   * Switch to a realistic textured hand model (see riggedHand): its own skin
+   * texture and nails replace the procedural skin, and the forearm is fitted
+   * to the model's wrist.
+   */
+  useRigged(
+    skin: HandSkin,
+    opts: { wristHalfWidth: number; wristHalfDepth: number; map?: THREE.Texture; normalMap?: THREE.Texture; tone?: THREE.Color },
+  ): void {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(skin.positions.slice(), 3).setUsage(THREE.DynamicDrawUsage))
+    geo.setAttribute('normal', new THREE.BufferAttribute(skin.normals.slice(), 3).setUsage(THREE.DynamicDrawUsage))
+    geo.setAttribute('uv', new THREE.BufferAttribute(skin.uvs, 2))
+    geo.setAttribute('glow', new THREE.BufferAttribute(skin.glow, 1))
+    geo.setIndex(new THREE.BufferAttribute(skin.indices, 1))
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: opts.map ?? null,
+      normalMap: opts.normalMap ?? null,
+      roughness: 0.62,
+      sheen: 0.35,
+      sheenRoughness: 0.5,
+      sheenColor: SKIN_SHEEN,
+    })
+    addTipGlow(mat, this.glowLevel)
+    this.skin.geometry.dispose()
+    ;(this.skin.material as THREE.Material).dispose()
+    this.skin.geometry = geo
+    this.skin.material = mat
+    this.bind = skin
+    // The model's texture already has fingernails.
+    for (const n of this.nails) n.visible = false
+    this.forearmFit = { w: opts.wristHalfWidth * 0.97, d: opts.wristHalfDepth * 0.97, inset: -0.006 }
+    if (opts.tone) {
+      for (const m of [this.forearm, this.upperArm, this.elbow]) (m.material as THREE.MeshPhysicalMaterial).color.copy(opts.tone)
+    }
   }
 
   /** Marker at landmark i, in the hand group (for effects such as the gun muzzle). */
@@ -318,58 +368,16 @@ export class HandModel {
     this.updateArm(camera)
     this.frames = boneFrames(L, this.armDir, this.frames)
     this.skinVertices()
-    this.updateNails()
+    if (this.nails[0].visible) this.updateNails()
   }
 
-  /** CPU skinning: each vertex is the weighted blend of its place in up to three bone frames. */
   private skinVertices(): void {
-    const frames = this.frames!
-    const R = this.rot
-    const O = this.org
-    const N = this.len
-    const e = new THREE.Matrix4()
-    frames.forEach((f, k) => {
-      e.makeRotationFromQuaternion(f.q)
-      const m = e.elements // column-major
-      R.set([m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]], k * 9)
-      O[3 * k] = f.origin.x
-      O[3 * k + 1] = f.origin.y
-      O[3 * k + 2] = f.origin.z
-      N[k] = f.len
-    })
-    const b = this.bind
-    const posAttr = this.skin.geometry.attributes.position as THREE.BufferAttribute
-    const nrmAttr = this.skin.geometry.attributes.normal as THREE.BufferAttribute
-    const P = posAttr.array as Float32Array
-    const Q = nrmAttr.array as Float32Array
-    const count = posAttr.count
-    for (let i = 0; i < count; i++) {
-      let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0
-      for (let k = 0; k < 3; k++) {
-        const wt = b.weights[3 * i + k]
-        if (wt === 0) continue
-        const bone = b.bones[3 * i + k]
-        const r = bone * 9
-        const o = 9 * i + 3 * k
-        const lx = b.localPos[o], ly = b.localPos[o + 1] * N[bone], lz = b.localPos[o + 2]
-        px += wt * (O[3 * bone] + R[r] * lx + R[r + 3] * ly + R[r + 6] * lz)
-        py += wt * (O[3 * bone + 1] + R[r + 1] * lx + R[r + 4] * ly + R[r + 7] * lz)
-        pz += wt * (O[3 * bone + 2] + R[r + 2] * lx + R[r + 5] * ly + R[r + 8] * lz)
-        const ax = b.localNormal[o], ay = b.localNormal[o + 1], az = b.localNormal[o + 2]
-        nx += wt * (R[r] * ax + R[r + 3] * ay + R[r + 6] * az)
-        ny += wt * (R[r + 1] * ax + R[r + 4] * ay + R[r + 7] * az)
-        nz += wt * (R[r + 2] * ax + R[r + 5] * ay + R[r + 8] * az)
-      }
-      P[3 * i] = px
-      P[3 * i + 1] = py
-      P[3 * i + 2] = pz
-      const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
-      Q[3 * i] = nx / nl
-      Q[3 * i + 1] = ny / nl
-      Q[3 * i + 2] = nz / nl
-    }
-    posAttr.needsUpdate = true
-    nrmAttr.needsUpdate = true
+    const g = this.skin.geometry
+    const pos = g.attributes.position as THREE.BufferAttribute
+    const nrm = g.attributes.normal as THREE.BufferAttribute
+    applySkin(this.bind, this.frames!, pos.array as Float32Array, nrm.array as Float32Array)
+    pos.needsUpdate = true
+    nrm.needsUpdate = true
   }
 
   /** Each nail lies on the back of its fingertip, along the last segment. */
@@ -405,7 +413,7 @@ export class HandModel {
 
     // Start inside the skin's wrist so hand and forearm join without a seam;
     // the forearm's wide side lines up with the width of the hand.
-    const start = wrist.clone().addScaledVector(this.armDir, FOREARM_INSET)
+    const start = wrist.clone().addScaledVector(this.armDir, this.forearmFit.inset)
     const y = elbow.clone().sub(start)
     const len = y.length()
     y.divideScalar(len)
@@ -413,7 +421,8 @@ export class HandModel {
     const z = x.clone().cross(y)
     this.forearm.position.copy(start)
     this.forearm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
-    this.forearm.scale.set(FOREARM_RADIUS, len, FOREARM_RADIUS)
+    // The geometry is already 0.68 as deep as it is wide at the wrist.
+    this.forearm.scale.set(this.forearmFit.w, len, this.forearmFit.d / 0.68)
     placeLimb(this.upperArm, elbow, shoulder, UPPER_ARM_RADIUS)
     this.elbow.position.copy(elbow)
     this.elbow.scale.setScalar(UPPER_ARM_RADIUS)

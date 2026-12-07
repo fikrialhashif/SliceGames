@@ -42,6 +42,7 @@ import { SlowMo } from './world/slowmo'
 import { BlackholeField, holeSpot } from './combat/blackhole'
 import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
 import { HoleCaster, handPose, type HoleState } from './tracking/palm'
+import { loadRiggedHand } from './hand/riggedHand'
 
 /** Calibration measures the straight/bent finger ratios on this pose (used by the pistol sign). */
 const CALIBRATE_TEXT = 'Kalibrasi: luruskan telunjuk + jari tengah, tekuk jari manis + kelingking, tahan 2 detik (Esc untuk lewati)'
@@ -113,6 +114,18 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
 
   const hand = new HandModel()
   scene.add(hand.group)
+  // Realistic textured hand; the procedural hand stands in until it has loaded (or if it fails).
+  loadRiggedHand(`${import.meta.env.BASE_URL}models/hand/`)
+    .then((m) =>
+      hand.useRigged(m.skin, {
+        wristHalfWidth: m.meta.wristHalfWidth,
+        wristHalfDepth: m.meta.wristHalfDepth,
+        map: m.map,
+        normalMap: m.normalMap,
+        tone: m.tone,
+      }),
+    )
+    .catch((e) => console.warn('Model tangan gagal dimuat, pakai tangan prosedural:', e))
   const energy = new EnergyBlade()
   scene.add(energy.group)
   const bladeAt = new THREE.Vector3()
