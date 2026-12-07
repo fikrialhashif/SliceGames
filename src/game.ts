@@ -43,6 +43,14 @@ import { BlackholeField, holeSpot } from './combat/blackhole'
 import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
 import { HoleCaster, handPose, type HoleState } from './tracking/palm'
 import { loadRiggedHand } from './hand/riggedHand'
+import { escapeAction, PauseMenu } from './ui/pauseMenu'
+
+/** What the in-game menu asks of the page: save options, go back to the title, start over. */
+export interface GameMenuHooks {
+  saveSettings: (s: Settings) => void
+  toTitle: () => void
+  restart: () => void
+}
 
 /** Calibration measures the straight/bent finger ratios on this pose (used by the pistol sign). */
 const CALIBRATE_TEXT = 'Kalibrasi: luruskan telunjuk + jari tengah, tekuk jari manis + kelingking, tahan 2 detik (Esc untuk lewati)'
@@ -56,7 +64,13 @@ const GUN_RANGE = 160
 const CAMERA_FOV = 70
 
 /** Build the 3D world and run the game loop. */
-export async function startGame(video: HTMLVideoElement, tracker: HandTracker, sound: SlashSound | null, settings: Settings): Promise<void> {
+export async function startGame(
+  video: HTMLVideoElement,
+  tracker: HandTracker,
+  sound: SlashSound | null,
+  settings: Settings,
+  hooks: GameMenuHooks,
+): Promise<void> {
   const quality = QUALITY[settings.quality]
   sound?.setVolume(settings.volume)
   const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -185,7 +199,55 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   }
   if (thresholds === DEFAULT_THRESHOLDS) startCalibration()
 
+  // In-game settings (gear button or Esc): pauses everything while open.
+  let paused = false
+  const menu = new PauseMenu(overlay.addToHud, {
+    volume: settings.volume,
+    sensitivity: settings.sensitivity,
+    onOpen: () => {
+      paused = true
+      sound?.setPaused(true)
+      // Drop anything half-done so it cannot fire the moment play resumes.
+      caster.cancelCharge()
+      pinch.cancel()
+      signActive = false
+      overlay.setCutLine(null, null)
+      overlay.drawCrosshair(null, false)
+      overlay.showHint(null)
+      overlay.drawSlashes(performance.now())
+    },
+    onClose: () => {
+      paused = false
+      sound?.setPaused(false)
+      smoother.reset()
+    },
+    onVolume: (v) => {
+      settings.volume = v
+      sound?.setVolume(v)
+      hooks.saveSettings(settings)
+    },
+    onSensitivity: (v) => {
+      settings.sensitivity = v
+      gun.setSensitivity(v)
+      hooks.saveSettings(settings)
+    },
+    onRecalibrate: () => startCalibration(),
+    onRestart: () => hooks.restart(),
+    onQuit: () => hooks.toTitle(),
+  })
+
   addEventListener('keydown', (e) => {
+    if (e.code === 'Escape') {
+      const act = escapeAction(paused, calibrator !== null)
+      if (act === 'pause') menu.open()
+      else if (act === 'resume') menu.close()
+      else {
+        calibrator = null
+        overlay.showBanner('Kalibrasi dilewati. Tekan C kapan saja untuk kalibrasi.', undefined, 2500)
+      }
+      return
+    }
+    if (paused) return
     const picked = skillForKey(e.code)
     if (picked && picked !== skill) {
       skill = picked
@@ -194,10 +256,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       overlay.showBanner(`Skill: ${SKILLS.find((k) => k.id === skill)!.label}`, undefined, 1200)
     }
     if (e.code === 'KeyC') startCalibration()
-    if (e.code === 'Escape' && calibrator) {
-      calibrator = null
-      overlay.showBanner('Kalibrasi dilewati. Tekan C kapan saja untuk kalibrasi.', undefined, 2500)
-    }
     if (e.code === 'KeyM' && sound) sound.setMuted(!sound.muted)
     if (e.code === 'KeyH') overlay.setDebugVisible(!overlay.isDebugVisible())
     if (e.code === 'KeyB') {
@@ -294,6 +352,11 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const prof = new FrameProfiler()
   let worstGap = 0
   const frame = (now: number) => {
+    if (paused) {
+      // Frozen: the last frame stays on screen; no tracking, physics or time passing.
+      last = fpsWindow = now
+      return
+    }
     prof.frameStart()
     worstGap = Math.max(worstGap, now - last)
     const dt = Math.min((now - last) / 1000, 0.1)

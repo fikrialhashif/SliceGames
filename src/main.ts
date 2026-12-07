@@ -4,6 +4,7 @@ import { loadSettings, saveSettings, type Settings } from './settings'
 import { CALIBRATION_KEY } from './tracking/calibration'
 import type { HandTracker } from './tracking/handTracker'
 import * as overlay from './ui/overlay'
+import { requestAutostart, takeAutostart } from './ui/pauseMenu'
 import { showTitle } from './ui/title'
 import type { TitleBackdrop } from './ui/titleScene'
 
@@ -17,6 +18,13 @@ const storage: Pick<Storage, 'getItem' | 'setItem'> = (() => {
   }
 })()
 const settings: Settings = loadSettings(storage)
+const session: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = (() => {
+  try {
+    return sessionStorage
+  } catch {
+    return { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+  }
+})()
 
 /** AudioContext must be created from a click or key (browser autoplay rules). */
 function ensureSound(): void {
@@ -24,6 +32,13 @@ function ensureSound(): void {
   try {
     const ctx = new AudioContext()
     void ctx.resume()
+    // After "Ulangi" the page reloads straight into the game, with no click yet
+    // to unlock audio: the first key or click does it.
+    if (ctx.state === 'suspended') {
+      const unlock = () => void ctx.resume()
+      addEventListener('keydown', unlock, { once: true })
+      addEventListener('pointerdown', unlock, { once: true })
+    }
     sound = new SlashSound(ctx)
     sound.setVolume(settings.volume)
     sound.loadWhoosh(`${import.meta.env.BASE_URL}sfx/blade-slice.mp3`).catch((e) => console.warn('Suara kibasan gagal dimuat, pakai suara sintetis:', e))
@@ -56,7 +71,15 @@ async function start(): Promise<void> {
   }
   try {
     const { startGame } = await gameModule
-    await startGame(cam.video, tracker, sound, settings)
+    await startGame(cam.video, tracker, sound, settings, {
+      saveSettings: (s) => saveSettings(storage, s),
+      // A fresh page is the cleanest reset of the 3D world, physics and tracker.
+      toTitle: () => location.reload(),
+      restart: () => {
+        requestAutostart(session)
+        location.reload()
+      },
+    })
   } catch (e) {
     console.error(e)
     overlay.showLoading('Game gagal dimuat (grafis 3D atau physics tidak didukung). Coba Chrome/Edge terbaru lalu muat ulang halaman.')
@@ -65,37 +88,43 @@ async function start(): Promise<void> {
   overlay.hide()
 }
 
-const title = showTitle({
-  settings,
-  onChange: (s) => {
-    saveSettings(storage, s)
-    sound?.setVolume(s.volume)
-    backdrop?.setMap(s.map, s.quality)
-  },
-  onRecalibrate: () => {
-    try {
-      localStorage.removeItem(CALIBRATION_KEY)
-    } catch {
-      /* storage unavailable: the game calibrates anyway */
-    }
-  },
-  onSound: (k) => sound?.menu(k),
-  onFirstInteraction: () => {
-    ensureSound()
-    sound?.startAmbience()
-  },
-  onStart: async () => {
-    sound?.stopAmbience()
-    await title.close()
-    backdrop?.dispose()
-    backdrop = null
-    void start()
-  },
-})
-
-// The live city behind the menu (three.js); the menu works without it if WebGL fails.
-import('./ui/titleScene')
-  .then(({ TitleBackdrop }) => {
-    backdrop = new TitleBackdrop(document.body, settings.map, settings.quality)
+function showMenu(): void {
+    const title = showTitle({
+    settings,
+    onChange: (s) => {
+      saveSettings(storage, s)
+      sound?.setVolume(s.volume)
+      backdrop?.setMap(s.map, s.quality)
+    },
+    onRecalibrate: () => {
+      try {
+        localStorage.removeItem(CALIBRATION_KEY)
+      } catch {
+        /* storage unavailable: the game calibrates anyway */
+      }
+    },
+    onSound: (k) => sound?.menu(k),
+    onFirstInteraction: () => {
+      ensureSound()
+      sound?.startAmbience()
+    },
+    onStart: async () => {
+      sound?.stopAmbience()
+      await title.close()
+      backdrop?.dispose()
+      backdrop = null
+      void start()
+    },
   })
-  .catch((e) => console.warn('Latar menu 3D tidak tersedia:', e))
+
+  // The live city behind the menu (three.js); the menu works without it if WebGL fails.
+  import('./ui/titleScene')
+    .then(({ TitleBackdrop }) => {
+      backdrop = new TitleBackdrop(document.body, settings.map, settings.quality)
+    })
+    .catch((e) => console.warn('Latar menu 3D tidak tersedia:', e))
+}
+
+// "Ulangi" from the in-game menu reloads straight into a new game.
+if (takeAutostart(session)) void start()
+else showMenu()

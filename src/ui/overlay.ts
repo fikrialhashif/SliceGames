@@ -92,7 +92,7 @@ const CSS = `
 .tj-flash.fire{background:radial-gradient(circle at 50% 50%,rgba(255,240,200,0) 35%,rgba(255,150,40,.45) 75%,rgba(255,90,10,.75))}
 .tj-bar{height:6px;margin-top:9px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
 .tj-bar>i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--a),var(--b));transition:width .15s linear}
-.tj-fps{position:fixed;right:16px;top:16px;white-space:pre;line-height:1.4;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#eee;font:12px ui-monospace,monospace;z-index:6}
+.tj-fps{position:fixed;right:16px;top:70px;white-space:pre;line-height:1.4;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#eee;font:12px ui-monospace,monospace;z-index:6}
 .tj-debug{position:fixed;left:18px;bottom:330px;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.65);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
 .tj-cross{position:fixed;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:4;transition:transform .15s ease-out}
 .tj-cross::before{content:'';position:absolute;inset:6px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 8px rgba(0,0,0,.4)}
@@ -142,6 +142,11 @@ function ensureRoot(): HTMLDivElement {
     document.body.appendChild(root)
   }
   return root
+}
+
+/** Add an element to the HUD layer (themed with the map's colours). */
+export function addToHud(el: HTMLElement): void {
+  ensureRoot().appendChild(el)
 }
 
 function showPanel(html: string, button?: { label: string; onClick: () => void }): void {
@@ -492,6 +497,7 @@ export function showHelp(): void {
     ['<kbd>C</kbd>', 'kalibrasi'],
     ['<kbd>B</kbd>', 'efek cahaya'],
     ['<kbd>H</kbd>', 'info'],
+    ['<kbd>Esc</kbd>', 'menu'],
   ]
     .map(([k, t]) => `<span>${k} ${t}</span>`)
     .join('')

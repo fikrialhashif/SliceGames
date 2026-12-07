@@ -107,3 +107,21 @@ test('after a collapse the palm must open again (fresh) to charge a new one', ()
 test('a black hole is summoned after holding the open palm for 4 seconds', () => {
   expect(HOLE_CHARGE_S).toBe(4)
 })
+
+test('pausing mid-charge drops the charge, so it does not fire the moment play resumes', () => {
+  const c = new HoleCaster()
+  c.push('open', 0, true)
+  expect(c.push('open', 1, true).phase).toBe('charging')
+  c.cancelCharge()
+  // Resumed much later with the palm still open: charging starts over.
+  const s = c.push('open', 30, true)
+  expect(s.event).toBeNull()
+  expect(s.progress).toBe(0)
+})
+
+test('pausing keeps an open black hole open', () => {
+  const c = new HoleCaster()
+  for (let t = 0; t <= HOLE_CHARGE_S + 0.1; t += 0.1) c.push('open', t, true)
+  c.cancelCharge()
+  expect(c.push('other', HOLE_CHARGE_S + 1, true).phase).toBe('active')
+})

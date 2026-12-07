@@ -80,3 +80,11 @@ test('sensitivity: a small kick fires only when sensitivity is raised; a big one
   expect(run(new GunTrigger(), normal)).toHaveLength(1)
   expect(run(new GunTrigger(0.5), normal)).toHaveLength(0)
 })
+
+test('sensitivity can be changed mid-game (pause menu)', () => {
+  const small = [...still(10), ...kick(2, 0.065), ...still(20, 0.1, 0.065)]
+  const g = new GunTrigger()
+  expect(run(g, small)).toHaveLength(0)
+  g.setSensitivity(2)
+  expect(run(g, small, 10)).toHaveLength(1)
+})

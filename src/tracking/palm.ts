@@ -81,6 +81,11 @@ export class HoleCaster {
     return { phase: this.phase, progress, event }
   }
 
+  /** Drop a charge in progress (game paused); an open hole stays open. */
+  cancelCharge(): void {
+    if (this.phase === 'charging') this.phase = 'idle'
+  }
+
   /** Forget an active hole (e.g. it was removed by other means). */
   reset(): void {
     this.phase = 'idle'

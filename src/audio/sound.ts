@@ -316,6 +316,11 @@ export class SlashSound {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   }
 
+  /** Freeze every sound while the game is paused (and carry on where it was). */
+  setPaused(on: boolean): void {
+    void (on ? this.ctx.suspend() : this.ctx.resume())
+  }
+
   setMuted(m: boolean): void {
     this.muted = m
     this.out.gain.setTargetAtTime(outputGain(this.volume, m), this.ctx.currentTime, 0.02)

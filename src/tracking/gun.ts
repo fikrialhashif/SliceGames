@@ -34,11 +34,15 @@ type Sample = { p: Vec2; t: number }
 export class GunTrigger {
   private trail: Sample[] = []
   private cooldownUntil = -Infinity
-  private readonly minRise: number
-  private readonly minSpeed: number
+  private minRise = GUN_KICK_MIN
+  private minSpeed = GUN_KICK_SPEED
 
   /** `sensitivity` > 1 lets a smaller, slower kick fire; < 1 needs a bigger one. */
   constructor(sensitivity = 1) {
+    this.setSensitivity(sensitivity)
+  }
+
+  setSensitivity(sensitivity: number): void {
     this.minRise = GUN_KICK_MIN / sensitivity
     this.minSpeed = GUN_KICK_SPEED / sensitivity
   }

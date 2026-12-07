@@ -1,0 +1,190 @@
+import { SENSITIVITY_MAX, SENSITIVITY_MIN } from '../settings'
+
+/** What Esc does in game: close the menu, skip a running calibration, or open the menu. */
+export function escapeAction(paused: boolean, calibrating: boolean): 'resume' | 'skip-calibration' | 'pause' {
+  if (paused) return 'resume'
+  return calibrating ? 'skip-calibration' : 'pause'
+}
+
+type FlagStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+const AUTOSTART_KEY = 'tebas-jari.autostart'
+
+/** "Ulangi": the next page load goes straight into a fresh game, skipping the title once. */
+export function requestAutostart(s: FlagStore): void {
+  try {
+    s.setItem(AUTOSTART_KEY, '1')
+  } catch {
+    /* storage unavailable: the reload shows the title instead */
+  }
+}
+
+/** True once after requestAutostart (and clears the request). */
+export function takeAutostart(s: FlagStore): boolean {
+  try {
+    const on = s.getItem(AUTOSTART_KEY) === '1'
+    if (on) s.removeItem(AUTOSTART_KEY)
+    return on
+  } catch {
+    return false
+  }
+}
+
+const CSS = `
+.tj-gear{position:fixed;right:16px;top:16px;z-index:8;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);color:var(--ink);cursor:pointer;transition:transform .2s,border-color .2s}
+.tj-gear[hidden]{display:none}
+.tj-gear:hover{border-color:var(--a);transform:rotate(30deg)}
+.tj-gear:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tj-gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tj-pause{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:rgba(8,7,18,.62);backdrop-filter:blur(6px);animation:tj-fade .18s ease-out both}
+.tj-pause-card{width:min(400px,92vw);max-height:calc(100vh - 24px);overflow:auto;padding:22px 26px 18px;border-radius:18px;background:rgba(16,13,32,.94);border:1px solid var(--line);border-top:3px solid var(--a);box-shadow:0 24px 60px -20px rgba(0,0,0,.8);color:var(--ink);font:15px/1.4 system-ui,'Segoe UI',sans-serif}
+.tj-pause-card h2{margin:0;font:900 26px/1.1 system-ui,sans-serif;letter-spacing:.02em}
+.tj-pause-card .sub{margin:4px 0 16px;color:var(--mute);font-size:13px}
+.tj-pause-card .tj-btn{width:100%;margin:0 0 18px}
+.tj-pause-sec{margin:0 0 8px;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.tj-pause-row{margin:0 0 14px}
+.tj-pause-row label{display:flex;justify-content:space-between;font-weight:650;margin-bottom:6px}
+.tj-pause-row output{color:var(--a);font-variant-numeric:tabular-nums}
+.tj-pause-row input{width:100%;accent-color:var(--a)}
+.tj-pause-row p{margin:4px 0 0;color:var(--mute);font-size:12px}
+.tj-pause-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 14px}
+.tj-pause-act{padding:10px 8px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--ink);font:700 13.5px system-ui,sans-serif;cursor:pointer;transition:border-color .2s,background .2s}
+.tj-pause-act:hover{border-color:var(--a);background:rgba(255,255,255,.12)}
+.tj-pause-act:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tj-pause-act.quit{grid-column:1/-1;border-color:rgba(255,77,94,.45);color:#ffb3bb}
+.tj-pause-act.quit:hover{border-color:var(--bad);background:rgba(255,77,94,.14)}
+.tj-pause-act.sure{border-color:var(--bad);background:rgba(255,77,94,.22);color:#fff}
+.tj-pause-foot{margin:0;text-align:center;color:var(--mute);font-size:12px}
+.tj-pause-foot kbd{display:inline-grid;place-items:center;min-width:26px;height:18px;padding:0 4px;border-radius:5px;background:rgba(255,255,255,.12);color:var(--ink);font:700 10.5px system-ui,sans-serif}
+@keyframes tj-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.tj-pause{animation:none}.tj-gear[hidden]{display:none}
+.tj-gear:hover{transform:none}}
+`
+
+const GEAR =
+  '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
+
+export interface PauseMenuOptions {
+  volume: number
+  sensitivity: number
+  onOpen: () => void
+  onClose: () => void
+  onVolume: (v: number) => void
+  onSensitivity: (s: number) => void
+  onRecalibrate: () => void
+  onRestart: () => void
+  onQuit: () => void
+}
+
+/** In-game settings: a gear button (top right) that pauses the game and opens a small menu. */
+export class PauseMenu {
+  private panel: HTMLDivElement | null = null
+  private readonly gear: HTMLButtonElement
+  private readonly mount: (el: HTMLElement) => void
+  private readonly opts: PauseMenuOptions
+  private volume: number
+  private sensitivity: number
+
+  /** `mount` adds an element to the HUD layer. */
+  constructor(mount: (el: HTMLElement) => void, opts: PauseMenuOptions) {
+    this.mount = mount
+    this.opts = opts
+    this.volume = opts.volume
+    this.sensitivity = opts.sensitivity
+    const style = document.createElement('style')
+    style.textContent = CSS
+    document.head.appendChild(style)
+    this.gear = document.createElement('button')
+    this.gear.className = 'tj-gear'
+    this.gear.innerHTML = GEAR
+    this.gear.setAttribute('aria-label', 'Pengaturan (Esc)')
+    this.gear.title = 'Pengaturan (Esc)'
+    this.gear.addEventListener('click', () => this.open())
+    mount(this.gear)
+  }
+
+  get isOpen(): boolean {
+    return this.panel !== null
+  }
+
+  open(): void {
+    if (this.panel) return
+    const vol = Math.round(this.volume * 100)
+    const sens = Math.round(this.sensitivity * 100)
+    const p = document.createElement('div')
+    p.className = 'tj-pause'
+    p.innerHTML = `<div class="tj-pause-card" role="dialog" aria-modal="true" aria-labelledby="tj-pause-title">
+  <h2 id="tj-pause-title">Jeda</h2>
+  <p class="sub">Game berhenti sementara.</p>
+  <button class="tj-btn" data-resume>Lanjutkan</button>
+  <p class="tj-pause-sec">Pengaturan</p>
+  <div class="tj-pause-row"><label for="tj-p-vol">Volume suara <output>${vol}%</output></label>
+    <input id="tj-p-vol" type="range" min="0" max="100" step="5" value="${vol}"></div>
+  <div class="tj-pause-row"><label for="tj-p-sens">Sensitivitas gestur <output>${sens}%</output></label>
+    <input id="tj-p-sens" type="range" min="${SENSITIVITY_MIN * 100}" max="${SENSITIVITY_MAX * 100}" step="10" value="${sens}">
+    <p>Lebih tinggi = hentakan tembak kecil sudah terhitung.</p></div>
+  <div class="tj-pause-acts">
+    <button class="tj-pause-act" data-recal>Kalibrasi ulang</button>
+    <button class="tj-pause-act" data-restart>Ulangi kota</button>
+    <button class="tj-pause-act quit" data-quit>Kembali ke Menu Utama</button>
+  </div>
+  <p class="tj-pause-foot"><kbd>Esc</kbd> untuk lanjut</p>
+</div>`
+    const volIn = p.querySelector<HTMLInputElement>('#tj-p-vol')!
+    volIn.addEventListener('input', () => {
+      this.volume = Number(volIn.value) / 100
+      volIn.previousElementSibling!.querySelector('output')!.textContent = `${volIn.value}%`
+      this.opts.onVolume(this.volume)
+    })
+    const sensIn = p.querySelector<HTMLInputElement>('#tj-p-sens')!
+    sensIn.addEventListener('input', () => {
+      this.sensitivity = Number(sensIn.value) / 100
+      sensIn.previousElementSibling!.querySelector('output')!.textContent = `${sensIn.value}%`
+      this.opts.onSensitivity(this.sensitivity)
+    })
+    p.querySelector('[data-resume]')!.addEventListener('click', () => this.close())
+    p.querySelector('[data-recal]')!.addEventListener('click', () => {
+      this.close()
+      this.opts.onRecalibrate()
+    })
+    confirmTwice(p.querySelector('[data-restart]')!, 'Yakin? Kota diulang', () => this.opts.onRestart())
+    confirmTwice(p.querySelector('[data-quit]')!, 'Yakin? Klik lagi untuk keluar', () => this.opts.onQuit())
+    // Clicking the dimmed backdrop also resumes.
+    p.addEventListener('click', (e) => {
+      if (e.target === p) this.close()
+    })
+    this.panel = p
+    this.mount(p)
+    this.gear.hidden = true
+    this.opts.onOpen()
+    queueMicrotask(() => p.querySelector<HTMLButtonElement>('[data-resume]')?.focus())
+  }
+
+  close(): void {
+    if (!this.panel) return
+    this.panel.remove()
+    this.panel = null
+    this.gear.hidden = false
+    this.opts.onClose()
+    // Keep keyboard focus off the menu so game keys work at once.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  }
+}
+
+/** Leaving or restarting loses the broken city: the first click asks, a second one within 3 s confirms. */
+function confirmTwice(b: HTMLButtonElement, ask: string, act: () => void): void {
+  const label = b.textContent
+  let timer = 0
+  b.addEventListener('click', () => {
+    if (b.classList.contains('sure')) {
+      clearTimeout(timer)
+      act()
+      return
+    }
+    b.classList.add('sure')
+    b.textContent = ask
+    timer = window.setTimeout(() => {
+      b.classList.remove('sure')
+      b.textContent = label
+    }, 3000)
+  })
+}
