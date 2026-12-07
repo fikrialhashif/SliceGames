@@ -27,6 +27,8 @@ import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
 
 const CITY_SEED = 1337
+/** Minimum time (s) between two ground-impact rumbles (a bigger piece may cut in). */
+const RUMBLE_GAP_S = 0.35
 const PLAYER_RADIUS = 0.4
 const SKY_TOP = 0x8cc0ec
 const HAZE = 0xcfe0ea
@@ -63,6 +65,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const objects = generateCity(CITY_SEED, scene)
   for (const o of objects) if (o.cuttable) physics.addStatic(o.mesh)
   const impacts = new ImpactWatcher<THREE.Mesh>()
+  let lastRumble = -Infinity
+  let rumbleSpan = 0
   const world: SliceWorld = {
     scene,
     physics,
@@ -197,7 +201,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
           cuts++
           obstacles = obstacleBoxes(world.objects)
           sound?.hit(cut)
-          sound?.collapse(biggest)
           shake.kick(Math.min(1, 0.4 + biggest / 60))
         }
         overlay.addSlash(swipe.from, swipe.to, now)
@@ -227,6 +230,12 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       const span = Math.max(boxSize.x, boxSize.y, boxSize.z)
       dust.spawn(boxCenter.setY(Math.max(0, box.min.y)), Math.min(10, 4 + Math.round(span)), Math.min(6, 0.6 + span * 0.35))
       if (span > 8) shake.kick(Math.min(0.6, span / 40))
+      // One rumble at a time: a toppling tower hits several times in a row.
+      if (t - lastRumble > RUMBLE_GAP_S || span > rumbleSpan * 1.5) {
+        sound?.collapse(span * Math.min(1, hitSpeed / 8))
+        lastRumble = t
+        rumbleSpan = span
+      }
     }
     world.pieces.update(t)
     debris.update(dt)

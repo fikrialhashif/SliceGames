@@ -1,40 +1,93 @@
-// Synthesised samurai-slash sounds with Web Audio (no audio files).
+// Synthesised blade sounds with Web Audio (no audio files): a bright airy
+// swing, a sharp crack when the blade bites, and a crumbling rumble when a
+// piece hits the ground.
 
 import { SWIPE_MIN_SPEED } from '../config'
 
-export type SlashParams = { gain: number; duration: number; sweepFrom: number; sweepTo: number }
+type LayerBase = { freqFrom: number; freqTo: number; gain: number; delay: number; attack: number; decay: number }
+/** Filtered noise; the filter sweeps freqFrom → freqTo over attack + decay. */
+export type NoiseLayer = LayerBase & { source: 'noise'; filter: BiquadFilterType; q: number }
+/** Sine whose pitch glides freqFrom → freqTo (only used for deep sub-bass). */
+export type ToneLayer = LayerBase & { source: 'sine' }
+export type SoundLayer = NoiseLayer | ToneLayer
 
-/** Whoosh shape from swipe speed (NDC/s): faster → louder, shorter, brighter. */
-export function slashParams(speed: number): SlashParams {
+/** Time (s) at which a layer has died away. */
+export const layerEnd = (l: SoundLayer): number => l.delay + l.attack + l.decay
+
+const noise = (filter: BiquadFilterType, freqFrom: number, freqTo: number, q: number, gain: number, delay: number, attack: number, decay: number): NoiseLayer => ({
+  source: 'noise',
+  filter,
+  freqFrom,
+  freqTo,
+  q,
+  gain,
+  delay,
+  attack,
+  decay,
+})
+
+/** 0 at the slowest swipe, 1 at a very fast one. */
+function speedK(speed: number): number {
   const s = Number.isFinite(speed) ? speed : SWIPE_MIN_SPEED
-  const k = Math.min(1, Math.max(0, (s - SWIPE_MIN_SPEED) / 10))
-  return { gain: 0.45 + 0.5 * k, duration: 0.22 - 0.1 * k, sweepFrom: 5000 + 4000 * k, sweepTo: 700 }
-}
-
-/** One filtered-noise layer of a sound: filter sweeps freqFrom → freqTo over attack+decay. */
-export type NoiseLayer = {
-  source: 'noise'
-  filter: BiquadFilterType
-  freqFrom: number
-  freqTo: number
-  q: number
-  gain: number
-  delay: number
-  attack: number
-  decay: number
+  return Math.min(1, Math.max(0, (s - SWIPE_MIN_SPEED) / 10))
 }
 
 /**
- * Blade cutting through an object: a crisp, very short high "shhk" (edge
- * biting in), a quick tearing tail, and a soft low thump for weight.
- * Noise only — tonal partials ring like swords clashing.
+ * Blade swing: a glittering high hiss on top of an airy body that rises then
+ * falls, about 0.3–0.4 s. Faster swings are louder, brighter and shorter.
+ */
+export function whooshLayers(speed: number): NoiseLayer[] {
+  const k = speedK(speed)
+  const len = 0.4 - 0.08 * k
+  const g = 0.55 + 0.45 * k
+  return [
+    noise('highpass', 7000, 9000 + 3000 * k, 0.7, 0.4 * g, 0, len * 0.3, len * 0.7),
+    noise('bandpass', 1400, 4200 + 1800 * k, 1.3, 0.6 * g, 0, len * 0.35, len * 0.35),
+    noise('bandpass', 4000 + 1500 * k, 900, 1.1, 0.45 * g, len * 0.35, len * 0.05, len * 0.6),
+  ]
+}
+
+/**
+ * Blade through an object: a sharp "krak" of a few very short splintering
+ * bursts, a short tearing tail and a soft low thump for weight. Noise only:
+ * tonal partials ring like swords clashing.
  */
 export function sliceLayers(count: number): NoiseLayer[] {
   const k = Math.min(1, 0.6 + 0.1 * Math.max(1, count))
   return [
-    { source: 'noise', filter: 'highpass', freqFrom: 3500, freqTo: 7000, q: 0.7, gain: 0.9 * k, delay: 0, attack: 0.003, decay: 0.07 },
-    { source: 'noise', filter: 'bandpass', freqFrom: 5200, freqTo: 2400, q: 1.1, gain: 0.55 * k, delay: 0.025, attack: 0.01, decay: 0.12 },
-    { source: 'noise', filter: 'lowpass', freqFrom: 260, freqTo: 140, q: 0.8, gain: 0.7 * k, delay: 0.01, attack: 0.004, decay: 0.12 },
+    noise('highpass', 1500, 2500, 0.7, 1.0 * k, 0, 0.001, 0.035),
+    noise('bandpass', 3200, 1800, 0.9, 0.7 * k, 0.017, 0.001, 0.03),
+    noise('bandpass', 2400, 1400, 0.9, 0.45 * k, 0.041, 0.001, 0.025),
+    noise('bandpass', 5200, 2400, 1.1, 0.45 * k, 0.02, 0.01, 0.12),
+    noise('lowpass', 260, 140, 0.8, 0.75 * k, 0, 0.004, 0.14),
+  ]
+}
+
+/** Crumble burst times (fraction of the rumble length) and relative levels. */
+const CRUMBS: [number, number][] = [
+  [0.05, 1],
+  [0.16, 0.7],
+  [0.27, 0.85],
+  [0.4, 0.55],
+  [0.52, 0.6],
+  [0.66, 0.4],
+  [0.8, 0.3],
+]
+
+/**
+ * A piece slamming down: a deep sub-bass drop, a low rolling rumble of about
+ * 1–1.6 s, and crumbling bursts spread over it. Bigger pieces are louder and longer.
+ */
+export function collapseLayers(size: number): SoundLayer[] {
+  const s = Number.isFinite(size) ? Math.max(0, size) : 0
+  const k = Math.min(1, 0.25 + s / 30)
+  const len = 0.8 + 0.8 * k
+  const sub: ToneLayer = { source: 'sine', freqFrom: 70, freqTo: 32, gain: 0.75 * k, delay: 0, attack: 0.015, decay: len * 0.7 }
+  return [
+    sub,
+    noise('lowpass', 600, 120, 0.7, 0.7 * k, 0, 0.04, len),
+    noise('bandpass', 300, 150, 0.8, 0.5 * k, 0.05, 0.1, len * 0.8),
+    ...CRUMBS.map(([at, lvl], i) => noise('bandpass', 1300 - i * 90, 700 - i * 50, 1.0, 0.45 * k * lvl, at * len, 0.004, 0.09)),
   ]
 }
 
@@ -52,7 +105,7 @@ export class SlashSound {
     this.out = ctx.createGain()
     this.out.gain.value = 0.8
     this.out.connect(comp)
-    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const d = this.noise.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   }
@@ -64,60 +117,48 @@ export class SlashSound {
 
   /** Air whoosh of the blade, on every swipe. */
   whoosh(speed: number): void {
-    const p = slashParams(speed)
-    const t = this.ctx.currentTime
-    const src = this.ctx.createBufferSource()
-    src.buffer = this.noise
-    const bp = this.ctx.createBiquadFilter()
-    bp.type = 'bandpass'
-    bp.Q.value = 2.2
-    bp.frequency.setValueAtTime(p.sweepTo * 2, t)
-    bp.frequency.exponentialRampToValueAtTime(p.sweepFrom, t + p.duration * 0.3)
-    bp.frequency.exponentialRampToValueAtTime(p.sweepTo, t + p.duration)
-    const g = this.envelope(t, p.gain, p.duration * 0.3, p.duration * 0.7)
-    src.connect(bp).connect(g).connect(this.out)
-    src.start(t, Math.random() * 0.5)
-    src.stop(t + p.duration + 0.05)
+    this.play(whooshLayers(speed))
   }
 
-  /** Crisp blade-through-object "shhk" when the blade cuts something. */
+  /** Sharp crack when the blade cuts something. */
   hit(count: number): void {
-    for (const l of sliceLayers(count)) this.playNoise(l)
+    this.play(sliceLayers(count))
   }
 
-  private playNoise(l: NoiseLayer): void {
-    const t = this.ctx.currentTime + l.delay
+  /** Rumble of a piece (`size` m) hitting the ground, after `delay` seconds. */
+  collapse(size: number, delay = 0): void {
+    this.play(collapseLayers(size), delay)
+  }
+
+  private play(layers: SoundLayer[], delay = 0): void {
+    for (const l of layers) this.playLayer(l, delay)
+  }
+
+  private playLayer(l: SoundLayer, delay: number): void {
+    const t = this.ctx.currentTime + delay + l.delay
+    const dur = l.attack + l.decay
+    const env = this.envelope(t, l.gain, l.attack, l.decay)
+    env.connect(this.out)
+    if (l.source === 'sine') {
+      const o = this.ctx.createOscillator()
+      o.type = 'sine'
+      o.frequency.setValueAtTime(l.freqFrom, t)
+      o.frequency.exponentialRampToValueAtTime(l.freqTo, t + dur)
+      o.connect(env)
+      o.start(t)
+      o.stop(t + dur + 0.05)
+      return
+    }
     const src = this.ctx.createBufferSource()
     src.buffer = this.noise
     const f = this.ctx.createBiquadFilter()
     f.type = l.filter
     f.Q.value = l.q
     f.frequency.setValueAtTime(l.freqFrom, t)
-    f.frequency.exponentialRampToValueAtTime(l.freqTo, t + l.attack + l.decay)
-    src.connect(f).connect(this.envelope(t, l.gain, l.attack, l.decay)).connect(this.out)
-    src.start(t, Math.random() * 0.5)
-    src.stop(t + l.attack + l.decay + 0.05)
-  }
-
-  /** Low rumble of a falling piece, after `delay` seconds. */
-  collapse(size: number, delay = 0.5): void {
-    const t = this.ctx.currentTime + delay
-    const level = Math.min(1, 0.3 + size * 0.02)
-    const o = this.ctx.createOscillator()
-    o.type = 'sine'
-    o.frequency.setValueAtTime(75, t)
-    o.frequency.exponentialRampToValueAtTime(38, t + 0.6)
-    o.connect(this.envelope(t, level * 0.7, 0.01, 0.7)).connect(this.out)
-    o.start(t)
-    o.stop(t + 0.8)
-    const src = this.ctx.createBufferSource()
-    src.buffer = this.noise
-    const lp = this.ctx.createBiquadFilter()
-    lp.type = 'lowpass'
-    lp.frequency.value = 400
-    src.connect(lp).connect(this.envelope(t, level * 0.5, 0.01, 0.6)).connect(this.out)
-    src.start(t)
-    src.stop(t + 0.7)
+    f.frequency.exponentialRampToValueAtTime(l.freqTo, t + dur)
+    src.connect(f).connect(env)
+    src.start(t, Math.random() * Math.max(0, this.noise.duration - dur - 0.1))
+    src.stop(t + dur + 0.05)
   }
 
   private envelope(t: number, peak: number, attack: number, decay: number): GainNode {

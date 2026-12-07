@@ -1,40 +1,66 @@
 import { expect, test } from 'vitest'
-import { slashParams, sliceLayers } from '../../src/audio/sound'
+import { collapseLayers, layerEnd, sliceLayers, whooshLayers, type SoundLayer } from '../../src/audio/sound'
 
-test('faster swipes are louder and snappier', () => {
-  const slow = slashParams(2)
-  const fast = slashParams(12)
-  expect(fast.gain).toBeGreaterThan(slow.gain)
-  expect(fast.duration).toBeLessThan(slow.duration)
-  expect(fast.sweepFrom).toBeGreaterThan(slow.sweepFrom)
+const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
+const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
+
+test('the swing is a bright, airy hiss of about a third of a second', () => {
+  for (const v of [2, 6, 12]) {
+    const w = whooshLayers(v)
+    expect(end(w)).toBeGreaterThan(0.28)
+    expect(end(w)).toBeLessThan(0.45)
+    for (const l of w) expect(l.source).toBe('noise')
+    expect(Math.max(...w.map((l) => Math.max(l.freqFrom, l.freqTo)))).toBeGreaterThanOrEqual(9000)
+  }
 })
 
-test('parameters stay in a safe range for any speed', () => {
-  for (const v of [0, 1, 5, 50, 1000, Number.NaN]) {
-    const p = slashParams(v)
-    expect(p.gain).toBeGreaterThan(0)
-    expect(p.gain).toBeLessThanOrEqual(1)
-    expect(p.duration).toBeGreaterThanOrEqual(0.08)
-    expect(p.duration).toBeLessThanOrEqual(0.3)
+test('faster swings are louder and a little snappier', () => {
+  expect(loud(whooshLayers(12))).toBeGreaterThan(loud(whooshLayers(2)))
+  expect(end(whooshLayers(12))).toBeLessThanOrEqual(end(whooshLayers(2)))
+})
+
+test('whoosh stays safe for any speed', () => {
+  for (const v of [0, 1, 50, 1000, Number.NaN]) {
+    const w = whooshLayers(v)
+    for (const l of w) {
+      expect(l.gain).toBeGreaterThan(0)
+      expect(l.gain).toBeLessThanOrEqual(1)
+    }
+    expect(end(w)).toBeLessThan(0.5)
   }
+})
+
+test('a hit starts with a sharp crack made of a few very short bursts', () => {
+  const h = sliceLayers(1)
+  const bursts = h.filter((l) => l.attack <= 0.002 && l.attack + l.decay < 0.08)
+  expect(bursts.length).toBeGreaterThanOrEqual(2)
+  expect(new Set(bursts.map((l) => l.delay)).size).toBeGreaterThanOrEqual(2)
+  expect(Math.min(...bursts.map((l) => l.delay))).toBe(0)
 })
 
 test('a slice hit is made only of filtered noise (no ringing tones that sound like a sword clash)', () => {
-  for (const n of [1, 3, 5]) {
-    const layers = sliceLayers(n)
-    expect(layers.length).toBeGreaterThan(0)
-    for (const l of layers) expect(l.source).toBe('noise')
-  }
-})
-
-test('the bright part of a slice is short and crisp', () => {
-  const bright = sliceLayers(1).filter((l) => l.filter === 'highpass' || (l.filter === 'bandpass' && l.freqFrom > 2000))
-  expect(bright.length).toBeGreaterThan(0)
-  for (const l of bright) expect(l.attack + l.decay).toBeLessThan(0.16)
+  for (const n of [1, 3, 5]) for (const l of sliceLayers(n)) expect(l.source).toBe('noise')
 })
 
 test('more objects cut sound fuller but never clip', () => {
-  const g = (n: number) => sliceLayers(n).reduce((s, l) => s + l.gain, 0)
-  expect(g(4)).toBeGreaterThan(g(1))
+  expect(loud(sliceLayers(4))).toBeGreaterThan(loud(sliceLayers(1)))
   for (const l of sliceLayers(10)) expect(l.gain).toBeLessThanOrEqual(1)
+})
+
+test('a collapse rumbles for over a second, longer and louder for bigger pieces', () => {
+  const big = collapseLayers(30)
+  const small = collapseLayers(2)
+  expect(end(big)).toBeGreaterThanOrEqual(1.3)
+  expect(end(big)).toBeLessThan(2.2)
+  expect(end(big)).toBeGreaterThan(end(small))
+  expect(loud(big)).toBeGreaterThan(loud(small))
+  for (const l of [...big, ...small]) expect(l.gain).toBeLessThanOrEqual(1)
+})
+
+test('a collapse has crumbling bursts spread over time and only deep tones', () => {
+  const c = collapseLayers(20)
+  const crumbs = c.filter((l) => l.source === 'noise' && l.attack + l.decay < 0.2)
+  expect(crumbs.length).toBeGreaterThanOrEqual(4)
+  expect(Math.max(...crumbs.map((l) => l.delay))).toBeGreaterThan(0.5)
+  for (const l of c) if (l.source === 'sine') expect(Math.max(l.freqFrom, l.freqTo)).toBeLessThan(100)
 })
