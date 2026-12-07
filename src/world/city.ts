@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { MapId } from '../settings'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CITY_SIZE, FLOOR_HEIGHT, LOT_MARGIN, ROAD_SPACING, ROAD_WIDTH } from '../config'
 import { benchMesh, carMesh, CAR_SIZE, groundMesh, hydrantMesh, lampMesh, newGroundExtras, parkingPad } from './street'
@@ -26,10 +27,11 @@ export function mulberry32(seed: number): () => number {
   }
 }
 
-const flat = (color: THREE.ColorRepresentation) => new THREE.MeshStandardMaterial({ color, flatShading: true })
+const flat = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color, flatShading: true, ...extra })
 
 const TRUNK = flat(0x7a5230)
-const CROWNS = [0x4f9a4a, 0x3f8a5a, 0x6aa84f].map(flat)
+const CROWNS = [0x4f9a4a, 0x3f8a5a, 0x6aa84f].map((c) => flat(c))
 // Box-shaped surfaces keep their exact face normals (no flatShading): see street.ts.
 const ROOF = new THREE.MeshStandardMaterial({ color: 0x9a978f })
 
@@ -50,6 +52,19 @@ const PALETTE: Record<BuildingStyle, number[]> = {
   apartment: [0xe9dcc5, 0xc98e6f, 0xa9b89a, 0xb5a5b8, 0x9aa8b8, 0xd8b4a0],
 }
 
+/** Night city: dark towers in cool tints; the lit windows and neon do the colouring. */
+const PALETTE_NEON: Record<BuildingStyle, number[]> = {
+  office: [0x8e96b0, 0x7d8aa6, 0x9a8eb0, 0x74849c, 0x8a80a0, 0x768098],
+  ruko: [0x9a8ea8, 0x8a9aa8, 0xa08aa0, 0x8896b0, 0x9c90a0, 0x8a8a9c],
+  apartment: [0x828aa0, 0x8a7f98, 0x7a8898, 0x908aa4, 0x7c8494, 0x887c90],
+}
+/** Neon tube colours: cyan, magenta, violet, amber, lime. */
+export const NEON_COLORS = [0x22e6ff, 0xff2bd6, 0x9b5cff, 0xffa62e, 0x6dff7a]
+const NEON_TUBES = NEON_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2.4 }))
+const ROOF_NEON = new THREE.MeshStandardMaterial({ color: 0x34343f })
+const TRUNK_NEON = flat(0x3a2c30)
+const CROWNS_NEON = [0x1f6a66, 0x2a4f7a, 0x4a2f6a].map((c) => flat(c, { emissive: c, emissiveIntensity: 0.25 }))
+
 type Rgb = [number, number, number]
 interface FacadeLook {
   wall: Rgb
@@ -66,6 +81,19 @@ const LOOKS: Record<BuildingStyle, FacadeLook> = {
   apartment: { wall: [246, 244, 238], glass: [62, 76, 92], win: [0.22, 0.78, 0.35, 0.85], lit: 0.35, sheen: false },
 }
 
+const LOOKS_NEON: Record<BuildingStyle, FacadeLook> = {
+  office: { wall: [70, 74, 92], glass: [26, 34, 52], win: [0.06, 0.94, 0.12, 0.92], lit: 0.45, sheen: true },
+  ruko: { wall: [84, 80, 96], glass: [30, 30, 42], win: [0.25, 0.75, 0.3, 0.82], lit: 0.5, sheen: false },
+  apartment: { wall: [74, 72, 86], glass: [24, 28, 40], win: [0.22, 0.78, 0.35, 0.85], lit: 0.55, sheen: false },
+}
+const NIGHT_GLOW: Rgb[] = [
+  [90, 230, 255],
+  [255, 90, 220],
+  [180, 130, 255],
+  [255, 200, 130],
+  [255, 200, 130],
+]
+
 function tex(data: Uint8Array, size: number): THREE.DataTexture {
   const t = new THREE.DataTexture(data, size, size)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
@@ -79,8 +107,9 @@ function tex(data: Uint8Array, size: number): THREE.DataTexture {
 }
 
 /** Procedural window texture (+ matching glow map of lit windows); no DOM needed. */
-function facadeTextures(style: BuildingStyle, seed: number): { map: THREE.DataTexture; glow: THREE.DataTexture } {
-  const look = LOOKS[style]
+function facadeTextures(style: BuildingStyle, seed: number, theme: MapId = 'senja'): { map: THREE.DataTexture; glow: THREE.DataTexture } {
+  const neon = theme === 'neon'
+  const look = (neon ? LOOKS_NEON : LOOKS)[style]
   const rand = mulberry32(seed)
   const W = FACADE_TILE_BAYS * CELL_PX
   const H = FACADE_TILE_FLOORS * CELL_PX
@@ -100,7 +129,7 @@ function facadeTextures(style: BuildingStyle, seed: number): { map: THREE.DataTe
       const shop = style === 'ruko' && fy === 0
       const [x0, x1, y0, y1] = shop ? [0.08, 0.92, 0.0, 0.78] : look.win
       const lit = rand() < (shop ? 0.6 : look.lit)
-      const warm: Rgb = rand() < 0.7 ? [255, 196, 120] : [255, 232, 190]
+      const warm: Rgb = neon ? NIGHT_GLOW[Math.floor(rand() * NIGHT_GLOW.length)] : rand() < 0.7 ? [255, 196, 120] : [255, 232, 190]
       for (let py = Math.round(y0 * CELL_PX); py < Math.round(y1 * CELL_PX); py++) {
         for (let px = Math.round(x0 * CELL_PX); px < Math.round(x1 * CELL_PX); px++) {
           const x = bx * CELL_PX + px
@@ -114,7 +143,7 @@ function facadeTextures(style: BuildingStyle, seed: number): { map: THREE.DataTe
           if (shop && py % 4 === 0) c = [c[0] + 25, c[1] + 25, c[2] + 25] // rolling-shutter ribs
           // window frame: one pixel lighter rim
           const rim = px === Math.round(x0 * CELL_PX) || py === Math.round(y0 * CELL_PX)
-          if (rim && !look.sheen) c = [180, 180, 176]
+          if (rim && !look.sheen) c = neon ? [110, 110, 130] : [180, 180, 176]
           set(col, x, y, c)
           if (lit && !rim) set(glow, x, y, warm)
         }
@@ -127,19 +156,19 @@ function facadeTextures(style: BuildingStyle, seed: number): { map: THREE.DataTe
 const textureCache = new Map<string, { map: THREE.DataTexture; glow: THREE.DataTexture }>()
 const facadeCache = new Map<string, THREE.MeshStandardMaterial>()
 
-function facadeMaterial(style: BuildingStyle, colorIdx: number, variant: number): THREE.MeshStandardMaterial {
-  const key = `${style}:${colorIdx}:${variant}`
+function facadeMaterial(style: BuildingStyle, colorIdx: number, variant: number, theme: MapId = 'senja'): THREE.MeshStandardMaterial {
+  const key = `${theme}:${style}:${colorIdx}:${variant}`
   let m = facadeCache.get(key)
   if (!m) {
-    const tkey = `${style}:${variant}`
+    const tkey = `${theme}:${style}:${variant}`
     let t = textureCache.get(tkey)
-    if (!t) textureCache.set(tkey, (t = facadeTextures(style, 101 + variant * 7919 + style.length * 31)))
+    if (!t) textureCache.set(tkey, (t = facadeTextures(style, 101 + variant * 7919 + style.length * 31, theme)))
     m = new THREE.MeshStandardMaterial({
-      color: PALETTE[style][colorIdx],
+      color: (theme === 'neon' ? PALETTE_NEON : PALETTE)[style][colorIdx],
       map: t.map,
       emissive: 0xffffff,
       emissiveMap: t.glow,
-      emissiveIntensity: 0.85,
+      emissiveIntensity: theme === 'neon' ? 1.25 : 0.85,
       roughness: style === 'office' ? 0.45 : 0.85,
       metalness: style === 'office' ? 0.15 : 0,
     })
@@ -241,15 +270,96 @@ function roofParts(
   return parts
 }
 
-/** One closed mesh: facade walls (group 0) + roof and details (group 1). */
-function buildingMesh(style: BuildingStyle, floors: number, w: number, d: number, rand: () => number, front: number): THREE.Mesh {
+/** Neon tubes on a w×h×d block: up the four corners, round the roof edge, and a band every few floors. */
+function neonTrim(w: number, h: number, d: number, floors: number, rand: () => number): THREE.BufferGeometry {
+  const t = 0.14
+  const o = 0.05 // proud of the wall
+  const parts: THREE.BufferGeometry[] = []
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(slab(t, h - 0.2, t, sx * (w / 2 + o), 0.1, sz * (d / 2 + o)))
+  const bands = [h - 0.45]
+  const every = 3 + Math.floor(rand() * 3)
+  for (let f = every; f < floors - 1; f += every) bands.push(f * FLOOR_HEIGHT - 0.1)
+  for (const y of bands) {
+    parts.push(slab(w + 2 * o + t, t, t, 0, y, d / 2 + o), slab(w + 2 * o + t, t, t, 0, y, -d / 2 - o))
+    parts.push(slab(t, t, d + 2 * o, w / 2 + o, y, 0), slab(t, t, d + 2 * o, -w / 2 - o, y, 0))
+  }
+  return mergeGeometries(parts)!
+}
+
+const SIGN_W = 24
+const SIGN_H = 48
+let signTextures: { map: THREE.DataTexture; glow: THREE.DataTexture }[] | null = null
+/** Billboard faces: blocky made-up glyphs and bars in one neon colour on black (no DOM). */
+function signMaterials(): THREE.MeshStandardMaterial[] {
+  if (!signTextures) {
+    signTextures = NEON_COLORS.map((c, k) => {
+      const rand = mulberry32(900 + k * 37)
+      const col = new THREE.Color(c)
+      const rgb: Rgb = [col.r * 255, col.g * 255, col.b * 255]
+      const size = SIGN_H
+      const map = new Uint8Array(size * size * 4)
+      const glow = new Uint8Array(size * size * 4)
+      for (let i = 0; i < size * size; i++) map.set([12, 10, 18, 255], i * 4), glow.set([0, 0, 0, 255], i * 4)
+      const px = (x: number, y: number) => {
+        if (x < 0 || y < 0 || x >= SIGN_W || y >= size) return
+        map.set([rgb[0], rgb[1], rgb[2], 255], (y * size + x) * 4)
+        glow.set([rgb[0], rgb[1], rgb[2], 255], (y * size + x) * 4)
+      }
+      // frame
+      for (let x = 1; x < SIGN_W - 1; x++) px(x, 1), px(x, size - 2)
+      for (let y = 1; y < size - 1; y++) px(1, y), px(SIGN_W - 2, y)
+      // a column of 4×4-cell glyphs, each a random stroke pattern
+      for (let gy = 4; gy + 8 < size - 3; gy += 10) {
+        for (let k = 0; k < 6; k++) {
+          const x0 = 5 + Math.floor(rand() * 3) * 5
+          const y0 = gy + Math.floor(rand() * 3) * 3
+          const horiz = rand() < 0.5
+          for (let i = 0; i < 6; i++) px(horiz ? x0 + i : x0, horiz ? y0 : y0 + i)
+        }
+      }
+      return { map: tex(map, size), glow: tex(glow, size) }
+    })
+  }
+  return signTextures.map((t) => new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 1.6 }))
+}
+let signMats: THREE.MeshStandardMaterial[] | null = null
+
+/** Vertical billboard standing off the front face, UVs spanning the whole sign. */
+function billboard(w: number, h: number, d: number, front: number, rand: () => number): THREE.BufferGeometry {
+  const sh = Math.min(h * 0.45, 6 + rand() * 6)
+  const sw = Math.min(w * 0.35, sh / 2)
+  const y = h - sh - 1.2 - rand() * Math.max(0, h * 0.3)
+  const x = (rand() * 2 - 1) * (w / 2 - sw / 2 - 0.6)
+  return new THREE.BoxGeometry(sw, sh, 0.3).translate(x, Math.max(FLOOR_HEIGHT + 0.5, y) + sh / 2, front * (d / 2 + 0.35)).toNonIndexed()
+}
+
+/**
+ * One closed mesh: facade walls (group 0) + roof and details (group 1).
+ * Neon city: + neon tubes (group 2) and on some towers a glowing billboard (group 3).
+ */
+function buildingMesh(style: BuildingStyle, floors: number, w: number, d: number, rand: () => number, front: number, theme: MapId = 'senja'): THREE.Mesh {
   const h = floors * FLOOR_HEIGHT
   const chimney = new THREE.Vector3(NaN, 0, 0)
   const roof = mergeGeometries(roofParts(style, w, h, d, rand, front, chimney))!
-  const geo = mergeGeometries([facadeWalls(w, h, d), roof], true)!
+  const neon = theme === 'neon'
+  const parts = [facadeWalls(w, h, d), roof]
   const colorIdx = Math.floor(rand() * PALETTE[style].length)
   const variant = Math.floor(rand() * FACADE_VARIANTS)
-  const m = new THREE.Mesh(geo, [facadeMaterial(style, colorIdx, variant), ROOF])
+  const materials: THREE.Material[] = [facadeMaterial(style, colorIdx, variant, theme), neon ? ROOF_NEON : ROOF]
+  let sign = false
+  if (neon) {
+    parts.push(neonTrim(w, h, d, floors, rand))
+    materials.push(NEON_TUBES[Math.floor(rand() * NEON_TUBES.length)])
+    if (floors >= 4 && rand() < 0.55) {
+      signMats ??= signMaterials()
+      parts.push(billboard(w, h, d, front, rand))
+      materials.push(signMats[Math.floor(rand() * signMats.length)])
+      sign = true
+    }
+  }
+  const geo = mergeGeometries(parts.map(nonIdx), true)!
+  const m = new THREE.Mesh(geo, materials)
+  if (sign) m.userData.sign = true
   m.userData.style = style
   m.userData.floors = floors
   if (!Number.isNaN(chimney.x)) m.userData.chimney = chimney // mesh-local top of the chimney
@@ -271,7 +381,7 @@ function icoCrown(r: number, crownH: number): THREE.BufferGeometry {
   return g.translate(0, -(b.min.y + b.max.y) / 2, 0).scale(r, crownH / (b.max.y - b.min.y), r)
 }
 
-function treeMesh(rand: () => number): THREE.Mesh {
+function treeMesh(rand: () => number, theme: MapId = 'senja'): THREE.Mesh {
   const h = 3 + rand() * 5
   const trunkH = h * 0.35
   const crownH = h - trunkH
@@ -281,7 +391,8 @@ function treeMesh(rand: () => number): THREE.Mesh {
     rand() < 0.5
       ? new THREE.ConeGeometry(r, crownH, 7).translate(0, trunkH + crownH / 2, 0).toNonIndexed()
       : icoCrown(r, crownH).translate(0, trunkH + crownH / 2, 0)
-  return new THREE.Mesh(mergeGeometries([trunk, crown], true)!, [TRUNK, CROWNS[Math.floor(rand() * CROWNS.length)]])
+  const crowns = theme === 'neon' ? CROWNS_NEON : CROWNS
+  return new THREE.Mesh(mergeGeometries([trunk, crown], true)!, [theme === 'neon' ? TRUNK_NEON : TRUNK, crowns[Math.floor(rand() * crowns.length)]])
 }
 
 /**
@@ -289,7 +400,7 @@ function treeMesh(rand: () => number): THREE.Mesh {
  * Returns every object; the first is the (non-cuttable) ground with roads.
  * Buildings: 3–8 floors. Apartments: 9–15 floors, darker. Trees: 3–8 m.
  */
-export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
+export function generateCity(seed: number, scene: THREE.Scene, theme: MapId = 'senja'): Cuttable[] {
   const rand = mulberry32(seed)
   const out: Cuttable[] = []
   const roads = roadCentres()
@@ -320,14 +431,14 @@ export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
             const floors = ruko ? 3 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 6)
             const w = lot * (ruko ? 0.8 + rand() * 0.1 : 0.6 + rand() * 0.3)
             const d = lot * (ruko ? 0.55 + rand() * 0.15 : 0.6 + rand() * 0.3)
-            const m = buildingMesh(ruko ? 'ruko' : 'office', floors, w, d, rand, sj === 0 ? -1 : 1)
+            const m = buildingMesh(ruko ? 'ruko' : 'office', floors, w, d, rand, sj === 0 ? -1 : 1, theme)
             m.position.set(cx, 0, cz)
             place(scene, out, m, 'building', true)
           } else if (roll < 0.64) {
             const floors = 9 + Math.floor(rand() * 7)
             const w = lot * (0.7 + rand() * 0.2)
             const d = lot * (0.6 + rand() * 0.15)
-            const m = buildingMesh('apartment', floors, w, d, rand, 1)
+            const m = buildingMesh('apartment', floors, w, d, rand, 1, theme)
             m.position.set(cx, 0, cz)
             place(scene, out, m, 'apartment', true)
           } else if (roll < 0.78) {
@@ -349,7 +460,7 @@ export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
             // small park: trees and a bench
             const n = 1 + Math.floor(rand() * 3)
             for (let k = 0; k < n; k++) {
-              const t = treeMesh(rand)
+              const t = treeMesh(rand, theme)
               const spread = lot / 2 - 2.5
               t.position.set(cx + (rand() * 2 - 1) * spread, 0, cz + (rand() * 2 - 1) * spread)
               place(scene, out, t, 'tree', true)
@@ -362,14 +473,14 @@ export function generateCity(seed: number, scene: THREE.Scene): Cuttable[] {
       const xa = (roads[bi] + roads[bi + 1]) / 2
       const za = (roads[bj] + roads[bj + 1]) / 2
       const off = (rand() - 0.5) * 8
-      prop(lampMesh(), 'lamp', xa + off, roads[bj] + kerbLine, Math.PI) // arm towards -z (road)
-      prop(lampMesh(), 'lamp', xa - off, roads[bj + 1] - kerbLine, 0)
-      prop(lampMesh(), 'lamp', roads[bi] + kerbLine, za + off, -Math.PI / 2)
+      prop(lampMesh(theme, bi + bj), 'lamp', xa + off, roads[bj] + kerbLine, Math.PI) // arm towards -z (road)
+      prop(lampMesh(theme, bi + bj + 1), 'lamp', xa - off, roads[bj + 1] - kerbLine, 0)
+      prop(lampMesh(theme, bi + bj + 2), 'lamp', roads[bi] + kerbLine, za + off, -Math.PI / 2)
       if (rand() < 0.6) prop(hydrantMesh(), 'hydrant', roads[bi + 1] - kerbLine, za - 8 + rand() * 4)
       if (rand() < 0.35) prop(benchMesh(), 'bench', roads[bi + 1] - kerbLine - 0.1, za + 6, Math.PI / 2)
     }
   }
-  const ground = groundMesh(roads, extras)
+  const ground = groundMesh(roads, extras, theme)
   ground.userData.kind = 'ground'
   ground.updateMatrixWorld()
   scene.add(ground)

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { MapId } from '../settings'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CITY_SIZE, ROAD_WIDTH, SIDEWALK_WIDTH } from '../config'
 
@@ -19,6 +20,15 @@ const WOOD = flat(0xb07a48)
 const HYDRANT = flat(0xd23c2c)
 const GLASS = flat(0x2b3440, { roughness: 0.25, metalness: 0.2 })
 const TYRE = flat(0x1e1e22)
+/** Night-city versions: dark wet asphalt, slate plazas, glowing cyan road lines, neon lamp heads. */
+const NEON_GROUND = {
+  grass: smooth(0x23252f),
+  road: Object.assign(smooth(0x1e1f27), { roughness: 0.4, metalness: 0.25 }),
+  sidewalk: smooth(0x3a3c4a),
+  marking: new THREE.MeshStandardMaterial({ color: 0x40e0ff, emissive: 0x18c8ff, emissiveIntensity: 0.9 }),
+}
+const NEON_LAMP_HEADS = [0xff3cd2, 0x2ee6ff, 0xa66bff].map((c) => flat(0xffffff, { emissive: c, emissiveIntensity: 2.2 }))
+
 const CAR_COLORS = [0xd94a3d, 0x3b6fd9, 0xf2f2f2, 0x2d2d2d, 0xf2c23d, 0x5fb36b, 0x9aa3ad, 0xe07a2f].map((c) =>
   flat(c, { roughness: 0.35, metalness: 0.2 }),
 )
@@ -54,7 +64,7 @@ export function parkingPad(extras: GroundExtras, cx: number, cz: number, w: numb
  * top (the border left is the sidewalk), dashed centre lines and zebra crossings.
  * Groups: 0 grass, 1 road, 2 sidewalk, 3 marking.
  */
-export function groundMesh(roads: number[], extras: GroundExtras = newGroundExtras()): THREE.Mesh {
+export function groundMesh(roads: number[], extras: GroundExtras = newGroundExtras(), theme: MapId = 'senja'): THREE.Mesh {
   const half = CITY_SIZE / 2
   const rh = ROAD_WIDTH / 2
   const grass: THREE.BufferGeometry[] = [nonIdx(new THREE.BoxGeometry(CITY_SIZE, 0.2, CITY_SIZE).translate(0, -0.1, 0))]
@@ -100,16 +110,20 @@ export function groundMesh(roads: number[], extras: GroundExtras = newGroundExtr
       }
     }
   }
+  const look = theme === 'neon' ? NEON_GROUND : { grass: GRASS, road: ROAD, sidewalk: SIDEWALK, marking: MARKING }
   return new THREE.Mesh(mergeGeometries([merged(grass), merged(road), merged(walk), merged(marks)], true)!, [
-    GRASS,
-    ROAD,
-    SIDEWALK,
-    MARKING,
+    look.grass,
+    look.road,
+    look.sidewalk,
+    look.marking,
   ])
 }
 
-/** Street lamp ~5.2 m tall; its arm points along +z (rotate the mesh to aim it at the road). */
-export function lampMesh(): THREE.Mesh {
+/**
+ * Street lamp ~5.2 m tall; its arm points along +z (rotate the mesh to aim it at the road).
+ * The neon city's lamps glow pink, cyan or violet (`variant`).
+ */
+export function lampMesh(theme: MapId = 'senja', variant = 0): THREE.Mesh {
   const h = 5
   const pole = merged([
     new THREE.CylinderGeometry(0.08, 0.13, h, 6).translate(0, h / 2, 0),
@@ -117,7 +131,8 @@ export function lampMesh(): THREE.Mesh {
     slab(0.08, 0.08, 0.85, 0, h - 0.12, 0.4),
   ])
   const head = merged([slab(0.3, 0.16, 0.5, 0, h - 0.24, 0.72)])
-  return new THREE.Mesh(mergeGeometries([pole, head], true)!, [METAL, LAMP_HEAD])
+  const lit = theme === 'neon' ? NEON_LAMP_HEADS[Math.abs(variant) % NEON_LAMP_HEADS.length] : LAMP_HEAD
+  return new THREE.Mesh(mergeGeometries([pole, head], true)!, [METAL, lit])
 }
 
 /** Park bench, ~0.95 m tall, 1.6 m long along x, backrest towards -z. */

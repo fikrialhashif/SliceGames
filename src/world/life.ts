@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { CITY_SIZE } from '../config'
 import type { Cuttable } from '../types'
 import { mulberry32 } from './city'
+import { stuntPose, STUNT_TIME, TRICKS, type Trick } from './neon'
 import { carMesh } from './street'
 
 const m4 = new THREE.Matrix4()
@@ -275,7 +276,25 @@ interface Driver {
   axis: 'x' | 'z'
   target: number
   speed: number
+  /** seconds until the next stunt hop (stunt traffic only) */
+  nextStunt: number
+  stunt: { t: number; trick: Trick } | null
 }
+
+export interface TrafficOptions {
+  /** car body to build (default: the plain city car) */
+  make?: (rand: () => number) => THREE.Mesh
+  /** cars hop now and then and turn over in the air (neon roadsters) */
+  stunts?: boolean
+}
+
+const STUNT_GAP_MIN = 4
+const STUNT_GAP_MAX = 11
+/** Free road needed ahead before a car will hop (m). */
+const STUNT_CLEAR = 22
+const qYaw = new THREE.Quaternion()
+const qTrick = new THREE.Quaternion()
+const eTrick = new THREE.Euler(0, 0, 0, 'YZX')
 
 /**
  * Cars driving along road lanes. Each is a cuttable city object (kind 'car',
@@ -286,9 +305,14 @@ interface Driver {
 export class Traffic {
   private drivers: Driver[] = []
   private readonly onMove: (mesh: THREE.Mesh) => void
+  private readonly stunts: boolean
+  private readonly rand: () => number
 
-  constructor(scene: THREE.Scene, seed: number, roads: number[], n = 10, onMove: (mesh: THREE.Mesh) => void = () => {}) {
+  constructor(scene: THREE.Scene, seed: number, roads: number[], n = 10, onMove: (mesh: THREE.Mesh) => void = () => {}, opts: TrafficOptions = {}) {
     const rand = mulberry32(seed)
+    this.rand = mulberry32(seed + 1)
+    this.stunts = opts.stunts ?? false
+    const make = opts.make ?? carMesh
     this.onMove = onMove
     const half = CITY_SIZE / 2
     for (let i = 0; i < n; i++) {
@@ -298,7 +322,7 @@ export class Traffic {
       const heading = axis === 'x' ? new THREE.Vector3(dir, 0, 0) : new THREE.Vector3(0, 0, dir)
       const left = new THREE.Vector3(heading.z, 0, -heading.x)
       const along = (rand() * 2 - 1) * (half - 5)
-      const mesh = carMesh(rand)
+      const mesh = make(rand)
       mesh.position.set(axis === 'x' ? along : road, 0, axis === 'x' ? road : along).addScaledVector(left, LANE_OFFSET)
       // nose (+x) along the heading
       mesh.rotation.y = Math.atan2(-heading.z, heading.x)
@@ -309,7 +333,15 @@ export class Traffic {
       mesh.updateMatrixWorld()
       scene.add(mesh)
       const target = 9 + rand() * 4
-      this.drivers.push({ obj: { mesh, cuttable: true, dynamic: false }, heading, axis, target, speed: target })
+      this.drivers.push({
+        obj: { mesh, cuttable: true, dynamic: false },
+        heading,
+        axis,
+        target,
+        speed: target,
+        nextStunt: this.stunts ? STUNT_GAP_MIN * rand() + 1 : Infinity,
+        stunt: null,
+      })
     }
   }
 
@@ -333,14 +365,42 @@ export class Traffic {
       consider(player.x, player.z)
       for (const o of this.drivers) if (o !== d) consider(o.obj.mesh.position.x, o.obj.mesh.position.z)
       const gap = ahead - CAR_HALF
-      if (gap < STOP_GAP) d.speed = 0
-      else if (gap < BRAKE_LOOKAHEAD) d.speed = Math.max(0, d.speed - 25 * dt)
-      else d.speed = Math.min(d.target, d.speed + 4 * dt)
+      // in the air a car can't brake
+      if (!d.stunt) {
+        if (gap < STOP_GAP) d.speed = 0
+        else if (gap < BRAKE_LOOKAHEAD) d.speed = Math.max(0, d.speed - 25 * dt)
+        else d.speed = Math.min(d.target, d.speed + 4 * dt)
+      }
       p.addScaledVector(d.heading, d.speed * dt)
+      if (this.stunts) this.stunt(d, dt, gap)
       if (p[d.axis] > half) p[d.axis] -= 2 * half
       if (p[d.axis] < -half) p[d.axis] += 2 * half
       d.obj.mesh.updateMatrixWorld()
       this.onMove(d.obj.mesh)
+    }
+  }
+
+  /** Count down to the next hop; during one, lift the car and turn it over (nose stays on the heading). */
+  private stunt(d: Driver, dt: number, gap: number): void {
+    const m = d.obj.mesh
+    if (!d.stunt) {
+      d.nextStunt -= dt
+      if (d.nextStunt > 0 || gap < STUNT_CLEAR || d.speed < d.target * 0.7) return
+      d.stunt = { t: 0, trick: TRICKS[Math.floor(this.rand() * TRICKS.length)] }
+    }
+    d.stunt.t += dt
+    const u = d.stunt.t / STUNT_TIME
+    const pose = stuntPose(u, d.stunt.trick)
+    qYaw.setFromAxisAngle(UP, Math.atan2(-d.heading.z, d.heading.x))
+    // flip: nose up and over backwards (positive rotation about +z lifts the +x nose)
+    qTrick.setFromEuler(eTrick.set(pose.roll, pose.yaw, pose.pitch))
+    m.quaternion.copy(qYaw).multiply(qTrick)
+    m.position.y = pose.y
+    if (u >= 1) {
+      m.position.y = 0
+      m.quaternion.copy(qYaw)
+      d.stunt = null
+      d.nextStunt = STUNT_GAP_MIN + this.rand() * (STUNT_GAP_MAX - STUNT_GAP_MIN)
     }
   }
 }
