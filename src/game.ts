@@ -24,6 +24,7 @@ import type { Landmark } from './types'
 import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
 import { hintFor } from './ui/hints'
+import { camStatus } from './ui/camStatus'
 import * as overlay from './ui/overlay'
 import { QUALITY, type Settings } from './settings'
 import { buildEnvironment } from './world/environment'
@@ -111,6 +112,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const bladeAt = new THREE.Vector3()
   const tipB = new THREE.Vector3()
   const keys = bindKeys(window)
+  overlay.setTheme(settings.map)
   overlay.showHelp()
   // Skills (1 slice, 2 gun); each counts its own successful uses for the hints.
   let skill: SkillId = 'slice'
@@ -225,6 +227,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     recoil.kick(1)
     shake.kick(0.08)
     overlay.flashScreen(0.3, 'fire')
+    overlay.pulseCam(0.6)
     bolts.spawn(muzzleAt, to, () => {
       if (!hit) return
       // The target may have been cut, shot down or faded while the bolt flew.
@@ -326,6 +329,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
           runes.spawn(biggestAt, biggest, camera)
           sound?.runeBoom(biggest)
           overlay.flashScreen(Math.min(0.55, 0.2 + biggest / 80))
+          overlay.pulseCam(0.4 + biggest / 40)
           obstacles = obstacleBoxes(world.objects)
           sound?.hit(cut)
           shake.kick(Math.min(1, 0.4 + biggest / 60))
@@ -334,18 +338,11 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         prof.mark('potong')
       }
       highlighter.set(signActive && skill === 'slice' ? inReach(camera, world.objects).map((o) => o.mesh) : [])
-      overlay.setSignActive(signActive, skill === 'gun' ? 'Siap menembak' : 'Siap menebas')
       const aiming = skill === 'gun' && signActive && tip ? tip : null
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
-      overlay.showHint(
-        hintFor({
-          hand: !shown ? 'none' : handedness === 'Left' ? 'left' : 'right',
-          sign: signActive,
-          cuts: uses[skill],
-          calibrating: calibrator !== null,
-          skill,
-        }),
-      )
+      const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
+      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill }))
+      overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null }))
       overlay.drawHand(result, signActive)
     }
 

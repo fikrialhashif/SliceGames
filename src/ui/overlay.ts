@@ -4,6 +4,8 @@ import { GUN_THUMB_OUT } from '../config'
 import { thumbOut } from '../tracking/gun'
 import { fingerRatios } from '../tracking/sign'
 import type { Landmark, Vec2 } from '../types'
+import type { MapId } from '../settings'
+import type { CamMode } from './camStatus'
 
 const MESSAGES: Record<WebcamError, string> = {
   denied: 'Izin kamera ditolak. Izinkan kamera di browser lalu klik Coba lagi.',
@@ -13,38 +15,102 @@ const MESSAGES: Record<WebcamError, string> = {
 }
 
 const CSS = `
-.tj-panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,24,32,.82);color:#f3f0e8;font:16px/1.5 system-ui,sans-serif;z-index:10}
+.tj-hud{--a:#ffb347;--b:#ff5e3a;--ink:#f4f1ff;--mute:#9a94b8;--bad:#ff4d5e;--panel:rgba(12,10,26,.72);--line:rgba(255,255,255,.14);color:var(--ink);font:15px/1.4 system-ui,'Segoe UI',sans-serif}
+.tj-hud[data-map=neon]{--a:#3ef2ff;--b:#ff38d4}
+.tj-panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 30% 20%,rgba(60,30,90,.55),transparent 60%),rgba(8,7,18,.92);color:var(--ink);font:16px/1.5 system-ui,sans-serif;z-index:10}
 .tj-card{max-width:460px;padding:28px 32px;text-align:center}
 .tj-card h1{margin:0 0 12px;font-size:40px;letter-spacing:.02em}
 .tj-card p{margin:8px 0}
-.tj-btn{margin-top:18px;padding:12px 32px;font:600 18px system-ui,sans-serif;border:0;border-radius:8px;background:#f2b33d;color:#1b1b1b;cursor:pointer}
-.tj-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
-.tj-preview{position:fixed;left:12px;bottom:12px;width:320px;height:240px;object-fit:cover;border-radius:6px;transform:scaleX(-1);border:2px solid rgba(255,255,255,.6);z-index:5}
-.tj-skeleton{position:fixed;left:14px;bottom:14px;width:320px;height:240px;transform:scaleX(-1);z-index:6;pointer-events:none}
+.tj-card p:first-child::before{content:'';display:block;width:42px;height:42px;margin:0 auto 18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--a);border-right-color:var(--b);animation:tj-spin .9s linear infinite}
+.tj-card:has(.tj-btn) p:first-child::before{display:none}
+.tj-btn{margin-top:18px;padding:12px 32px;font:800 17px system-ui,sans-serif;letter-spacing:.04em;border:0;border-radius:10px;background:linear-gradient(100deg,var(--a),var(--b));color:#16101f;cursor:pointer;box-shadow:0 8px 24px -8px var(--b)}
+.tj-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .tj-slash{position:fixed;inset:0;pointer-events:none;z-index:4}
 .tj-hidden{display:none!important}
-.tj-help{position:fixed;right:12px;bottom:12px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.45);color:#eee;font:12px/1.4 system-ui,sans-serif;z-index:5}
-.tj-help kbd{font:600 11px ui-monospace,monospace;background:#eee;color:#222;border-radius:3px;padding:0 4px}
+
+/* Hand console: skill bar stacked on the camera frame, bottom-left. */
+.tj-console{position:fixed;left:18px;bottom:18px;z-index:5;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.tj-skills{display:flex;gap:8px;font:700 13px system-ui,sans-serif}
+.tj-skill{display:flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--mute);transition:color .2s,border-color .2s,transform .2s}
+.tj-skill svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tj-skill kbd{display:grid;place-items:center;width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.1);color:var(--ink);font:700 11px system-ui,sans-serif}
+.tj-skill.on{color:#16101f;background:linear-gradient(100deg,var(--a),var(--b));border-color:transparent;transform:translateY(-2px);box-shadow:0 6px 18px -6px var(--b)}
+.tj-skill.on kbd{background:rgba(22,16,31,.22);color:#16101f}
+
+.tj-cam{position:relative;width:320px;height:240px;cursor:pointer;--ring:var(--a);--ring2:var(--b);--spin:3.2s;transition:width .3s cubic-bezier(.2,.9,.3,1.1),height .3s cubic-bezier(.2,.9,.3,1.1)}
+.tj-cam.small{width:192px;height:144px}
+.tj-cam-edge{position:absolute;inset:0;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.1);box-shadow:0 14px 40px -12px rgba(0,0,0,.7)}
+.tj-cam-edge::before{content:'';position:absolute;left:50%;top:50%;width:160%;aspect-ratio:1;margin:-80% 0 0 -80%;background:conic-gradient(from 0deg,transparent 0 50%,var(--ring) 72%,var(--ring2) 88%,transparent 100%);animation:tj-spin var(--spin) linear infinite;opacity:.55;transition:opacity .3s}
+.tj-cam-view{position:absolute;inset:3px;border-radius:13px;overflow:hidden;background:#07060f}
+.tj-cam-view video,.tj-cam-view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.tj-cam-view canvas{pointer-events:none}
+.tj-cam-view::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,6,15,.55),transparent 28%,transparent 75%,rgba(7,6,15,.5)),repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 1px,transparent 1px 3px)}
+.tj-cam-scan{position:absolute;left:3px;right:3px;top:3px;height:36%;border-radius:13px 13px 0 0;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(255,255,255,.12) 85%,rgba(255,255,255,.35));opacity:0;animation:tj-scan 2.2s ease-in-out infinite}
+.tj-cam i{position:absolute;width:22px;height:22px;border:3px solid var(--ring);pointer-events:none;transition:transform .35s cubic-bezier(.2,1.4,.4,1),border-color .3s,opacity .3s;filter:drop-shadow(0 0 6px var(--ring))}
+.tj-cam i:nth-of-type(1){left:-7px;top:-7px;border-width:3px 0 0 3px;border-radius:8px 0 0 0;transform:translate(-6px,-6px)}
+.tj-cam i:nth-of-type(2){right:-7px;top:-7px;border-width:3px 3px 0 0;border-radius:0 8px 0 0;transform:translate(6px,-6px)}
+.tj-cam i:nth-of-type(3){left:-7px;bottom:-7px;border-width:0 0 3px 3px;border-radius:0 0 0 8px;transform:translate(-6px,6px)}
+.tj-cam i:nth-of-type(4){right:-7px;bottom:-7px;border-width:0 3px 3px 0;border-radius:0 0 8px 0;transform:translate(6px,6px)}
+.tj-cam-tag{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:7px;padding:4px 11px 4px 9px;border-radius:999px;background:rgba(7,6,15,.78);border:1px solid var(--line);font:700 12.5px system-ui,sans-serif;color:var(--ink);white-space:nowrap;transition:border-color .3s}
+.tj-cam-tag b{width:8px;height:8px;border-radius:50%;background:var(--ring);box-shadow:0 0 8px var(--ring)}
+.tj-cam-size{position:absolute;right:10px;top:10px;display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgba(7,6,15,.7);border:1px solid var(--line);opacity:0;transition:opacity .2s}
+.tj-cam-size svg{width:12px;height:12px;stroke:#fff;stroke-width:2.4;fill:none;stroke-linecap:round}
+.tj-cam:hover .tj-cam-size,.tj-cam:focus-visible .tj-cam-size{opacity:1}
+.tj-cam:focus-visible{outline:none}
+.tj-cam:focus-visible .tj-cam-edge{box-shadow:0 0 0 3px #fff}
+.tj-cam-burst{position:absolute;inset:0;border-radius:16px;border:3px solid var(--ring);pointer-events:none;opacity:0}
+
+.tj-cam[data-mode=search]{--ring:#b9b4d6;--ring2:#6d6890;--spin:5s}
+.tj-cam[data-mode=search] .tj-cam-scan{opacity:1}
+.tj-cam[data-mode=search] i{opacity:.55;animation:tj-breathe 1.8s ease-in-out infinite}
+.tj-cam[data-mode=search] .tj-cam-tag b{animation:tj-blink 1s steps(2) infinite}
+.tj-cam[data-mode=wrong]{--ring:var(--bad);--ring2:#ff9a5e;--spin:1.6s}
+.tj-cam[data-mode=wrong] .tj-cam-tag{border-color:var(--bad)}
+.tj-cam[data-mode=wrong] .tj-cam-edge::before{opacity:.9}
+.tj-cam[data-mode=locked] i,.tj-cam[data-mode=ready] i,.tj-cam[data-mode=calib] i{transform:none}
+.tj-cam[data-mode=ready]{--spin:1.1s}
+.tj-cam[data-mode=ready] .tj-cam-edge::before{opacity:1;background:conic-gradient(from 0deg,var(--ring) 0 8%,transparent 22% 42%,var(--ring2) 50% 58%,transparent 72% 92%,var(--ring) 100%)}
+.tj-cam[data-mode=ready] .tj-cam-edge{box-shadow:0 0 26px -4px var(--ring),0 14px 40px -12px rgba(0,0,0,.7)}
+.tj-cam[data-mode=ready] .tj-cam-tag{border-color:var(--ring)}
+.tj-cam[data-mode=calib] .tj-cam-edge::before{opacity:.9}
+
+@keyframes tj-spin{to{transform:rotate(360deg)}}
+@keyframes tj-scan{0%{transform:translateY(-100%)}100%{transform:translateY(190%)}}
+@keyframes tj-breathe{50%{opacity:.15}}
+@keyframes tj-blink{50%{opacity:.2}}
+@keyframes tj-rise{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+
+.tj-help{position:fixed;right:16px;bottom:16px;max-width:300px;display:flex;flex-wrap:wrap;gap:5px 12px;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);color:var(--mute);font:12px/1.5 system-ui,sans-serif;z-index:5;opacity:.5;transition:opacity .25s}
+.tj-help:hover{opacity:1}
+.tj-help span{white-space:nowrap}
+.tj-help kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-right:2px;padding:0 4px;border-radius:5px;background:rgba(255,255,255,.12);border-bottom:2px solid rgba(255,255,255,.08);color:var(--ink);font:700 10.5px system-ui,sans-serif}
 .tj-sign-img{display:block;margin:4px auto 0;width:120px;height:140px}
-.tj-banner{position:fixed;left:50%;top:56px;transform:translateX(-50%);min-width:320px;padding:12px 18px;border-radius:10px;background:rgba(20,24,32,.85);color:#f3f0e8;font:15px/1.4 system-ui,sans-serif;text-align:center;z-index:7}
-.tj-hint{position:fixed;left:50%;bottom:16vh;transform:translateX(-50%);max-width:70vw;padding:8px 18px;border-radius:999px;background:rgba(20,24,32,.55);color:#fff;font:600 18px/1.3 system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6);z-index:5;pointer-events:none;transition:opacity .2s}
-.tj-hint.go{font-size:30px;letter-spacing:.06em;color:#ffe9a8;background:rgba(20,24,32,.35)}
+.tj-banner{position:fixed;left:50%;top:18px;transform:translateX(-50%);min-width:320px;max-width:min(560px,90vw);padding:12px 20px;border-radius:12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--a);color:var(--ink);font:600 15px/1.4 system-ui,sans-serif;text-align:center;z-index:7;animation:tj-rise .25s ease-out both;box-shadow:0 12px 30px -12px rgba(0,0,0,.6)}
+.tj-hint{position:fixed;left:50%;bottom:15vh;transform:translateX(-50%);max-width:min(620px,60vw);padding:10px 22px;border-radius:999px;background:rgba(10,8,22,.62);border:1px solid var(--line);color:#fff;font:650 17px/1.3 system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6);z-index:5;pointer-events:none;animation:tj-rise .25s ease-out both}
+.tj-hint.go{padding:4px 26px;background:none;border-color:transparent;font:900 italic 44px/1 system-ui,'Arial Black',sans-serif;letter-spacing:.02em;color:transparent;background-image:linear-gradient(100deg,#fff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 3px 0 rgba(0,0,0,.45)) drop-shadow(0 0 14px var(--b))}
 .tj-flash{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(circle at 50% 45%,rgba(248,236,255,.95),rgba(176,96,255,.55) 45%,rgba(120,40,220,0) 80%)}
 .tj-flash.fire{background:radial-gradient(circle at 50% 50%,rgba(255,240,200,0) 35%,rgba(255,150,40,.45) 75%,rgba(255,90,10,.75))}
-.tj-bar{height:6px;margin-top:8px;border-radius:3px;background:#444;overflow:hidden}
-.tj-bar>i{display:block;height:100%;background:#f2b33d}
-.tj-fps{position:fixed;right:12px;top:12px;white-space:pre;line-height:1.4;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;font:12px ui-monospace,monospace;z-index:6}
-.tj-debug{position:fixed;left:12px;bottom:262px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
-.tj-sign{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;background:rgba(0,0,0,.45);color:#bbb;z-index:5}
-.tj-sign.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 16px #f2b33d}
-.tj-skills{position:fixed;left:12px;top:12px;display:flex;gap:6px;z-index:5;font:600 13px system-ui,sans-serif}
-.tj-skills span{padding:5px 10px;border-radius:8px;background:rgba(0,0,0,.45);color:#bbb}
-.tj-skills span.on{background:#f2b33d;color:#1b1b1b;box-shadow:0 0 12px #f2b33d}
-.tj-skills kbd{font:600 11px ui-monospace,monospace;background:rgba(255,255,255,.85);color:#222;border-radius:3px;padding:0 4px;margin-right:5px}
-.tj-cross{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,255,255,.85);border-radius:50%;pointer-events:none;z-index:4;box-shadow:0 0 6px rgba(0,0,0,.5)}
-.tj-cross::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff}
-.tj-cross.hot{border-color:#ffab3d;box-shadow:0 0 12px #ff8a1f}
-.tj-cross.hot::after{background:#ffab3d}
+.tj-bar{height:6px;margin-top:9px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+.tj-bar>i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--a),var(--b));transition:width .15s linear}
+.tj-fps{position:fixed;right:16px;top:16px;white-space:pre;line-height:1.4;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#eee;font:12px ui-monospace,monospace;z-index:6}
+.tj-debug{position:fixed;left:18px;bottom:330px;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.65);color:#eee;font:12px/1.5 ui-monospace,monospace;z-index:6;white-space:pre}
+.tj-cross{position:fixed;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:4;transition:transform .15s ease-out}
+.tj-cross::before{content:'';position:absolute;inset:6px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 8px rgba(0,0,0,.4)}
+.tj-cross::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 4px rgba(0,0,0,.6)}
+.tj-cross b{position:absolute;left:50%;top:50%;width:2px;height:9px;margin:-4.5px 0 0 -1px;background:#fff;border-radius:1px;box-shadow:0 0 3px rgba(0,0,0,.6);transition:transform .15s ease-out,background .15s}
+.tj-cross b:nth-child(1){transform:rotate(0deg) translateY(-24px)}
+.tj-cross b:nth-child(2){transform:rotate(90deg) translateY(-24px)}
+.tj-cross b:nth-child(3){transform:rotate(180deg) translateY(-24px)}
+.tj-cross b:nth-child(4){transform:rotate(270deg) translateY(-24px)}
+.tj-cross.hot{transform:scale(.82) rotate(45deg)}
+.tj-cross.hot::before{border-color:var(--b);box-shadow:0 0 14px var(--b)}
+.tj-cross.hot::after,.tj-cross.hot b{background:var(--a)}
+.tj-cross.hot b:nth-child(1){transform:rotate(0deg) translateY(-18px)}
+.tj-cross.hot b:nth-child(2){transform:rotate(90deg) translateY(-18px)}
+.tj-cross.hot b:nth-child(3){transform:rotate(180deg) translateY(-18px)}
+.tj-cross.hot b:nth-child(4){transform:rotate(270deg) translateY(-18px)}
+@media (max-width:760px){.tj-cam{width:200px;height:150px}.tj-cam.small{width:136px;height:102px}.tj-help{display:none}.tj-debug{bottom:240px}}
+@media (prefers-reduced-motion:reduce){.tj-cam-edge::before,.tj-cam-scan,.tj-cam i,.tj-cam-tag b,.tj-card p:first-child::before{animation:none!important}}
 `
 
 // Back of a right hand making the slash sign: index + middle up, ring + pinky folded.
@@ -62,7 +128,7 @@ export const SIGN_SVG = `<svg class="tj-sign-img" viewBox="0 0 120 140" aria-lab
 
 let root: HTMLDivElement | null = null
 let panel: HTMLDivElement | null = null
-let sign: HTMLDivElement | null = null
+let accent = '#ffb347'
 
 function ensureRoot(): HTMLDivElement {
   if (!root) {
@@ -70,6 +136,7 @@ function ensureRoot(): HTMLDivElement {
     style.textContent = CSS
     document.head.appendChild(style)
     root = document.createElement('div')
+    root.className = 'tj-hud'
     document.body.appendChild(root)
   }
   return root
@@ -108,20 +175,91 @@ export function showError(reason: WebcamError, onRetry: () => void): void {
   showPanel(`<p>${MESSAGES[reason]}</p>`, { label: 'Coba lagi', onClick: onRetry })
 }
 
-export function setSignActive(active: boolean, readyText = 'Siap menebas'): void {
-  if (!sign) {
-    sign = document.createElement('div')
-    sign.className = 'tj-sign'
-    ensureRoot().appendChild(sign)
-  }
-  sign.classList.toggle('on', active)
-  sign.textContent = active ? readyText : 'Buat sign'
+/** Colour the HUD for the map being played (Senja warm, Neon cyan/magenta). */
+export function setTheme(map: MapId): void {
+  ensureRoot().dataset.map = map
+  accent = map === 'neon' ? '#3ef2ff' : '#ffb347'
 }
 
-/** Small mirrored camera preview, bottom-left. */
+let consoleBox: HTMLDivElement | null = null
+let cam: HTMLDivElement | null = null
+let camView: HTMLDivElement | null = null
+let camTag: HTMLSpanElement | null = null
+let camBurst: HTMLDivElement | null = null
+let camMode: CamMode | null = null
+
+/** Bottom-left column: skill bar on top of the camera frame. */
+function ensureConsole(): HTMLDivElement {
+  if (!consoleBox) {
+    consoleBox = document.createElement('div')
+    consoleBox.className = 'tj-console'
+    ensureRoot().appendChild(consoleBox)
+  }
+  return consoleBox
+}
+
+const SHRINK = '<svg viewBox="0 0 12 12"><path d="M1 4h3V1M11 8H8v3M4 4 1 1M8 8l3 3"/></svg>'
+const GROW = '<svg viewBox="0 0 12 12"><path d="M1 4V1h3M11 8v3H8M1 1l3 3M11 11 8 8"/></svg>'
+
+/** Camera frame: animated edge, corner brackets that lock onto the hand, a status tag. Click to resize. */
+function ensureCam(): HTMLDivElement {
+  if (!cam) {
+    cam = document.createElement('div')
+    cam.className = 'tj-cam'
+    cam.tabIndex = 0
+    cam.setAttribute('role', 'button')
+    cam.setAttribute('aria-label', 'Kamera. Klik untuk mengubah ukuran')
+    cam.innerHTML = `<div class="tj-cam-edge"></div><div class="tj-cam-view"></div><div class="tj-cam-scan"></div>
+<div class="tj-cam-burst"></div><i></i><i></i><i></i><i></i>
+<div class="tj-cam-tag" aria-live="polite"><b></b><span></span></div><div class="tj-cam-size">${SHRINK}</div>`
+    camView = cam.querySelector('.tj-cam-view')
+    camTag = cam.querySelector('.tj-cam-tag span')
+    camBurst = cam.querySelector('.tj-cam-burst')
+    const size = cam.querySelector('.tj-cam-size')!
+    const toggle = () => {
+      const small = cam!.classList.toggle('small')
+      size.innerHTML = small ? GROW : SHRINK
+    }
+    cam.addEventListener('click', toggle)
+    cam.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        toggle()
+      }
+    })
+    ensureConsole().appendChild(cam)
+    setCamStatus({ mode: 'search', text: 'Mencari tangan' })
+  }
+  return cam
+}
+
+/** Frame mode + status text. Cheap to call every frame. */
+export function setCamStatus(st: { mode: CamMode; text: string }): void {
+  const c = ensureCam()
+  if (st.mode === camMode && camTag!.textContent === st.text) return
+  camMode = st.mode
+  c.dataset.mode = st.mode
+  camTag!.textContent = st.text
+}
+
+/** Ring burst out of the camera frame after a cut or a shot. */
+export function pulseCam(strength = 1): void {
+  if (!camBurst || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const k = Math.min(1, Math.max(0.3, strength))
+  camBurst.animate(
+    [
+      { opacity: 0.95, transform: 'scale(1)' },
+      { opacity: 0, transform: `scale(${1 + 0.08 * k}, ${1 + 0.11 * k})` },
+    ],
+    { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' },
+  )
+}
+
+/** Mirrored camera preview inside the frame, bottom-left. */
 export function attachPreview(video: HTMLVideoElement): void {
-  video.classList.add('tj-preview')
-  ensureRoot().appendChild(video)
+  video.className = ''
+  ensureCam()
+  camView!.prepend(video)
 }
 
 // Bones between MediaPipe hand landmarks.
@@ -164,12 +302,13 @@ function fingerState(r: number): 'lurus' | 'tekuk' | '?' {
 export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Right' } | null, signActive: boolean): void {
   if (!skeleton) {
     skeleton = document.createElement('canvas')
-    skeleton.className = 'tj-skeleton'
     skeleton.width = 640
     skeleton.height = 480
     debug = document.createElement('div')
     debug.className = debugVisible ? 'tj-debug' : 'tj-debug tj-hidden'
-    ensureRoot().append(skeleton, debug)
+    ensureCam()
+    camView!.appendChild(skeleton)
+    ensureRoot().append(debug)
   }
   const ctx = skeleton.getContext('2d')!
   const W = skeleton.width
@@ -203,8 +342,8 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
   for (let i = 0; i < 21; i++) {
     const [x, y] = pt(i)
     const tip = signActive && (i === 8 || i === 12)
-    ctx.fillStyle = tip ? '#f2b33d' : '#ffffff'
-    ctx.shadowColor = '#f2b33d'
+    ctx.fillStyle = tip ? accent : '#ffffff'
+    ctx.shadowColor = accent
     ctx.shadowBlur = tip ? 24 : 0
     ctx.beginPath()
     ctx.arc(x, y, tip ? 10 : 5, 0, Math.PI * 2)
@@ -291,14 +430,23 @@ export function isDebugVisible(): boolean {
 export function showHelp(): void {
   const el = document.createElement('div')
   el.className = 'tj-help'
-  el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> maju/mundur · <kbd>A</kbd><kbd>D</kbd> putar · <kbd>1</kbd><kbd>2</kbd> skill · <kbd>M</kbd> suara · <kbd>C</kbd> kalibrasi · <kbd>H</kbd> info · <kbd>B</kbd> efek cahaya'
+  el.innerHTML = [
+    ['<kbd>W</kbd><kbd>S</kbd>', 'jalan'],
+    ['<kbd>A</kbd><kbd>D</kbd>', 'putar'],
+    ['<kbd>1</kbd><kbd>2</kbd>', 'skill'],
+    ['<kbd>M</kbd>', 'suara'],
+    ['<kbd>C</kbd>', 'kalibrasi'],
+    ['<kbd>B</kbd>', 'efek cahaya'],
+    ['<kbd>H</kbd>', 'info'],
+  ]
+    .map(([k, t]) => `<span>${k} ${t}</span>`)
+    .join('')
   ensureRoot().appendChild(el)
 }
 
 let banner: HTMLDivElement | null = null
 let bannerTimer = 0
 
-/** Non-blocking message under the sign pill; progress 0..1 draws a bar; null hides it. */
 let flashBox: HTMLDivElement | null = null
 
 /** Brief flash over the view (strength 0..1), fading out by itself: white-violet (rune) or an orange edge glow (fire). */
@@ -326,14 +474,15 @@ export function showHint(text: string | null): void {
   hintText = text
   if (!hintBox) {
     hintBox = document.createElement('div')
-    hintBox.className = 'tj-hint'
     ensureRoot().appendChild(hintBox)
   }
   hintBox.textContent = text ?? ''
-  hintBox.classList.toggle('tj-hidden', text === null)
-  hintBox.classList.toggle('go', text === 'Kibas!')
+  // Re-create the class list so the entrance animation replays for each new hint.
+  hintBox.className = text === null ? 'tj-hint tj-hidden' : text === 'Kibas!' ? 'tj-hint go' : 'tj-hint'
+  void hintBox.offsetWidth
 }
 
+/** Non-blocking message, top centre; progress 0..1 draws a bar; null hides it. */
 export function showBanner(text: string | null, progress?: number, hideAfterMs?: number): void {
   if (!banner) {
     banner = document.createElement('div')
@@ -343,7 +492,15 @@ export function showBanner(text: string | null, progress?: number, hideAfterMs?:
   clearTimeout(bannerTimer)
   banner.classList.toggle('tj-hidden', text === null)
   if (text === null) return
+  if (progress !== undefined && banner.textContent?.startsWith(text) && banner.querySelector('.tj-bar>i')) {
+    // Same message, new progress: move the bar instead of rebuilding (keeps the animation still).
+    ;(banner.querySelector('.tj-bar>i') as HTMLElement).style.width = `${Math.round(progress * 100)}%`
+    return
+  }
   banner.textContent = text
+  banner.style.animation = 'none'
+  void banner.offsetWidth
+  banner.style.animation = ''
   if (progress !== undefined) {
     const bar = document.createElement('div')
     bar.className = 'tj-bar'
@@ -357,14 +514,21 @@ export function showBanner(text: string | null, progress?: number, hideAfterMs?:
 
 let skillBar: HTMLDivElement | null = null
 
-/** Skill chips, top-left: the active one lit. */
+const SKILL_ICONS: Record<string, string> = {
+  Tebas: '<svg viewBox="0 0 24 24"><path d="M4 20 20 4M9 20l11-11M4 15 15 4"/></svg>',
+  Tembak: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+}
+
+/** Skill chips above the camera frame: the active one lit. */
 export function setSkills(skills: { key: string; label: string; active: boolean }[]): void {
   if (!skillBar) {
     skillBar = document.createElement('div')
     skillBar.className = 'tj-skills'
-    ensureRoot().appendChild(skillBar)
+    ensureConsole().prepend(skillBar)
   }
-  skillBar.innerHTML = skills.map((s) => `<span class="${s.active ? 'on' : ''}"><kbd>${s.key}</kbd>${s.label}</span>`).join('')
+  skillBar.innerHTML = skills
+    .map((s) => `<span class="tj-skill${s.active ? ' on' : ''}"><kbd>${s.key}</kbd>${SKILL_ICONS[s.label] ?? ''}${s.label}</span>`)
+    .join('')
 }
 
 let cross: HTMLDivElement | null = null
@@ -374,6 +538,7 @@ export function drawCrosshair(aim: Vec2 | null, hot: boolean): void {
   if (!cross) {
     cross = document.createElement('div')
     cross.className = 'tj-cross'
+    cross.innerHTML = '<b></b><b></b><b></b><b></b>'
     ensureRoot().appendChild(cross)
   }
   cross.classList.toggle('tj-hidden', aim === null)
