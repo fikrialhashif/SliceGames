@@ -44,6 +44,7 @@ import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
 import { HoleCaster, handPose, type HoleState } from './tracking/palm'
 import { loadRiggedHand } from './hand/riggedHand'
 import { escapeAction, PauseMenu } from './ui/pauseMenu'
+import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
 export interface GameMenuHooks {
@@ -312,6 +313,37 @@ export async function startGame(
   post.bloom = quality.bloom
   shadows.enabled = quality.shadows
 
+  // Score: how much of the city is gone, and points for everything destroyed (combos multiply).
+  const store: Pick<Storage, 'getItem' | 'setItem'> = (() => {
+    try {
+      return localStorage
+    } catch {
+      return { getItem: () => null, setItem: () => {} }
+    }
+  })()
+  const meter = new DestructionMeter(standingVolume(world.objects))
+  const combo = new ComboCounter()
+  const MILESTONE_TEXT: Record<number, string> = {
+    0.25: 'Kota mulai runtuh! 25% hancur',
+    0.5: 'Setengah kota rata! 50% hancur',
+    0.75: 'Kota porak-poranda! 75% hancur',
+  }
+  let score = 0
+  let best = loadBest(store, settings.map)
+  let ratio = 0
+  let comboShown = false
+  let nextMeasure = 0
+  overlay.setScore(0, 0, best)
+  /** Something `size` m across was destroyed at time t: combo, points, HUD. */
+  const scored = (size: number, t: number) => {
+    const c = combo.hit(t)
+    const gained = pointsFor(size, c.mult)
+    score += gained
+    overlay.showCombo(c.count, c.mult, gained)
+    comboShown = c.count >= 2
+    overlay.setScore(ratio, score, best)
+  }
+
   /** Fire one energy bolt from the fingertip at the aimed screen point; the hit lands when it arrives. */
   function fire(aim: { x: number; y: number }): void {
     const hit = findHit(camera, aim, world.objects, GUN_RANGE)
@@ -335,6 +367,7 @@ export async function startGame(
       const big = r?.effect === 'break'
       if (r && r.effect !== 'ground') {
         uses.gun++
+        scored(r.size, performance.now() / 1000)
         debris.spawn(r.point, r.color, big ? 24 : 10)
         if (r.kind === 'tree') leaves.spawn(r.point, big ? 30 : 8, 1.4)
         obstacles = obstacleBoxes(world.objects)
@@ -456,6 +489,7 @@ export async function startGame(
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
           dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
           if (c.kind === 'tree') leaves.spawn(c.point, 30, 1.6)
+          scored(c.size, t)
           if (c.size > biggest) {
             biggestAt.copy(c.point)
             biggestNormal.copy(c.normal)
@@ -536,6 +570,7 @@ export async function startGame(
     }
     const holeEvents = field.update(wdt, t)
     for (const sw of holeEvents.swallowed) {
+      scored(sw.size * 0.5, t)
       debris.spawn(sw.point, sw.color, Math.min(16, 4 + Math.round(sw.size / 3)))
       overlay.pulseCam(0.3 + sw.size / 40)
       if (t - lastSwallowSound > 0.12) {
@@ -544,6 +579,7 @@ export async function startGame(
       }
     }
     for (const up of holeEvents.uprooted) {
+      scored(up.size, t)
       dust.spawn(up.point, Math.min(12, 3 + Math.round(up.size / 3)), Math.min(6, 1 + up.size * 0.2))
       shake.kick(Math.min(0.6, up.size / 40))
       if (t - lastTearSound > 0.1) {
@@ -595,6 +631,25 @@ export async function startGame(
       }
     }
     world.pieces.update(t)
+    if (comboShown && combo.current(t) === 0) {
+      comboShown = false
+      overlay.showCombo(0)
+    }
+    if (t >= nextMeasure) {
+      nextMeasure = t + 0.5
+      const m = meter.update(standingVolume(world.objects))
+      ratio = m.ratio
+      if (m.milestone !== null) {
+        overlay.showBanner(MILESTONE_TEXT[m.milestone], undefined, 2600)
+        overlay.flashScreen(0.4)
+        sound?.ready()
+      }
+      if (score > best) {
+        best = score
+        saveBest(store, settings.map, score)
+      }
+      overlay.setScore(ratio, score, best)
+    }
     debris.update(wdt)
     dust.update(wdt)
     runes.update(dt, camera)

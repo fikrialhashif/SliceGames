@@ -109,6 +109,22 @@ const CSS = `
 .tj-cross.hot b:nth-child(2){transform:rotate(90deg) translateY(-18px)}
 .tj-cross.hot b:nth-child(3){transform:rotate(180deg) translateY(-18px)}
 .tj-cross.hot b:nth-child(4){transform:rotate(270deg) translateY(-18px)}
+/* Destruction meter + score, top-left; combo pops on the right. */
+.tj-score{position:fixed;left:18px;top:16px;z-index:5;width:230px;padding:10px 14px 12px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font:700 12px system-ui,sans-serif;color:var(--mute);letter-spacing:.06em}
+.tj-score-top{display:flex;justify-content:space-between;align-items:baseline;text-transform:uppercase}
+.tj-score-top b{color:var(--ink);font:900 20px/1 system-ui,sans-serif;letter-spacing:0;font-variant-numeric:tabular-nums}
+.tj-score-bar{height:8px;margin:7px 0 9px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.tj-score-bar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--a),var(--b));box-shadow:0 0 10px var(--b);transition:width .5s cubic-bezier(.2,.8,.3,1)}
+.tj-score-pts{display:flex;justify-content:space-between;align-items:baseline}
+.tj-score-pts b{color:var(--ink);font:900 18px/1 system-ui,sans-serif;letter-spacing:0;font-variant-numeric:tabular-nums}
+.tj-score-pts span{font-weight:600;letter-spacing:.02em}
+.tj-combo{position:fixed;right:7vw;top:30vh;z-index:5;text-align:right;pointer-events:none;transition:opacity .4s}
+.tj-combo.off{opacity:0}
+.tj-combo-n{display:block;font:900 italic 54px/1 system-ui,'Arial Black',sans-serif;color:transparent;background-image:linear-gradient(100deg,#fff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 3px 0 rgba(0,0,0,.45)) drop-shadow(0 0 14px var(--b))}
+.tj-combo-n small{font-size:.42em;letter-spacing:.08em;margin-left:6px}
+.tj-combo-m{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:linear-gradient(100deg,var(--a),var(--b));color:#16101f;font:900 15px system-ui,sans-serif}
+.tj-combo-p{display:block;margin-top:4px;color:#fff;font:800 16px system-ui,sans-serif;text-shadow:0 2px 4px rgba(0,0,0,.6)}
+@media (max-width:760px){.tj-score{width:170px}.tj-combo-n{font-size:38px}}
 @media (max-width:760px){.tj-cam{width:200px;height:150px}.tj-cam.small{width:136px;height:102px}.tj-help{display:none}.tj-debug{bottom:240px}}
 @media (prefers-reduced-motion:reduce){.tj-cam-edge::before,.tj-cam-scan,.tj-cam i,.tj-cam-tag b,.tj-card p:first-child::before{animation:none!important}}
 `
@@ -607,4 +623,46 @@ export function drawCrosshair(aim: Vec2 | null, hot: boolean): void {
   cross.classList.toggle('hot', hot)
   cross.style.left = `${((aim.x + 1) / 2) * 100}vw`
   cross.style.top = `${((1 - aim.y) / 2) * 100}vh`
+}
+
+let scoreBox: HTMLDivElement | null = null
+
+/** Destruction meter (0..1), score and the map's best score, top-left. Cheap to call often. */
+export function setScore(ratio: number, score: number, best: number): void {
+  if (!scoreBox) {
+    scoreBox = document.createElement('div')
+    scoreBox.className = 'tj-score'
+    scoreBox.innerHTML = `<div class="tj-score-top">Kehancuran <b></b></div><div class="tj-score-bar"><i></i></div>
+<div class="tj-score-pts"><b></b><span></span></div>`
+    ensureRoot().appendChild(scoreBox)
+  }
+  const pct = `${Math.floor(ratio * 100)}%`
+  const [pctEl, ptsEl] = scoreBox.querySelectorAll('b')
+  if (pctEl.textContent !== pct) {
+    pctEl.textContent = pct
+    scoreBox.querySelector<HTMLElement>('.tj-score-bar i')!.style.width = pct
+  }
+  ptsEl.textContent = score.toLocaleString('id-ID')
+  scoreBox.querySelector('span')!.textContent = `Rekor ${Math.max(best, score).toLocaleString('id-ID')}`
+}
+
+let comboBox: HTMLDivElement | null = null
+
+/** Combo popup on the right: hits in a row, multiplier and the points just earned. count < 2 hides it. */
+export function showCombo(count: number, mult = 1, gained = 0): void {
+  if (!comboBox) {
+    comboBox = document.createElement('div')
+    comboBox.className = 'tj-combo off'
+    comboBox.setAttribute('aria-hidden', 'true')
+    ensureRoot().appendChild(comboBox)
+  }
+  if (count < 2) {
+    comboBox.classList.add('off')
+    return
+  }
+  comboBox.innerHTML = `<span class="tj-combo-n">${count}<small>COMBO</small></span>${mult > 1 ? `<span class="tj-combo-m">×${mult} skor</span>` : ''}<span class="tj-combo-p">+${gained.toLocaleString('id-ID')}</span>`
+  comboBox.classList.remove('off')
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    comboBox.querySelector('.tj-combo-n')!.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' })
+  }
 }
