@@ -1,4 +1,5 @@
 import type { SkillId } from '../skills'
+import { HOLE_CHARGE_S } from '../tracking/palm'
 
 /** After this many successful cuts the pinch/drag hints are no longer needed. */
 export const HINT_CUTS = 3
@@ -12,12 +13,20 @@ export type HintState = {
   calibrating: boolean
   /** Active skill (default slice); `cuts` counts its successful uses. */
   skill?: SkillId
+  /** Black hole gesture state (charging / active), if any. */
+  hole?: { phase: 'idle' | 'charging' | 'active'; progress: number }
 }
 
 /** Short on-screen instruction for what the player should do next, or null. */
 export function hintFor(s: HintState): string | null {
   if (s.calibrating) return null
   if (s.hand === 'none') return 'Angkat tangan kanan ke depan kamera'
+  if (s.hole?.phase === 'active') return 'Genggam tangan untuk meledakkan blackhole'
+  if (s.skill === 'hole') {
+    if (s.hand === 'left') return 'Pakai tangan kanan'
+    if (s.hole?.phase === 'charging') return `Tahan telapak terbuka… ${Math.max(1, Math.ceil(HOLE_CHARGE_S * (1 - s.hole.progress)))} detik lagi`
+    return 'Buka telapak tangan, lima jari terbuka, tahan 6 detik'
+  }
   if (s.cuts >= HINT_CUTS) return null
   if (s.hand === 'left') return 'Pakai tangan kanan'
   if (s.skill === 'gun') {

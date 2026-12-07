@@ -1,0 +1,195 @@
+import * as THREE from 'three'
+import { removePiece, type SliceWorld } from '../slicing/applySwipe'
+import type { Vec2 } from '../types'
+
+/** How far ahead of the eye the hole opens (m). */
+export const HOLE_DISTANCE = 26
+/** The hole's centre stays between these heights (m). */
+export const HOLE_MIN_Y = 7
+export const HOLE_MAX_Y = 28
+/** Everything within this distance (m) is torn loose and pulled in. */
+export const PULL_RADIUS = 45
+/** Radius of the black core (m): what reaches it is swallowed. */
+export const CORE_RADIUS = 3
+/** Most loose bodies pulled at once (the rest wait their turn). */
+const MAX_CAUGHT = 30
+const SWALLOW_S = 0.5
+/** Outward speed (m/s) of the collapse blast at the centre. */
+const BLAST_SPEED = 34
+
+/** Point where the hole opens: HOLE_DISTANCE along the ray through screen point `p`, height clamped. */
+export function holeSpot(camera: THREE.PerspectiveCamera, p: Vec2): THREE.Vector3 {
+  camera.updateMatrixWorld()
+  const eye = camera.getWorldPosition(new THREE.Vector3())
+  const dir = new THREE.Vector3(p.x, p.y, 0.5).unproject(camera).sub(eye).normalize()
+  const at = eye.addScaledVector(dir, HOLE_DISTANCE)
+  at.y = Math.min(HOLE_MAX_Y, Math.max(HOLE_MIN_Y, at.y))
+  return at
+}
+
+const UP = new THREE.Vector3(0, 1, 0)
+
+/**
+ * Acceleration (m/s²) on a body whose offset to the hole is `toHole`: inward,
+ * stronger close in (but capped), always enough to lift things off the ground,
+ * plus a sideways swirl so debris spirals in.
+ */
+export function pullAccel(toHole: THREE.Vector3, out = new THREE.Vector3()): THREE.Vector3 {
+  const r = toHole.length()
+  if (r < 1e-6) return out.set(0, 0, 0)
+  const mag = 14 + 900 / (r * r + 4)
+  const dir = toHole.clone().divideScalar(r)
+  out.copy(dir).multiplyScalar(mag)
+  const swirl = new THREE.Vector3().crossVectors(dir, UP)
+  if (swirl.lengthSq() > 1e-6) out.addScaledVector(swirl.normalize(), 0.45 * mag)
+  return out
+}
+
+/** Seconds after the hole opens before something `dist` m away is torn loose (Infinity if out of reach). */
+export function uprootDelay(dist: number): number {
+  return dist > PULL_RADIUS ? Infinity : 0.25 + Math.max(0, dist) / 16
+}
+
+export type Swallowed = { kind: string; point: THREE.Vector3; size: number; color: THREE.Color }
+
+type Caught = { mesh: THREE.Mesh; local: THREE.Vector3; size: number }
+type Sinking = { mesh: THREE.Mesh; from: THREE.Vector3; scale: THREE.Vector3; age: number }
+
+function colorOf(mesh: THREE.Mesh): THREE.Color {
+  const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+  return ((m as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x777777)).clone()
+}
+
+/**
+ * A black hole in the world: tears static things loose (nearest first),
+ * drags every loose body in on a spiral, swallows what reaches the core and,
+ * on collapse, flings what is still caught outward.
+ */
+export class BlackholeField {
+  readonly center = new THREE.Vector3()
+  active = false
+  private age = 0
+  private pending: { obj: SliceWorld['objects'][number]; delay: number }[] = []
+  private caughtList: Caught[] = []
+  private sinking: Sinking[] = []
+  private readonly w: SliceWorld
+  private readonly tmp = new THREE.Vector3()
+  private readonly acc = new THREE.Vector3()
+
+  constructor(w: SliceWorld) {
+    this.w = w
+  }
+
+  spawn(at: THREE.Vector3, _tSec: number): void {
+    this.center.copy(at)
+    this.active = true
+    this.age = 0
+    this.caughtList = []
+    const box = new THREE.Box3()
+    this.pending = this.w.objects
+      .filter((o) => o.cuttable && !o.dynamic)
+      .map((obj) => ({ obj, delay: uprootDelay(box.setFromObject(obj.mesh).getCenter(this.tmp).distanceTo(at)) }))
+      .filter((p) => p.delay < Infinity)
+      .sort((a, b) => a.delay - b.delay)
+  }
+
+  /** Bodies currently being pulled. */
+  caught(): number {
+    return this.caughtList.length
+  }
+
+  /** Advance by world `dt`; returns what was swallowed this frame. */
+  update(dt: number, _tSec: number): Swallowed[] {
+    const out: Swallowed[] = []
+    this.sink(dt)
+    if (!this.active) return out
+    this.age += dt
+    const { w } = this
+    // Tear loose whatever's turn it is.
+    while (this.pending.length && this.pending[0].delay <= this.age && this.caughtList.length < MAX_CAUGHT) {
+      const { obj } = this.pending.shift()!
+      if (!w.objects.includes(obj) || obj.dynamic) continue
+      obj.dynamic = true
+      obj.mesh.userData.moving = false
+      w.physics.addDynamic(obj.mesh)
+      this.catch(obj.mesh)
+    }
+    // Loose pieces (cut halves, thrown debris) nearby are caught straight away.
+    for (const o of w.objects) {
+      if (!o.dynamic || this.caughtList.some((c) => c.mesh === o.mesh)) continue
+      if (o.mesh.position.distanceTo(this.center) < PULL_RADIUS) this.catch(o.mesh)
+    }
+    const drag = Math.exp(-0.9 * dt)
+    this.caughtList = this.caughtList.filter((c) => {
+      if (c.mesh.parent === null || !w.objects.some((o) => o.mesh === c.mesh)) return false
+      const p = this.tmp.copy(c.local).applyQuaternion(c.mesh.quaternion).add(c.mesh.position)
+      const toHole = this.center.clone().sub(p)
+      if (toHole.length() < CORE_RADIUS + 0.35 * c.size) {
+        out.push({ kind: c.mesh.userData.kind ?? 'piece', point: p.clone(), size: c.size, color: colorOf(c.mesh) })
+        this.swallow(c.mesh)
+        return false
+      }
+      w.physics.accelerate(c.mesh, pullAccel(toHole, this.acc), dt)
+      w.physics.damp(c.mesh, drag)
+      return true
+    })
+    return out
+  }
+
+  /** End the hole: fling what is still caught outward. Returns how many were thrown. */
+  collapse(tSec: number): number {
+    const { w } = this
+    let n = 0
+    for (const c of this.caughtList) {
+      if (c.mesh.parent === null) continue
+      const p = c.mesh.position.clone()
+      const dir = p.clone().sub(this.center)
+      const d = dir.length()
+      if (d < 1e-3) dir.set(0, 1, 0)
+      dir.normalize()
+      const k = Math.max(0.35, 1 - d / (PULL_RADIUS * 1.5))
+      w.physics.push(c.mesh, dir.multiplyScalar(BLAST_SPEED * k).addScaledVector(UP, 6 * k), p)
+      w.pieces.forget(c.mesh)
+      w.pieces.add(c.mesh, tSec)
+      n++
+    }
+    for (const s of this.sinking) removePiece(w, s.mesh)
+    this.sinking = []
+    this.caughtList = []
+    this.pending = []
+    this.active = false
+    return n
+  }
+
+  private catch(mesh: THREE.Mesh): void {
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    const bb = mesh.geometry.boundingBox!
+    const local = bb.getCenter(new THREE.Vector3()).multiply(mesh.scale)
+    const size = bb.getSize(new THREE.Vector3()).multiply(mesh.scale).length()
+    this.caughtList.push({ mesh, local, size })
+  }
+
+  private swallow(mesh: THREE.Mesh): void {
+    const { w } = this
+    w.physics.remove(mesh)
+    const i = w.objects.findIndex((o) => o.mesh === mesh)
+    if (i >= 0) w.objects.splice(i, 1)
+    w.pieces.forget(mesh)
+    this.sinking.push({ mesh, from: mesh.position.clone(), scale: mesh.scale.clone(), age: 0 })
+  }
+
+  /** Swallowed things shrink and spiral into the centre, then are removed. */
+  private sink(dt: number): void {
+    this.sinking = this.sinking.filter((s) => {
+      s.age += dt
+      const k = Math.min(1, s.age / SWALLOW_S)
+      const e = k * k
+      s.mesh.position.lerpVectors(s.from, this.center, e)
+      s.mesh.scale.copy(s.scale).multiplyScalar(Math.max(0.001, (1 - k) ** 1.5))
+      s.mesh.rotation.y += dt * 9
+      if (k < 1) return true
+      removePiece(this.w, s.mesh)
+      return false
+    })
+  }
+}

@@ -112,6 +112,20 @@ const GUN_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh sign pistol: telu
   <path d="M92 52 l8 -10 M100 56 l12 -6" stroke="#ffd25a" stroke-width="3" stroke-linecap="round"/>
 </svg>`
 
+// Open right palm (five fingers out) with a small black hole forming above it; a fist beside it.
+const HOLE_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh: telapak terbuka lima jari, lalu genggam untuk meledakkan">
+  <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round">
+    <rect x="30" y="70" width="58" height="56" rx="16"/>
+    <rect x="31" y="30" width="13" height="50" rx="6.5"/>
+    <rect x="46" y="22" width="13" height="56" rx="6.5"/>
+    <rect x="61" y="26" width="13" height="52" rx="6.5"/>
+    <rect x="76" y="38" width="12" height="42" rx="6"/>
+    <path d="M32 100 Q12 92 10 74 Q10 66 18 68 L34 86 Z"/>
+  </g>
+  <circle cx="60" cy="10" r="9" fill="#9b4dff" opacity=".55"/>
+  <circle cx="60" cy="10" r="5.5" fill="#0b0412" stroke="#e7c9ff" stroke-width="1.5"/>
+</svg>`
+
 type Screen = 'main' | 'maps' | 'options'
 type OptTab = 'audio' | 'video' | 'gesture' | 'controls'
 
@@ -238,6 +252,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <kbd>A / D</kbd><span>Putar badan</span>
           <kbd>1</kbd><span>Skill Tebas</span>
           <kbd>2</kbd><span>Skill Tembak</span>
+          <kbd>3</kbd><span>Skill Blackhole</span>
           <kbd>C</kbd><span>Kalibrasi sign</span>
           <kbd>M</kbd><span>Suara nyala / mati</span>
           <kbd>B</kbd><span>Efek cahaya & bayangan</span>
@@ -246,6 +261,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         <div class="tt-signs">
           <div class="tt-sign">${PINCH_SVG}<b>Tebas</b>Satukan ujung jempol dan telunjuk, tarik garis melintasi gedung (waktu melambat), lalu lepaskan untuk membelah.</div>
           <div class="tt-sign">${GUN_SVG}<b>Tembak</b>Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.</div>
+          <div class="tt-sign">${HOLE_SVG}<b>Blackhole</b>Buka telapak, lima jari terbuka, tahan 6 detik untuk memanggil blackhole. Genggam tangan untuk meledakkannya.</div>
         </div>
         <p class="tt-lead" style="margin-top:14px">Pakai tangan kanan, sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
     }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, holeBlastLayers, holeOpenLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -177,4 +177,21 @@ test('menu sounds: a tiny tick for moving, a bright rising chime for choosing, a
   expect(tones(pick).some((x) => x.freqTo > x.freqFrom)).toBe(true)
   expect(end(start)).toBeGreaterThan(0.8)
   expect(tones(start).some((x) => x.freqTo < 120)).toBe(true)
+})
+
+test('black hole opening: a deep downward suck of air and a sub drop', () => {
+  const o = holeOpenLayers()
+  expect(end(o)).toBeGreaterThan(0.8)
+  expect(o.some((l) => l.source === 'noise' && l.freqTo < l.freqFrom)).toBe(true)
+  expect(o.some((l) => l.source === 'sine' && l.freqTo <= 40)).toBe(true)
+  expect(loud(o)).toBeLessThan(2.5)
+})
+
+test('black hole blast: a huge boom that rolls on for seconds, never clipping', () => {
+  const b = holeBlastLayers()
+  expect(end(b)).toBeGreaterThan(2)
+  expect(b.some((l) => l.source === 'sine' && l.freqTo <= 30)).toBe(true)
+  expect(b.some((l) => l.source === 'noise' && l.decay > 1.5)).toBe(true)
+  expect(loud(b)).toBeLessThan(3.5)
+  for (const l of b) expect(l.gain).toBeLessThanOrEqual(1)
 })

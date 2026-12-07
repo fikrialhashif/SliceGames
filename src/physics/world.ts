@@ -77,6 +77,24 @@ export class PhysicsWorld {
     body.applyImpulseAtPoint({ x: deltaV.x * m, y: deltaV.y * m, z: deltaV.z * m }, { x: point.x, y: point.y, z: point.z }, true)
   }
 
+  /** Accelerate a dynamic body by `accel` (m/s²) for `dt` seconds, at its centre of mass. */
+  accelerate(mesh: THREE.Mesh, accel: THREE.Vector3, dt: number): void {
+    const body = this.bodies.get(mesh)
+    if (!body || !this.dynamic.has(mesh)) return
+    const k = body.mass() * dt
+    body.applyImpulse({ x: accel.x * k, y: accel.y * k, z: accel.z * k }, true)
+  }
+
+  /** Scale a dynamic body's velocity and spin by `k` (0..1): drag. */
+  damp(mesh: THREE.Mesh, k: number): void {
+    const body = this.bodies.get(mesh)
+    if (!body || !this.dynamic.has(mesh)) return
+    const v = body.linvel()
+    const w = body.angvel()
+    body.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true)
+    body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
+  }
+
   /** Linear velocity (m/s) of a dynamic body, or null for static/unknown meshes. */
   velocity(mesh: THREE.Mesh): THREE.Vector3 | null {
     const body = this.bodies.get(mesh)

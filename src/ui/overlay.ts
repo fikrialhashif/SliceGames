@@ -487,7 +487,7 @@ export function showHelp(): void {
   el.innerHTML = [
     ['<kbd>W</kbd><kbd>S</kbd>', 'jalan'],
     ['<kbd>A</kbd><kbd>D</kbd>', 'putar'],
-    ['<kbd>1</kbd><kbd>2</kbd>', 'skill'],
+    ['<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>', 'skill'],
     ['<kbd>M</kbd>', 'suara'],
     ['<kbd>C</kbd>', 'kalibrasi'],
     ['<kbd>B</kbd>', 'efek cahaya'],
@@ -571,6 +571,7 @@ let skillBar: HTMLDivElement | null = null
 const SKILL_ICONS: Record<string, string> = {
   Tebas: '<svg viewBox="0 0 24 24"><path d="M4 20 20 4M9 20l11-11M4 15 15 4"/></svg>',
   Tembak: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+  Blackhole: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5M20.5 12a8.5 5 0 0 1-8.5 5M12 17a5 5 0 0 1-5-5M3.5 12a8.5 8.5 0 0 1 4-7.2"/></svg>',
 }
 
 /** Skill chips above the camera frame: the active one lit. */

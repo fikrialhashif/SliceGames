@@ -24,4 +24,12 @@ describe('camStatus', () => {
     expect(camStatus({ hand: 'right', sign: true, skill: 'slice', calibrating: true })).toEqual({ mode: 'calib', text: 'Kalibrasi' })
     expect(camStatus({ hand: 'none', sign: false, skill: 'slice', calibrating: true }).mode).toBe('search')
   })
+
+  it('black hole: asks for an open palm, shows the charge, then how to stop it', () => {
+    const b = { hand: 'right' as const, sign: false, skill: 'hole' as const, calibrating: false }
+    expect(camStatus(b)).toEqual({ mode: 'locked', text: 'Buka telapak tangan' })
+    expect(camStatus({ ...b, hole: { phase: 'charging', progress: 0.45 } })).toEqual({ mode: 'ready', text: 'Blackhole 45%' })
+    expect(camStatus({ ...b, hole: { phase: 'active', progress: 1 } })).toEqual({ mode: 'ready', text: 'Genggam untuk meledakkan' })
+    expect(camStatus({ ...b, skill: 'slice', hole: { phase: 'active', progress: 1 } }).text).toBe('Genggam untuk meledakkan')
+  })
 })

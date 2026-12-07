@@ -232,6 +232,27 @@ export function menuLayers(kind: 'move' | 'select' | 'start'): SoundLayer[] {
   ]
 }
 
+/** Black hole opening: air sucked inward (noise sweeping down) over a sub-bass drop. */
+export function holeOpenLayers(): SoundLayer[] {
+  return [
+    noise('bandpass', 3200, 180, 1.2, 0.5, 0, 0.25, 0.75),
+    noise('lowpass', 900, 120, 0.8, 0.45, 0.05, 0.3, 0.8),
+    gtone(120, 32, 0.8, 0, 0.12, 1.0),
+    gtone(65, 30, 0.5, 0.1, 0.2, 0.9),
+  ]
+}
+
+/** Black hole collapse: a huge sub boom, a cracking blast and a long rolling rumble. */
+export function holeBlastLayers(): SoundLayer[] {
+  return [
+    gtone(110, 24, 1, 0, 0.005, 1.6),
+    gtone(60, 22, 0.8, 0.02, 0.02, 2.2),
+    noise('lowpass', 2400, 200, 0.7, 0.75, 0, 0.01, 0.5),
+    noise('bandpass', 5000, 600, 0.9, 0.35, 0, 0.005, 0.35),
+    noise('lowpass', 500, 60, 0.9, 0.5, 0.15, 0.3, 2.2),
+  ]
+}
+
 export class SlashSound {
   private readonly ctx: AudioContext
   private readonly out: GainNode
@@ -240,6 +261,7 @@ export class SlashSound {
   muted = false
   private volume = 1
   private ambience: { stop: () => void } | null = null
+  private hole: { stop: () => void } | null = null
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx
@@ -362,6 +384,65 @@ export class SlashSound {
 
   runeBoom(size: number): void {
     this.play(runeBoomLayers(size))
+  }
+
+  /** Black hole summoned: the opening suck, then a low pulsing drone until stopHole(). */
+  startHole(): void {
+    this.play(holeOpenLayers())
+    if (this.hole) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const bus = ctx.createGain()
+    bus.gain.setValueAtTime(0.0001, t)
+    bus.gain.exponentialRampToValueAtTime(0.35, t + 1.2)
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 260
+    lp.Q.value = 6
+    bus.connect(lp).connect(this.out)
+    const wobble = ctx.createOscillator()
+    const wobbleGain = ctx.createGain()
+    wobble.frequency.value = 0.6
+    wobbleGain.gain.value = 120
+    wobble.connect(wobbleGain).connect(lp.frequency)
+    const oscs = [32.7, 49, 65.4].map((f, i) => {
+      const o = ctx.createOscillator()
+      o.type = i === 0 ? 'sine' : 'sawtooth'
+      o.frequency.value = f
+      o.detune.value = i * 9
+      const g = ctx.createGain()
+      g.gain.value = i === 0 ? 0.9 : 0.3
+      o.connect(g).connect(bus)
+      o.start(t)
+      return o
+    })
+    const hiss = ctx.createBufferSource()
+    hiss.buffer = this.noise
+    hiss.loop = true
+    const hp = ctx.createBiquadFilter()
+    hp.type = 'bandpass'
+    hp.frequency.value = 700
+    hp.Q.value = 0.7
+    const hg = ctx.createGain()
+    hg.gain.value = 0.25
+    hiss.connect(hp).connect(hg).connect(bus)
+    hiss.start(t)
+    wobble.start(t)
+    this.hole = {
+      stop: () => {
+        const now = ctx.currentTime
+        bus.gain.cancelScheduledValues(now)
+        bus.gain.setTargetAtTime(0.0001, now, 0.08)
+        for (const o of [...oscs, wobble, hiss]) o.stop(now + 0.6)
+      },
+    }
+  }
+
+  /** Black hole collapse: drone cut, huge boom. */
+  stopHole(blast: boolean): void {
+    this.hole?.stop()
+    this.hole = null
+    if (blast) this.play(holeBlastLayers())
   }
 
   private play(layers: SoundLayer[], delay = 0): void {

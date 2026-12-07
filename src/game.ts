@@ -39,6 +39,9 @@ import { GunTrigger, isGunSign } from './tracking/gun'
 import { Leaves } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { SlowMo } from './world/slowmo'
+import { BlackholeField, holeSpot } from './combat/blackhole'
+import { BlackholeFx, IMPLODE_S } from './combat/blackholeFx'
+import { HoleCaster, handPose, type HoleState } from './tracking/palm'
 
 /** Calibration measures the straight/bent finger ratios on this pose (used by the pistol sign). */
 const CALIBRATE_TEXT = 'Kalibrasi: luruskan telunjuk + jari tengah, tekuk jari manis + kelingking, tahan 2 detik (Esc untuk lewati)'
@@ -119,7 +122,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   overlay.showHelp()
   // Skills (1 slice, 2 gun); each counts its own successful uses for the hints.
   let skill: SkillId = 'slice'
-  const uses: Record<SkillId, number> = { slice: 0, gun: 0 }
+  const uses: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0 }
   const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
   const gun = new GunTrigger(settings.sensitivity)
@@ -135,6 +138,16 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const debris = new Debris(scene)
   const dust = new Dust(scene)
   const runes = new RuneBursts(scene, makeRuneTextures())
+  // Black hole (skill 3): open palm for 6 s summons it, a fist blows it up.
+  const caster = new HoleCaster()
+  const holeFx = new BlackholeFx(scene)
+  const field = new BlackholeField(world)
+  let hole: HoleState = { phase: 'idle', progress: 0, event: null }
+  let blastAt = Infinity
+  let holeDustTimer = 0
+  let holeObstacleTimer = 0
+  let lastSwallowSound = -Infinity
+  const palmAt = new THREE.Vector3()
   const biggestAt = new THREE.Vector3()
   const biggestNormal = new THREE.Vector3(0, 1, 0)
   const box = new THREE.Box3()
@@ -201,6 +214,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   hand.group.visible = true
   energy.group.visible = true
   runes.warmUp(true)
+  holeFx.warmUp(true)
   bolts.warmUp(true)
   gunFx.warmUp(true)
   renderer.compile(scene, camera)
@@ -212,6 +226,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   hand.group.visible = false
   energy.group.visible = false
   runes.warmUp(false)
+  holeFx.warmUp(false)
   bolts.warmUp(false)
   gunFx.warmUp(false)
   // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
@@ -291,6 +306,25 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         if (stroke?.drawing && !signActive) sound?.ready()
         signActive = !!stroke?.drawing
       }
+      // Black hole gesture: charge with an open palm (skill 3), collapse with a fist (any skill).
+      const pose = result && smoothed ? handPose(smoothed, result.handedness, thresholds) : null
+      hole = caster.push(pose, t, skill === 'hole' && !calibrator)
+      if (skill === 'hole') signActive = hole.phase === 'charging'
+      if (hole.event === 'spawn') {
+        const at = holeSpot(camera, smoothed ? toScreen(smoothed[9]) : { x: 0, y: 0 })
+        field.spawn(at, t)
+        holeFx.open(at)
+        sound?.startHole()
+        overlay.flashScreen(0.45)
+        overlay.pulseCam(1)
+        shake.kick(0.5)
+        uses.hole++
+      }
+      if (hole.event === 'collapse') {
+        holeFx.close()
+        sound?.stopHole(true)
+        blastAt = t + IMPLODE_S
+      }
       if (calibrator) {
         const st = calibrator.feed(result?.handedness === 'Right' && smoothed ? fingerRatios(smoothed) : null, t)
         if (st.phase === 'collecting') {
@@ -361,8 +395,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       const aiming = skill === 'gun' && signActive && tip ? tip : null
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
-      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill }))
-      overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null }))
+      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole }))
+      overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole }))
       overlay.drawHand(result, signActive)
     }
 
@@ -385,6 +419,38 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     const k = slowmo.update(dt, skill === 'slice' && signActive)
     overlay.setSlowMo((1 - k) / 0.75)
     const wdt = dt * k
+    holeFx.setCharge(hole.phase === 'charging' && shown ? hand.joint(9).getWorldPosition(palmAt) : null, hole.progress)
+    if (t >= blastAt) {
+      // The implosion is over: blow out what is still caught.
+      blastAt = Infinity
+      field.collapse(t)
+      overlay.flashScreen(0.8)
+      shake.kick(1)
+      obstacles = obstacleBoxes(world.objects)
+      shadowDirty = true
+    }
+    for (const sw of field.update(wdt, t)) {
+      debris.spawn(sw.point, sw.color, Math.min(16, 4 + Math.round(sw.size / 3)))
+      if (t - lastSwallowSound > 0.18) {
+        sound?.collapse(Math.min(20, sw.size) * 0.6)
+        lastSwallowSound = t
+      }
+    }
+    if (field.active) {
+      holeDustTimer -= wdt
+      if (holeDustTimer <= 0) {
+        holeDustTimer = 0.12
+        const a = Math.random() * Math.PI * 2
+        const r = 4 + Math.random() * 18
+        dust.spawn(boxCenter.set(field.center.x + Math.cos(a) * r, 0, field.center.z + Math.sin(a) * r), 3, 2.5)
+        shake.kick(0.04)
+      }
+      holeObstacleTimer -= dt
+      if (holeObstacleTimer <= 0) {
+        holeObstacleTimer = 0.5
+        obstacles = obstacleBoxes(world.objects)
+      }
+    }
     prof.mark('tangan')
     physics.step(wdt)
     prof.mark('fisika')
@@ -409,6 +475,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     debris.update(wdt)
     dust.update(wdt)
     runes.update(dt, camera)
+    holeFx.update(dt, camera)
     bolts.update(wdt)
     gunFx.update(wdt, camera)
     env.update(wdt, camera, camera.position)
