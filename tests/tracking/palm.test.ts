@@ -103,3 +103,7 @@ test('after a collapse the palm must open again (fresh) to charge a new one', ()
   const again = run(c, 'open', HOLE_CHARGE_S + 0.5, f.t)
   expect(again.events).toEqual(['spawn'])
 })
+
+test('a black hole is summoned after holding the open palm for 4 seconds', () => {
+  expect(HOLE_CHARGE_S).toBe(4)
+})

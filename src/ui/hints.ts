@@ -25,7 +25,7 @@ export function hintFor(s: HintState): string | null {
   if (s.skill === 'hole') {
     if (s.hand === 'left') return 'Pakai tangan kanan'
     if (s.hole?.phase === 'charging') return `Tahan telapak terbuka… ${Math.max(1, Math.ceil(HOLE_CHARGE_S * (1 - s.hole.progress)))} detik lagi`
-    return 'Buka telapak tangan, lima jari terbuka, tahan 6 detik'
+    return `Buka telapak tangan, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik`
   }
   if (s.cuts >= HINT_CUTS) return null
   if (s.hand === 'left') return 'Pakai tangan kanan'

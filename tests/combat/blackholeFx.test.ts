@@ -65,9 +65,9 @@ test('the core is pitch black', () => {
   expect((fx.core.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x000000)
 })
 
-test('the charging seed shows at the palm, growing with the charge', () => {
+test('the charging seed shows where the hole will open, growing toward the hole size', () => {
   const fx = new BlackholeFx(new THREE.Scene())
-  const palm = new THREE.Vector3(0.1, 1.5, -0.5)
+  const palm = new THREE.Vector3(0.1, 12, -26)
   fx.setCharge(palm, 0.2)
   run(fx, 0.02)
   expect(fx.seed.visible).toBe(true)
@@ -76,6 +76,9 @@ test('the charging seed shows at the palm, growing with the charge', () => {
   fx.setCharge(palm, 0.9)
   run(fx, 0.02)
   expect(fx.seed.scale.x).toBeGreaterThan(small)
+  // Seen from far away: big enough to read, still smaller than the opened core.
+  expect(small).toBeGreaterThan(CORE_RADIUS * 0.1)
+  expect(fx.seed.scale.x).toBeLessThan(CORE_RADIUS)
   fx.setCharge(null, 0)
   run(fx, 0.02)
   expect(fx.seed.visible).toBe(false)

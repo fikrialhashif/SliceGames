@@ -7,7 +7,7 @@ type Th = { extend: number; curl: number }
 const DEFAULT_TH: Th = { extend: SIGN_EXTEND_RATIO, curl: SIGN_CURL_RATIO }
 
 /** Seconds of open palm that summon a black hole. */
-export const HOLE_CHARGE_S = 6
+export const HOLE_CHARGE_S = 4
 /** A charge survives the hand closing (or vanishing) for this long (s). */
 const CHARGE_GRACE_S = 0.35
 /** A fist must be held this long (s) to collapse the hole. */

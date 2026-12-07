@@ -164,8 +164,8 @@ export type HoleFxState = 'off' | 'grow' | 'live' | 'implode' | 'blast'
 /**
  * Looks of the black hole: a pitch-black core with a photon ring and lensed
  * glow, a tilted accretion disk of violet light, a dark spiral aura, streaks
- * of matter spiralling in, a violet point light on the city; a palm-sized
- * seed while charging; an implosion and a violet blast when it collapses.
+ * of matter spiralling in, a violet point light on the city; a growing
+ * seed at its spot while charging; an implosion and a violet blast when it collapses.
  */
 export class BlackholeFx {
   readonly group = new THREE.Group()
@@ -300,7 +300,7 @@ export class BlackholeFx {
     this.sizeFrom = this.size
   }
 
-  /** Palm seed while charging: world position and charge 0..1, or null to hide. */
+  /** Seed while charging, at the spot the hole will open: world position and charge 0..1, or null to hide. */
   setCharge(at: THREE.Vector3 | null, k: number): void {
     this.charge = at ? { at: at.clone(), k } : null
   }
@@ -322,7 +322,8 @@ export class BlackholeFx {
     this.seed.visible = this.charge !== null
     if (this.charge) {
       this.seed.position.copy(this.charge.at)
-      this.seed.scale.setScalar(0.012 + 0.05 * this.charge.k * (0.92 + 0.08 * Math.sin(this.time * 14)))
+      // Out at the hole's spot: from a small dark point to about half the core.
+      this.seed.scale.setScalar(CORE_RADIUS * (0.15 + 0.4 * this.charge.k) * (0.92 + 0.08 * Math.sin(this.time * 14)))
       this.seedHalo.quaternion.copy(q)
       ;(this.seedHalo.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.5 + 0.5 * this.charge.k
     }

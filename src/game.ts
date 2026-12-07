@@ -150,7 +150,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const debris = new Debris(scene)
   const dust = new Dust(scene)
   const runes = new RuneBursts(scene, makeRuneTextures())
-  // Black hole (skill 3): open palm for 6 s summons it, a fist blows it up.
+  // Black hole (skill 3): open palm for HOLE_CHARGE_S summons it, a fist blows it up.
   const caster = new HoleCaster()
   const holeFx = new BlackholeFx(scene)
   const field = new BlackholeField(world)
@@ -165,7 +165,6 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   let rippleAge = Infinity
   let rippleAt: THREE.Vector2 | null = null
   const RIPPLE_S = 0.9
-  const palmAt = new THREE.Vector3()
   const biggestAt = new THREE.Vector3()
   const biggestNormal = new THREE.Vector3(0, 1, 0)
   const box = new THREE.Box3()
@@ -445,7 +444,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     const wdt = dt * k
     // Black hole pressure: charge riser and rumble, then a throbbing dark vignette while it is open.
     const charging = hole.phase === 'charging'
-    holeFx.setCharge(charging && shown ? hand.joint(9).getWorldPosition(palmAt) : null, hole.progress)
+    // The seed grows right where the hole will open, out in the city (never inside the hand).
+    holeFx.setCharge(charging && shown && smoothed ? holeSpot(camera, toScreen(smoothed[9])) : null, hole.progress)
     sound?.holeCharge(charging ? hole.progress : null)
     let edge = (1 - k) / 0.75
     if (charging) {

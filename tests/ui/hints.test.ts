@@ -44,7 +44,8 @@ test('gun skill: explains the pistol sign, then the upward kick', () => {
 test('black hole skill: open the palm, hold it (counting down), then a fist to blow it up', () => {
   const hole: HintState = { ...base, skill: 'hole' }
   expect(hintFor(hole)).toMatch(/telapak/i)
-  expect(hintFor({ ...hole, hole: { phase: 'charging', progress: 0.5 } })).toMatch(/3/)
+  expect(hintFor(hole)).toMatch(/4 detik/)
+  expect(hintFor({ ...hole, hole: { phase: 'charging', progress: 0.5 } })).toMatch(/2 detik/)
   expect(hintFor({ ...hole, hole: { phase: 'active', progress: 1 } })).toMatch(/genggam/i)
   // Many uses later it still counts down: six seconds is long without feedback.
   expect(hintFor({ ...hole, cuts: 50, hole: { phase: 'charging', progress: 0.2 } })).not.toBeNull()
