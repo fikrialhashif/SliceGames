@@ -10,6 +10,14 @@ const GLOW = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, o
 const coreGeo = new THREE.CylinderGeometry(0.045, 0.045, BOLT_LEN, 6)
 const glowGeo = new THREE.CylinderGeometry(0.16, 0.05, BOLT_LEN * 1.25, 8)
 const flashGeo = new THREE.IcosahedronGeometry(1, 1)
+const TRAIL_MAX = 7
+// Tails hang behind the bolt (local −y), unit length, scaled to the distance flown.
+const trailGeo = new THREE.CylinderGeometry(0.1, 0.0, 1, 8, 1, true).translate(0, -0.5, 0)
+const trailCoreGeo = new THREE.CylinderGeometry(0.035, 0.0, 1, 6, 1, true).translate(0, -0.5, 0)
+const TRAIL = new THREE.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide })
+const TRAIL_CORE = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 1), transparent: true, opacity: 0.8, depthWrite: false })
+const HALO = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.18, depthWrite: false })
+const haloGeo = new THREE.IcosahedronGeometry(0.45, 1)
 
 interface Bolt {
   mesh: THREE.Mesh
@@ -37,9 +45,18 @@ export class EnergyBolts {
   private readonly free: THREE.Mesh[] = []
   private readonly flashList: Flash[] = []
 
-  constructor(scene: THREE.Scene, max = 12) {
+  private readonly onFly: (p: THREE.Vector3) => void
+
+  /** `onFly` gets each bolt's position every update (to shed embers). */
+  constructor(scene: THREE.Scene, max = 12, onFly: (p: THREE.Vector3) => void = () => {}) {
     this.scene = scene
     this.max = max
+    this.onFly = onFly
+  }
+
+  /** Current tail length (m) of the i-th flying bolt. */
+  trailLength(i: number): number {
+    return (this.active[i].mesh.getObjectByName('trail') as THREE.Mesh).scale.y
   }
 
   get count(): number {
@@ -59,6 +76,7 @@ export class EnergyBolts {
     mesh.quaternion.setFromUnitVectors(Y, dir)
     mesh.position.copy(from)
     mesh.visible = true
+    for (const t of mesh.children) if (t.name === 'trail' || t.name === 'trailCore') t.scale.set(1, 0.05, 1)
     this.scene.add(mesh)
     this.active.push({ mesh, from: from.clone(), dir, dist, travelled: 0, onArrive })
   }
@@ -82,6 +100,9 @@ export class EnergyBolts {
       }
       // the bolt's tail starts at the finger, then the whole streak flies
       b.mesh.position.copy(b.from).addScaledVector(b.dir, Math.max(0, b.travelled - BOLT_LEN / 2))
+      const tail = Math.min(TRAIL_MAX, Math.max(0.05, b.travelled))
+      for (const t of b.mesh.children) if (t.name === 'trail' || t.name === 'trailCore') t.scale.set(1, tail, 1)
+      this.onFly(b.mesh.position)
     }
     for (let i = this.flashList.length - 1; i >= 0; i--) {
       const f = this.flashList[i]
@@ -119,6 +140,16 @@ export class EnergyBolts {
   private makeBolt(): THREE.Mesh {
     const core = new THREE.Mesh(coreGeo, CORE)
     core.add(new THREE.Mesh(glowGeo, GLOW))
+    const halo = new THREE.Mesh(haloGeo, HALO)
+    halo.scale.set(1, 2.2, 1)
+    const trail = new THREE.Mesh(trailGeo, TRAIL)
+    trail.name = 'trail'
+    const trailCore = new THREE.Mesh(trailCoreGeo, TRAIL_CORE)
+    trailCore.name = 'trailCore'
+    for (const m of [halo, trail, trailCore]) {
+      m.renderOrder = 15
+      core.add(m)
+    }
     core.renderOrder = 15
     return core
   }

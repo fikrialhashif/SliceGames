@@ -11,7 +11,8 @@ const KNOCK_SPEED = 10
 const KNOCK_LIFT = 4
 const BREAK_TILT = 0.25
 
-export type Hit = { target: Cuttable; point: THREE.Vector3; dir: THREE.Vector3 }
+/** `normal`: world-space normal of the surface hit (faces the shooter). */
+export type Hit = { target: Cuttable; point: THREE.Vector3; dir: THREE.Vector3; normal: THREE.Vector3 }
 export type HitEffect = 'hole' | 'break' | 'knock' | 'ground'
 export type HitResult = { effect: HitEffect; point: THREE.Vector3; color: THREE.Color; size: number; kind: string }
 
@@ -27,8 +28,11 @@ export function findHit(camera: THREE.Camera, aim: Vec2, objects: Cuttable[], ma
     false,
   )
   if (hits.length === 0) return null
-  const target = live.find((o) => o.mesh === hits[0].object)!
-  return { target, point: hits[0].point.clone(), dir: ray.ray.direction.clone() }
+  const h = hits[0]
+  const target = live.find((o) => o.mesh === h.object)!
+  const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : ray.ray.direction.clone().negate()
+  if (normal.dot(ray.ray.direction) > 0) normal.negate()
+  return { target, point: h.point.clone(), dir: ray.ray.direction.clone(), normal }
 }
 
 function colorOf(mesh: THREE.Mesh): THREE.Color {

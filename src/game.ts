@@ -29,6 +29,8 @@ import { generateCity, roadCentres } from './world/city'
 import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
 import { Highlighter } from './world/highlight'
 import { EnergyBolts } from './combat/bolts'
+import { GunFx } from './combat/gunFx'
+import { Recoil } from './combat/recoil'
 import { applyHit, findHit } from './combat/shoot'
 import { SKILLS, skillForKey, type SkillId } from './skills'
 import { GunTrigger, isGunSign } from './tracking/gun'
@@ -46,6 +48,7 @@ const SUN_DIR = sunDirection(21, -55)
 const BLOOM_MIN_FPS = 45
 /** How far a bolt can hit (m). */
 const GUN_RANGE = 160
+const CAMERA_FOV = 70
 
 /** Build the 3D world and run the game loop. */
 export async function startGame(video: HTMLVideoElement, tracker: HandTracker, sound: SlashSound | null): Promise<void> {
@@ -74,7 +77,8 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   scene.add(sun, sun.target)
   const shadows = new SunShadow(sun, SUN_DIR, () => (renderer.shadowMap.needsUpdate = true))
 
-  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 600)
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, innerWidth / innerHeight, 0.05, 600)
+  camera.rotation.order = 'YXZ' // yaw, then recoil pitch
   const post = new PostRenderer(renderer, scene, camera)
   const bloomGuard = new FpsGuard(BLOOM_MIN_FPS, 3, 2)
   addEventListener('resize', () => {
@@ -133,7 +137,12 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
   const gun = new GunTrigger()
-  const bolts = new EnergyBolts(scene)
+  const gunFx = new GunFx(scene)
+  const bolts = new EnergyBolts(scene, 12, (p) => gunFx.ember(p))
+  const recoil = new Recoil()
+  const chargeAt = new THREE.Vector3()
+  let gunReady = false
+  let lastReadyChime = -Infinity
   const muzzleAt = new THREE.Vector3()
   let shadowDirty = false
   const highlighter = new Highlighter()
@@ -205,6 +214,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   energy.group.visible = true
   runes.warmUp(true)
   bolts.warmUp(true)
+  gunFx.warmUp(true)
   renderer.compile(scene, camera)
   shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
@@ -215,6 +225,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   energy.group.visible = false
   runes.warmUp(false)
   bolts.warmUp(false)
+  gunFx.warmUp(false)
 
   /** Fire one energy bolt from the fingertip at the aimed screen point; the hit lands when it arrives. */
   function fire(aim: { x: number; y: number }): void {
@@ -226,6 +237,10 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
       : new THREE.Vector3(aim.x, aim.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(GUN_RANGE).add(camera.position)
     sound?.shot()
     bolts.muzzle(muzzleAt)
+    gunFx.muzzle(muzzleAt, to.clone().sub(muzzleAt).normalize(), camera)
+    recoil.kick(1)
+    shake.kick(0.08)
+    overlay.flashScreen(0.3, 'fire')
     bolts.spawn(muzzleAt, to, () => {
       if (!hit) return
       // The target may have been cut, shot down or faded while the bolt flew.
@@ -240,8 +255,11 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
         shadowDirty = true
       }
       dust.spawn(to, big ? 8 : 3, big ? 2.5 : 0.8)
+      // Scorch marks stay on things that stay put (walls, the ground), not on what flies off.
+      gunFx.impact(to, hit.normal, big, r?.effect === 'hole' || r?.effect === 'ground')
       sound?.impact(big)
-      shake.kick(big ? 0.5 : 0.12)
+      shake.kick(big ? 0.6 : 0.15)
+      if (big) overlay.flashScreen(0.55, 'fire')
     })
   }
 
@@ -349,6 +367,13 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
 
     prof.mark('tracking')
     hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
+    const pistol = skill === 'gun' && signActive && !!shown
+    gunFx.setCharge(pistol ? hand.joint(8).getWorldPosition(chargeAt) : null)
+    if (pistol && !gunReady && t - lastReadyChime > 0.6) {
+      sound?.ready()
+      lastReadyChime = t
+    }
+    gunReady = pistol
     if (shown) {
       // Between the index and middle fingertips.
       hand.joint(8).getWorldPosition(bladeAt)
@@ -381,6 +406,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     runes.update(dt, camera)
     clouds.update(dt)
     bolts.update(dt)
+    gunFx.update(dt, camera)
     traffic.update(dt, camera.position)
     birds.update(dt)
     smoke.update(dt)
@@ -397,6 +423,13 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     // Shake only the rendered view, after hand/cut maths used the steady camera.
     camera.position.x += jitter.x
     camera.position.y += jitter.y
+    // Gun recoil: a quick upward kick of the view and an FOV punch.
+    const rc = recoil.update(dt)
+    camera.rotation.x = rc.pitch
+    if (Math.abs(camera.fov - (CAMERA_FOV + rc.fov)) > 1e-3) {
+      camera.fov = CAMERA_FOV + rc.fov
+      camera.updateProjectionMatrix()
+    }
     camera.updateMatrixWorld()
     prof.mark('efek')
     post.render(dt)

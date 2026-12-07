@@ -51,3 +51,17 @@ test('pool is bounded', () => {
   for (let i = 0; i < 10; i++) bolts.spawn(from, to, () => {})
   expect(bolts.count).toBe(4)
 })
+
+test('a flying bolt grows a long fading tail and sheds embers along its path', () => {
+  const embers: THREE.Vector3[] = []
+  const bolts = new EnergyBolts(new THREE.Scene(), 12, (p) => embers.push(p.clone()))
+  bolts.spawn(from, to, () => {})
+  bolts.update(0.005)
+  const short = bolts.trailLength(0)
+  for (let i = 0; i < 10; i++) bolts.update(0.02)
+  expect(bolts.trailLength(0)).toBeGreaterThan(short)
+  expect(bolts.trailLength(0)).toBeGreaterThan(4)
+  expect(bolts.trailLength(0)).toBeLessThanOrEqual(8)
+  expect(embers.length).toBeGreaterThanOrEqual(5)
+  for (const e of embers) expect(Math.abs(e.x)).toBeLessThan(0.5)
+})

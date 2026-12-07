@@ -7,19 +7,23 @@ import { SWIPE_MIN_SPEED } from '../config'
 type LayerBase = { freqFrom: number; freqTo: number; gain: number; delay: number; attack: number; decay: number }
 /** Filtered noise; the filter sweeps freqFrom → freqTo over attack + decay. */
 export type NoiseLayer = LayerBase & { source: 'noise'; filter: BiquadFilterType; q: number }
-/** Sine whose pitch glides freqFrom → freqTo (sub-bass, or the gun's "pew"). */
-export type ToneLayer = LayerBase & { source: 'sine' }
+/**
+ * Oscillator whose pitch glides freqFrom → freqTo: a sine by default; buzzier
+ * waves (the gun's laser zap) go through a lowpass at `lowpass` Hz.
+ */
+export type ToneLayer = LayerBase & { source: 'sine'; wave?: OscillatorType; lowpass?: number }
 export type SoundLayer = NoiseLayer | ToneLayer
 
-const gtone = (freqFrom: number, freqTo: number, gain: number, delay: number, attack: number, decay: number): ToneLayer => ({
-  source: 'sine',
-  freqFrom,
-  freqTo,
-  gain,
-  delay,
-  attack,
-  decay,
-})
+const gtone = (
+  freqFrom: number,
+  freqTo: number,
+  gain: number,
+  delay: number,
+  attack: number,
+  decay: number,
+  wave?: OscillatorType,
+  lowpass?: number,
+): ToneLayer => ({ source: 'sine', freqFrom, freqTo, gain, delay, attack, decay, ...(wave ? { wave, lowpass } : {}) })
 
 /** Time (s) at which a layer has died away. */
 export const layerEnd = (l: SoundLayer): number => l.delay + l.attack + l.decay
@@ -142,25 +146,72 @@ export function runeBoomLayers(size: number): SoundLayer[] {
 }
 
 /** Plays slash / blade-hit / collapse sounds. Create from a user gesture (autoplay rules). */
-/** Energy pistol shot: a bright downward "pew" glide, a sharp crack and a small kick. */
-export function gunShotLayers(): SoundLayer[] {
+/** Deterministic 0..1 jitter for layer i, so a given `rand` always gives the same sound. */
+const jit = (i: number, rand: number) => {
+  const x = Math.sin(i * 12.9898 + rand * 78.233) * 43758.5453
+  return x - Math.floor(x)
+}
+
+/**
+ * Energy pistol shot: an instant click, a buzzy laser zap gliding down, a sine
+ * "pew", a sub kick and a noisy body; then three quieter slap-back echoes as
+ * if bouncing off the buildings. `rand` (0..1) shifts the pitch a little.
+ */
+export function gunShotLayers(rand: number): SoundLayer[] {
+  const r = Math.min(1, Math.max(0, Number.isFinite(rand) ? rand : 0.5))
+  const p = 0.92 + 0.16 * r
+  const out: SoundLayer[] = [
+    noise('highpass', 6000, 9000, 0.7, 0.6, 0, 0.001, 0.03),
+    noise('bandpass', 3000 * p, 1200, 1.2, 0.45, 0, 0.002, 0.07),
+    gtone(2200 * p, 180, 0.32, 0, 0.003, 0.22, 'sawtooth', 5000),
+    gtone(1100 * p, 120, 0.16, 0, 0.003, 0.18, 'square', 2500),
+    gtone(1700 * p, 300, 0.3, 0, 0.003, 0.16),
+    gtone(150, 45, 0.75, 0, 0.003, 0.18),
+    noise('lowpass', 1200, 300, 0.8, 0.35, 0, 0.002, 0.25),
+  ]
+  const echoes: [number, number][] = [
+    [0.13, 0.32],
+    [0.27, 0.18],
+    [0.43, 0.09],
+  ]
+  for (const [d, g] of echoes) {
+    out.push(noise('bandpass', 2200 * p, 700, 1, g, d, 0.004, 0.18), gtone(1400 * p, 260, g * 0.6, d, 0.004, 0.14))
+  }
+  return out
+}
+
+/** Soft rising charge-up chime when the pistol sign is formed. */
+export function gunReadyLayers(): SoundLayer[] {
   return [
-    gtone(1900, 260, 0.45, 0, 0.004, 0.17),
-    gtone(950, 140, 0.3, 0, 0.004, 0.14),
-    noise('highpass', 3500, 6000, 0.8, 0.55, 0, 0.001, 0.035),
-    gtone(140, 55, 0.6, 0, 0.003, 0.11),
+    gtone(500, 1300, 0.18, 0, 0.05, 0.25),
+    gtone(750, 1950, 0.1, 0.04, 0.05, 0.25),
+    noise('highpass', 6000, 9000, 0.6, 0.08, 0, 0.1, 0.15),
   ]
 }
 
-/** Bullet impact: deep thump + crunchy debris; `big` when the hit breaks something. */
-export function gunImpactLayers(big: boolean): SoundLayer[] {
+/**
+ * Bullet impact: a sharp crack, a thudding body, a two-part deep boom,
+ * crumbling debris bursts and a hot sizzle. `big` (the hit broke something)
+ * adds a long rumble and makes everything larger and longer.
+ */
+export function gunImpactLayers(big: boolean, rand: number): SoundLayer[] {
   const k = big ? 1 : 0
-  return [
-    gtone(110, 40, 0.6 + 0.3 * k, 0, 0.004, 0.22 + 0.35 * k),
-    noise('bandpass', 2200, 500, 1.1, 0.5 + 0.2 * k, 0, 0.002, 0.16 + 0.25 * k),
-    noise('highpass', 5000, 3000, 0.7, 0.3, 0.01, 0.001, 0.05),
-    noise('lowpass', 900, 200, 0.8, 0.35 * k, 0.05, 0.05, 0.9 * k + 0.01),
+  const r = Math.min(1, Math.max(0, Number.isFinite(rand) ? rand : 0.5))
+  const out: SoundLayer[] = [
+    noise('highpass', 4000, 2500, 0.7, 0.7, 0, 0.001, 0.04),
+    noise('bandpass', 1800, 400, 0.9, 0.6, 0, 0.002, 0.2 + 0.3 * k),
+    gtone(95, 38, 0.8, 0, 0.004, 0.45 + 0.6 * k),
+    gtone(60, 28, 0.5 + 0.3 * k, 0.02, 0.01, 0.6 + 0.8 * k),
+    noise('highpass', 7000, 4000, 0.5, 0.18, 0.02, 0.05, 0.35 + 0.3 * k),
   ]
+  const crumbs = 5 + 5 * k
+  for (let i = 0; i < crumbs; i++) {
+    const f = 2500 + 2000 * jit(i, r)
+    const delay = 0.05 + i * 0.06 * (1 + k) + 0.03 * jit(i + 50, r)
+    out.push(noise('bandpass', f, f * 0.5, 1.4, 0.25 + 0.15 * jit(i + 99, r), delay, 0.001, 0.04 + 0.04 * jit(i + 7, r)))
+  }
+  if (big) out.push(noise('lowpass', 500, 120, 0.8, 0.6, 0.05, 0.15, 1.4), gtone(45, 25, 0.7, 0.03, 0.05, 1.2))
+  return out
 }
 
 export class SlashSound {
@@ -222,11 +273,17 @@ export class SlashSound {
 
   /** Deep boom as a rune circle bursts open. */
   shot(): void {
-    this.play(gunShotLayers())
+    this.play(gunShotLayers(Math.random()))
   }
 
-  impact(big: boolean): void {
-    this.play(gunImpactLayers(big))
+  /** Charge-up chime when the pistol sign is formed. */
+  ready(): void {
+    this.play(gunReadyLayers())
+  }
+
+  /** Bullet impact; `delay` (s) lets it land when the bolt arrives. */
+  impact(big: boolean, delay = 0): void {
+    this.play(gunImpactLayers(big, Math.random()), delay)
   }
 
   runeBoom(size: number): void {
@@ -244,10 +301,15 @@ export class SlashSound {
     env.connect(this.out)
     if (l.source === 'sine') {
       const o = this.ctx.createOscillator()
-      o.type = 'sine'
+      o.type = l.wave ?? 'sine'
       o.frequency.setValueAtTime(l.freqFrom, t)
       o.frequency.exponentialRampToValueAtTime(l.freqTo, t + dur)
-      o.connect(env)
+      if (l.wave && l.wave !== 'sine') {
+        const lp = this.ctx.createBiquadFilter()
+        lp.type = 'lowpass'
+        lp.frequency.value = l.lowpass ?? 4000
+        o.connect(lp).connect(env)
+      } else o.connect(env)
       o.start(t)
       o.stop(t + dur + 0.05)
       return

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collapseLayers, gunImpactLayers, gunShotLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, gunImpactLayers, gunReadyLayers, gunShotLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -102,19 +102,58 @@ test('a bigger rune booms louder, never clipping', () => {
   for (const l of runeBoomLayers(1000)) expect(l.gain).toBeLessThanOrEqual(1)
 })
 
-test('energy shot: a quick downward "pew" glide with a sharp crack, well under a third of a second', () => {
-  const l = gunShotLayers()
-  expect(end(l)).toBeLessThan(0.3)
-  const pew = l.find((x) => x.source === 'sine' && x.freqFrom > 1000)!
-  expect(pew.freqTo).toBeLessThan(pew.freqFrom / 3)
-  expect(l.some((x) => x.source === 'noise' && x.attack <= 0.002 && layerEnd(x) < 0.06)).toBe(true)
+const dry = (ls: SoundLayer[]) => ls.filter((l) => l.delay < 0.05)
+const tones = (ls: SoundLayer[]) => ls.filter((l) => l.source === 'sine')
+
+test('shot: instant click, a buzzy laser zap gliding down, a sub kick', () => {
+  const l = gunShotLayers(0.5)
+  expect(l.some((x) => x.source === 'noise' && x.delay === 0 && x.attack <= 0.002 && layerEnd(x) < 0.05)).toBe(true)
+  const zap = tones(l).find((x) => x.wave && x.wave !== 'sine' && x.freqFrom > 1200)!
+  expect(zap).toBeTruthy()
+  expect(zap.freqTo).toBeLessThan(zap.freqFrom / 4)
+  expect(zap.lowpass).toBeGreaterThan(0)
+  expect(tones(l).some((x) => x.freqTo < 70)).toBe(true)
+  for (const x of l) expect(x.gain).toBeLessThanOrEqual(1)
 })
 
-test('bullet impact: a deep thump and crunch, bigger for a breaking hit', () => {
-  const small = gunImpactLayers(false)
-  const big = gunImpactLayers(true)
-  expect(small.some((x) => x.source === 'sine' && x.freqTo < 60)).toBe(true)
+test('shot: a tight dry hit followed by quieter echoes bouncing off the buildings', () => {
+  const l = gunShotLayers(0.5)
+  expect(end(dry(l))).toBeLessThan(0.35)
+  const echoes = l.filter((x) => x.delay >= 0.08)
+  expect(new Set(echoes.map((x) => x.delay)).size).toBeGreaterThanOrEqual(2)
+  expect(Math.max(...echoes.map((x) => x.gain))).toBeLessThan(Math.max(...dry(l).map((x) => x.gain)))
+  expect(end(l)).toBeLessThan(1.2)
+})
+
+test('shots vary a little so rapid fire does not sound copy-pasted', () => {
+  const zap = (r: number) => tones(gunShotLayers(r)).find((x) => x.wave === 'sawtooth')!.freqFrom
+  expect(zap(0)).not.toBe(zap(1))
+  expect(Math.abs(zap(0) - zap(1)) / zap(0.5)).toBeLessThan(0.2)
+})
+
+test('ready: a short soft rising charge-up chime', () => {
+  const l = gunReadyLayers()
+  expect(end(l)).toBeLessThan(0.45)
+  expect(loud(l)).toBeLessThan(0.7)
+  expect(tones(l).every((x) => x.freqTo > x.freqFrom)).toBe(true)
+})
+
+test('impact: crack, a deep boom, crumbling debris and a hot sizzle', () => {
+  const l = gunImpactLayers(false, 0.5)
+  expect(l.some((x) => x.source === 'noise' && x.delay === 0 && x.attack <= 0.002)).toBe(true)
+  const boom = tones(l).find((x) => x.freqTo < 50)!
+  expect(layerEnd(boom)).toBeGreaterThan(0.35)
+  const crumbs = l.filter((x) => x.source === 'noise' && x.attack + x.decay < 0.12 && x.delay > 0)
+  expect(crumbs.length).toBeGreaterThanOrEqual(4)
+  expect(new Set(crumbs.map((x) => x.delay)).size).toBeGreaterThanOrEqual(3)
+  expect(Math.max(...crumbs.map((x) => x.delay))).toBeGreaterThan(0.15)
+  expect(l.some((x) => x.source === 'noise' && x.filter === 'highpass' && x.decay >= 0.25)).toBe(true)
+})
+
+test('a breaking hit is a bigger, longer blast with a rumble', () => {
+  const small = gunImpactLayers(false, 0.5)
+  const big = gunImpactLayers(true, 0.5)
   expect(loud(big)).toBeGreaterThan(loud(small))
-  expect(end(big)).toBeGreaterThan(end(small))
+  expect(end(big)).toBeGreaterThan(1.2)
   for (const x of big) expect(x.gain).toBeLessThanOrEqual(1)
 })

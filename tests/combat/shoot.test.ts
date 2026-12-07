@@ -40,6 +40,7 @@ test('the aim ray finds the first object in line, with the point and direction',
   expect(hit.target).toBe(near)
   expect(hit.point.z).toBeCloseTo(-17, 3)
   expect(hit.dir.dot(FWD)).toBeCloseTo(1, 4)
+  expect(hit.normal.z).toBeCloseTo(1, 4) // the wall faces the shooter
   expect(findHit(cam(), { x: 0, y: 0 }, [obj('building', 30, 30)], 150)).toBeNull()
 })
 
