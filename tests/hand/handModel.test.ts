@@ -195,3 +195,62 @@ test('the arm hides together with the hand', () => {
   }
   expect(shown).toBe(false)
 })
+
+test('palm side and back of the hand have different skin tones: palm lighter, back tanner', () => {
+  const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+  expect(lum(HandModel.PALM_TINT)).toBeGreaterThan(lum(HandModel.BACK_TINT) * 1.1)
+  // Palm side is pinker: more red relative to blue than the back.
+  expect(HandModel.PALM_TINT.r / HandModel.PALM_TINT.b).toBeLessThan(HandModel.BACK_TINT.r / HandModel.BACK_TINT.b + 0.01)
+})
+
+test('the palm direction is tracked in camera space and faces the camera when the palm is shown', () => {
+  const h = new HandModel()
+  h.update(SLASH_SIGN, { x: 0, y: 0 }, cam(), false)
+  expect(h.palmDir.length()).toBeCloseTo(1, 5)
+  expect(h.palmDir.z).toBeGreaterThan(0.5) // +z in camera space = toward the eye
+})
+
+test('skin shader tints by palm vs back using the palm direction', () => {
+  const h = new HandModel()
+  for (const m of [h.joint(5), h.bones[3], h.palm, h.forearm, h.joint(8)]) {
+    const mat = m.material as THREE.MeshPhysicalMaterial
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '#include <common>\n#include <color_fragment>\n' }
+    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer)
+    expect(shader.uniforms.uPalmDir.value).toBe(h.palmDir)
+    expect(shader.fragmentShader).toContain('uPalmDir')
+    expect(shader.fragmentShader).toContain('#include <color_fragment>')
+  }
+})
+
+test('the palm carries a crease texture: palm face on the left half of the map, back on the right', () => {
+  const h = new HandModel()
+  h.update(OPEN_PALM, { x: 0, y: 0 }, cam(), false)
+  const mat = h.palm.material as THREE.MeshPhysicalMaterial
+  expect(mat.map).not.toBeNull()
+  const uv = h.palm.geometry.attributes.uv as THREE.BufferAttribute
+  const half = uv.count / 2
+  for (let i = 0; i < uv.count; i++) {
+    if (i < half) expect(uv.getX(i)).toBeLessThanOrEqual(0.5)
+    else expect(uv.getX(i)).toBeGreaterThanOrEqual(0.5)
+    expect(uv.getY(i)).toBeGreaterThanOrEqual(0)
+    expect(uv.getY(i)).toBeLessThanOrEqual(1)
+  }
+  // The crease texture actually has darker lines on the palm half.
+  const img = mat.map!.image as { data: Uint8Array; width: number; height: number }
+  let min = 255
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width / 2; x++) min = Math.min(min, img.data[(y * img.width + x) * 4])
+  expect(min).toBeLessThan(215)
+})
+
+test('webbing: the palm reaches past the knuckles onto the base of the fingers', () => {
+  const h = new HandModel()
+  h.update(OPEN_PALM, { x: 0, y: 0 }, cam(), false)
+  h.group.updateMatrixWorld(true)
+  const pos = h.palm.geometry.attributes.position as THREE.BufferAttribute
+  const wrist = h.joint(0).position
+  const up = h.joint(9).position.clone().sub(wrist).normalize()
+  const knuckle = h.joint(9).position.clone().sub(wrist).dot(up)
+  let far = -Infinity
+  for (let i = 0; i < pos.count; i++) far = Math.max(far, new THREE.Vector3().fromBufferAttribute(pos, i).sub(wrist).dot(up))
+  expect(far).toBeGreaterThan(knuckle + 0.006)
+})

@@ -6,8 +6,8 @@ import type { Landmark, Vec2 } from '../types'
 const PARENT = [-1, 0, 1, 2, 3, 0, 5, 6, 7, 0, 9, 10, 11, 0, 13, 14, 15, 0, 17, 18, 19]
 const TIPS = [8, 12]
 const NAIL_TIPS = [4, 8, 12, 16, 20]
-/** Palm outline (wrist, thumb base, knuckles); a hypothenar point is added between 17 and 0. */
-const PALM_OUTLINE = [0, 1, 2, 5, 9, 13, 17]
+/** How far up the proximal finger bones the webbing between fingers reaches. */
+const WEB_REACH = 0.3
 /** Half the palm's thickness (m). */
 const PALM_HALF_THICKNESS = 0.015
 /** Points around the smoothed palm outline. */
@@ -27,7 +27,7 @@ const ANCHOR = 8
 const SKIN = 0xeab89a
 /** Reddish warm sheen at grazing angles: a cheap stand-in for light scattering under the skin. */
 const SKIN_SHEEN = 0xff9a80
-const NAIL = 0xf1cdbf
+const NAIL = 0xf0b9a8
 const GLOW_INTENSITY = 2
 
 /**
@@ -54,9 +54,118 @@ const FOREARM_LENGTH = 0.3
 const FOREARM_RADIUS = 0.025
 const UPPER_ARM_RADIUS = 0.042
 
+/** Palm-side skin is lighter and pinker; the back of the hand is tanner. Multiplies SKIN. */
+const PALM_TINT = new THREE.Color(1.06, 0.95, 0.93)
+const BACK_TINT = new THREE.Color(0.86, 0.73, 0.64)
+
+/**
+ * Tint each fragment by which way its surface faces: toward the palm side
+ * (uPalmDir, camera space = the hand group's space) gets PALM_TINT, the rest
+ * BACK_TINT, blended smoothly over the sides of fingers and forearm.
+ */
+function addPalmTone(mat: THREE.MeshPhysicalMaterial, palmDir: THREE.Vector3): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPalmDir = { value: palmDir }
+    shader.uniforms.uPalmTint = { value: PALM_TINT }
+    shader.uniforms.uBackTint = { value: BACK_TINT }
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uPalmDir;\nuniform vec3 uPalmTint;\nuniform vec3 uBackTint;')
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\n  float palmK = smoothstep(-0.25, 0.35, dot(normalize(vNormal), uPalmDir));\n  diffuseColor.rgb *= mix(uBackTint, uPalmTint, palmK);',
+      )
+  }
+  mat.customProgramCacheKey = () => 'hand-skin'
+}
+
+/**
+ * Procedural skin detail (original, no image assets). Left half: the palm
+ * (u from index to pinky side, v from wrist to finger webbing) with the main
+ * creases; right half: the back of the hand with faint knuckle colour and veins.
+ */
+function creaseTexture(): THREE.DataTexture {
+  const W = 256
+  const H = 128
+  const data = new Uint8Array(W * H * 4)
+  type Curve = { a: [number, number]; b: [number, number]; c: [number, number]; width: number; depth: number }
+  const palm: Curve[] = [
+    { a: [1.0, 0.66], b: [0.62, 0.6], c: [0.3, 0.76], width: 0.018, depth: 0.28 }, // heart line
+    { a: [0.06, 0.6], b: [0.45, 0.53], c: [0.82, 0.43], width: 0.017, depth: 0.25 }, // head line
+    { a: [0.09, 0.58], b: [-0.04, 0.28], c: [0.27, 0.04], width: 0.018, depth: 0.27 }, // life line
+    { a: [0.12, 0.03], b: [0.5, 0.0], c: [0.88, 0.04], width: 0.016, depth: 0.2 }, // wrist crease
+    { a: [0.55, 0.12], b: [0.58, 0.35], c: [0.52, 0.56], width: 0.013, depth: 0.1 }, // faint fate line
+    { a: [0.1, 0.86], b: [0.2, 0.84], c: [0.32, 0.87], width: 0.013, depth: 0.14 }, // finger-base creases
+    { a: [0.38, 0.88], b: [0.48, 0.86], c: [0.58, 0.88], width: 0.013, depth: 0.14 },
+    { a: [0.64, 0.86], b: [0.73, 0.84], c: [0.82, 0.86], width: 0.013, depth: 0.14 },
+  ]
+  const veins: Curve[] = [
+    { a: [0.3, 0.75], b: [0.38, 0.4], c: [0.48, 0.05], width: 0.012, depth: 0.1 },
+    { a: [0.68, 0.72], b: [0.58, 0.38], c: [0.55, 0.05], width: 0.012, depth: 0.1 },
+  ]
+  const dist = (u: number, v: number, k: Curve) => {
+    // Distance to the quadratic Bézier, as a chain of short straight segments.
+    const at = (t: number): [number, number] => {
+      const m = 1 - t
+      return [m * m * k.a[0] + 2 * m * t * k.b[0] + t * t * k.c[0], m * m * k.a[1] + 2 * m * t * k.b[1] + t * t * k.c[1]]
+    }
+    let best = Infinity
+    let [px, py] = at(0)
+    for (let i = 1; i <= 32; i++) {
+      const [qx, qy] = at(i / 32)
+      const dx = qx - px
+      const dy = qy - py
+      const s = Math.max(0, Math.min(1, ((u - px) * dx + (v - py) * dy) / (dx * dx + dy * dy || 1)))
+      best = Math.min(best, (px + s * dx - u) ** 2 + (py + s * dy - v) ** 2)
+      px = qx
+      py = qy
+    }
+    return Math.sqrt(best)
+  }
+  const knuckles = [0.14, 0.39, 0.62, 0.86]
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const back = x >= W / 2
+      const u = ((x % (W / 2)) + 0.5) / (W / 2)
+      const v = (y + 0.5) / H
+      let r = 1
+      let g = 1
+      let b = 1
+      if (!back) {
+        let dark = 0
+        for (const k of palm) dark = Math.max(dark, k.depth * Math.exp(-((dist(u, v, k) / k.width) ** 2)))
+        r -= dark * 0.75
+        g -= dark
+        b -= dark
+      } else {
+        let blush = 0
+        for (const ku of knuckles) blush = Math.max(blush, Math.exp(-(((u - ku) / 0.06) ** 2 + ((v - 0.9) / 0.06) ** 2)))
+        r -= blush * 0.02
+        g -= blush * 0.1
+        b -= blush * 0.08
+        let vein = 0
+        for (const k of veins) vein = Math.max(vein, k.depth * Math.exp(-((dist(u, v, k) / k.width) ** 2)))
+        r -= vein
+        g -= vein * 0.8
+        b -= vein * 0.3
+      }
+      const o = (y * W + x) * 4
+      data[o] = Math.round(255 * r)
+      data[o + 1] = Math.round(255 * g)
+      data[o + 2] = Math.round(255 * b)
+      data[o + 3] = 255
+    }
+  }
+  const tex = new THREE.DataTexture(data, W, H)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearFilter
+  tex.needsUpdate = true
+  return tex
+}
+
 /** Soft, warm skin: physical material with a reddish sheen and a faint warm glow from within. */
-function skinMaterial(emissive = 0x40160a, emissiveIntensity = 0.25): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
+function skinMaterial(palmDir: THREE.Vector3, emissive = 0x40160a, emissiveIntensity = 0.25): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
     color: SKIN,
     roughness: 0.55,
     sheen: 0.6,
@@ -65,6 +174,8 @@ function skinMaterial(emissive = 0x40160a, emissiveIntensity = 0.25): THREE.Mesh
     emissive,
     emissiveIntensity,
   })
+  addPalmTone(mat, palmDir)
+  return mat
 }
 
 /**
@@ -115,12 +226,17 @@ export class HandModel {
   /** Nails of the thumb, index, middle, ring and pinky. */
   readonly nails: THREE.Mesh[] = []
   private readonly joints: THREE.Mesh[] = []
+  /** Skin tints, exposed for tests. */
+  static readonly PALM_TINT = PALM_TINT
+  static readonly BACK_TINT = BACK_TINT
+  /** Direction the palm faces, in camera space (shared shader uniform). */
+  readonly palmDir = new THREE.Vector3(0, 0, 1)
   private readonly tipMaterial: THREE.MeshPhysicalMaterial
   private readonly local = Array.from({ length: 21 }, () => new THREE.Vector3())
 
   constructor() {
-    const skin = skinMaterial()
-    this.tipMaterial = skinMaterial(0xffc040, 0)
+    const skin = skinMaterial(this.palmDir)
+    this.tipMaterial = skinMaterial(this.palmDir, 0xffc040, 0)
     const jointGeo = new THREE.SphereGeometry(1, 16, 12)
     for (let i = 0; i < 21; i++) {
       const j = new THREE.Mesh(jointGeo, TIPS.includes(i) ? this.tipMaterial : skin)
@@ -158,8 +274,11 @@ export class HandModel {
     }
     // Rim joining the outer rings of both faces.
     for (let k = 0; k < M; k++) idx.push(v(1, 0, k), v(0, 0, k + 1), v(0, 0, k), v(1, 0, k), v(1, 0, k + 1), v(0, 0, k + 1))
+    palmGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(2 * perFace * 2), 2))
     palmGeo.setIndex(idx)
-    this.palm = new THREE.Mesh(palmGeo, skin)
+    const palmSkin = skinMaterial(this.palmDir)
+    palmSkin.map = creaseTexture()
+    this.palm = new THREE.Mesh(palmGeo, palmSkin)
     this.group.add(this.palm)
 
     const nailMat = new THREE.MeshPhysicalMaterial({ color: NAIL, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.4 })
@@ -228,8 +347,13 @@ export class HandModel {
     const L = this.local
     // For a right hand this points out of the palm (the fixture's palm faces the camera).
     const normal = L[5].clone().sub(L[0]).cross(L[17].clone().sub(L[0])).normalize()
-    const outline = PALM_OUTLINE.map((i) => L[i].clone())
-    const centre = outline.reduce((c, p) => c.add(p), new THREE.Vector3()).divideScalar(outline.length)
+    this.palmDir.copy(normal)
+    // Outline: wrist, thumb base, outer index knuckle, the webbing between the
+    // fingers (part way up the proximal bones), outer pinky knuckle, hypothenar.
+    const web = (a: number, b: number) => L[a].clone().lerp(L[a + 1], WEB_REACH).lerp(L[b].clone().lerp(L[b + 1], WEB_REACH), 0.5)
+    const outer = (i: number, inner: number) => L[i].clone().addScaledVector(L[i].clone().sub(L[inner]).normalize(), RADIUS[i] * 0.8)
+    const outline = [L[0].clone(), L[1].clone(), L[2].clone(), outer(5, 9), web(5, 9), web(9, 13), web(13, 17), outer(17, 13)]
+    const centre = [0, 1, 2, 5, 9, 13, 17].reduce((c, i) => c.add(L[i]), new THREE.Vector3()).divideScalar(7)
     const mid = L[17].clone().lerp(L[0], 0.5)
     outline.push(mid.addScaledVector(mid.clone().sub(centre), 0.35))
     // Keep the outline counter-clockwise around the normal so faces point outward.
@@ -246,17 +370,39 @@ export class HandModel {
     const perFace = PALM_RINGS.length * M + 1
     const t = PALM_HALF_THICKNESS
     const p = new THREE.Vector3()
+    // Crease-map coordinates: u across from the index to the pinky side, v from the wrist up.
+    const uv = this.palm.geometry.attributes.uv as THREE.BufferAttribute
+    const across = L[17].clone().sub(L[5])
+    across.addScaledVector(normal, -across.dot(normal)).normalize()
+    const up = new THREE.Vector3().crossVectors(normal, across)
+    if (up.dot(L[9].clone().sub(L[0])) < 0) up.negate()
+    let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity
+    for (const q of smooth) {
+      const du = q.clone().sub(centre).dot(across)
+      const dv = q.clone().sub(centre).dot(up)
+      uMin = Math.min(uMin, du); uMax = Math.max(uMax, du); vMin = Math.min(vMin, dv); vMax = Math.max(vMax, dv)
+    }
+    const setUv = (i: number, q: THREE.Vector3, face: number) => {
+      const d = q.clone().sub(centre)
+      const u = THREE.MathUtils.clamp((d.dot(across) - uMin) / Math.max(uMax - uMin, 1e-6), 0, 1)
+      const v = THREE.MathUtils.clamp((d.dot(up) - vMin) / Math.max(vMax - vMin, 1e-6), 0, 1)
+      uv.setXY(i, face * 0.5 + u * 0.5, v)
+    }
     for (let face = 0; face < 2; face++) {
       const side = face === 0 ? 1 : -1
       PALM_RINGS.forEach(([shrink, lift], r) => {
         for (let k = 0; k < M; k++) {
-          p.copy(smooth[k]).sub(centre).multiplyScalar(shrink).add(centre).addScaledVector(normal, side * t * lift)
+          p.copy(smooth[k]).sub(centre).multiplyScalar(shrink).add(centre)
+          setUv(face * perFace + r * M + k, p, face)
+          p.addScaledVector(normal, side * t * lift)
           pos.setXYZ(face * perFace + r * M + k, p.x, p.y, p.z)
         }
       })
+      setUv(face * perFace + PALM_RINGS.length * M, centre, face)
       p.copy(centre).addScaledVector(normal, side * t * PALM_DOME)
       pos.setXYZ(face * perFace + PALM_RINGS.length * M, p.x, p.y, p.z)
     }
+    uv.needsUpdate = true
     pos.needsUpdate = true
     this.palm.geometry.computeVertexNormals()
     this.palm.geometry.computeBoundingSphere()
