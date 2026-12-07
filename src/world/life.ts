@@ -318,7 +318,7 @@ export class Traffic {
   }
 
   update(dt: number, player: THREE.Vector3): void {
-    this.drivers = this.drivers.filter((d) => d.obj.mesh.parent !== null)
+    this.drivers = this.drivers.filter((d) => d.obj.mesh.parent !== null && d.obj.mesh.userData.moving)
     const half = CITY_SIZE / 2
     for (const d of this.drivers) {
       const p = d.obj.mesh.position

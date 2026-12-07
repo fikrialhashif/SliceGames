@@ -129,3 +129,14 @@ test('a car that was cut away (removed from the scene) leaves the traffic; moves
   t.update(0.1, new THREE.Vector3(1e4, 0, 1e4))
   expect(t.objects).toHaveLength(3)
 })
+
+test('a car knocked out of traffic (no longer moving) stops being driven', () => {
+  const scene = new THREE.Scene()
+  const t = new Traffic(scene, 3, roads(), 3)
+  const shot = t.objects[0].mesh
+  shot.userData.moving = false
+  const p = shot.position.clone()
+  t.update(0.5, new THREE.Vector3(1e4, 0, 1e4))
+  expect(t.objects).toHaveLength(2)
+  expect(shot.position.equals(p)).toBe(true)
+})

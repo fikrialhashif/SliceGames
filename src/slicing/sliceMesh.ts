@@ -13,12 +13,13 @@ evaluator.useGroups = true
 // original), so repeated slicing doesn't grow material arrays.
 const capCache = new WeakMap<THREE.Material, THREE.Material>()
 
-function baseMaterial(mesh: THREE.Mesh): THREE.Material {
+export function baseMaterial(mesh: THREE.Mesh): THREE.Material {
   const m = mesh.material
   return Array.isArray(m) ? m[0] : m
 }
 
-function capMaterial(base: THREE.Material): THREE.Material {
+/** Darker, untextured copy of `base` for cut faces (cached per base material). */
+export function capMaterial(base: THREE.Material): THREE.Material {
   let cap = capCache.get(base)
   if (!cap) {
     cap = base.clone()

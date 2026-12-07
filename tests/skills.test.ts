@@ -1,0 +1,19 @@
+import { expect, test } from 'vitest'
+import { SKILLS, skillForKey } from '../src/skills'
+
+test('skills are chosen with the number keys: 1 slice, 2 gun', () => {
+  expect(SKILLS.map((s) => s.id)).toEqual(['slice', 'gun'])
+  expect(skillForKey('Digit1')).toBe('slice')
+  expect(skillForKey('Numpad1')).toBe('slice')
+  expect(skillForKey('Digit2')).toBe('gun')
+  expect(skillForKey('Numpad2')).toBe('gun')
+  expect(skillForKey('Digit3')).toBeNull()
+  expect(skillForKey('KeyW')).toBeNull()
+})
+
+test('every skill has a short label and a key shown in the HUD', () => {
+  for (const [i, s] of SKILLS.entries()) {
+    expect(s.label.length).toBeGreaterThan(2)
+    expect(s.key).toBe(String(i + 1))
+  }
+})

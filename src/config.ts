@@ -67,3 +67,11 @@ export const ONE_EURO_MIN_CUTOFF = 1.5
 export const ONE_EURO_BETA = 10
 /** How long (s) each fingertip point of the glowing blade trail stays visible. */
 export const BLADE_TRAIL_LIFE_S = 0.15
+
+/** Gun skill: an upward kick of the fingertip of at least this many NDC units… */
+export const GUN_KICK_MIN = 0.08
+/** …at this speed (NDC/s) or faster, within GUN_KICK_WINDOW_S, fires one shot. */
+export const GUN_KICK_SPEED = 0.9
+export const GUN_KICK_WINDOW_S = 0.16
+/** Minimum time between two shots (s). */
+export const GUN_COOLDOWN_S = 0.25

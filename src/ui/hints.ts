@@ -1,3 +1,5 @@
+import type { SkillId } from '../skills'
+
 /** After this many successful cuts the sign/swipe hints are no longer needed. */
 export const HINT_CUTS = 3
 
@@ -8,6 +10,8 @@ export type HintState = {
   /** Swipes that cut something this session. */
   cuts: number
   calibrating: boolean
+  /** Active skill (default slice); `cuts` counts its successful uses. */
+  skill?: SkillId
 }
 
 /** Short on-screen instruction for what the player should do next, or null. */
@@ -16,6 +20,10 @@ export function hintFor(s: HintState): string | null {
   if (s.hand === 'none') return 'Angkat tangan kanan ke depan kamera'
   if (s.cuts >= HINT_CUTS) return null
   if (s.hand === 'left') return 'Pakai tangan kanan'
+  if (s.skill === 'gun') {
+    if (!s.sign) return 'Buat pistol: telunjuk lurus, jari lain ditekuk'
+    return 'Hentakkan tangan sedikit ke atas untuk menembak!'
+  }
   if (!s.sign) return 'Buat sign: telunjuk + jari tengah lurus, dua jari lain ditekuk'
   return 'Kibas!'
 }

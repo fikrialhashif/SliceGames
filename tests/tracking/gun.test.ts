@@ -1,0 +1,63 @@
+import { expect, test } from 'vitest'
+import { GUN_COOLDOWN_S } from '../../src/config'
+import { GunTrigger, isGunSign } from '../../src/tracking/gun'
+import { FIST, OPEN_PALM, POINT_ONE, SLASH_SIGN } from '../fixtures/hands'
+
+test('gun sign: index straight, middle/ring/pinky curled, right hand only', () => {
+  expect(isGunSign(POINT_ONE, 'Right')).toBe(true)
+  expect(isGunSign(POINT_ONE, 'Left')).toBe(false)
+  expect(isGunSign(SLASH_SIGN, 'Right')).toBe(false)
+  expect(isGunSign(OPEN_PALM, 'Right')).toBe(false)
+  expect(isGunSign(FIST, 'Right')).toBe(false)
+  expect(isGunSign(POINT_ONE.slice(0, 20), 'Right')).toBe(false)
+})
+
+const FPS = 30
+/** Feed a path of points (one per frame) and collect shots. */
+function run(trigger: GunTrigger, pts: { x: number; y: number }[], t0 = 0, active = true) {
+  const shots = []
+  for (let i = 0; i < pts.length; i++) {
+    const s = trigger.push(pts[i], t0 + i / FPS, active)
+    if (s) shots.push({ ...s, frame: i })
+  }
+  return shots
+}
+const still = (n: number, x = 0.1, y = 0) => Array.from({ length: n }, () => ({ x, y }))
+/** A quick upward kick of `dy` over `frames` frames, starting from (x, y). */
+const kick = (frames: number, dy: number, x = 0.1, y = 0) => Array.from({ length: frames }, (_, i) => ({ x, y: y + (dy * (i + 1)) / frames }))
+
+test('holding the gun still never fires', () => {
+  expect(run(new GunTrigger(), still(90))).toHaveLength(0)
+})
+
+test('a quick upward kick fires once, aimed where the finger pointed before the kick', () => {
+  const shots = run(new GunTrigger(), [...still(10, 0.2, -0.1), ...kick(3, 0.15, 0.2, -0.1), ...still(20, 0.2, 0.05)])
+  expect(shots).toHaveLength(1)
+  expect(shots[0].aim.x).toBeCloseTo(0.2, 5)
+  expect(shots[0].aim.y).toBeCloseTo(-0.1, 5)
+})
+
+test('a slow raise, a downward kick or a sideways flick does not fire', () => {
+  const slow = Array.from({ length: 60 }, (_, i) => ({ x: 0, y: (i * 0.3) / 60 }))
+  expect(run(new GunTrigger(), slow)).toHaveLength(0)
+  expect(run(new GunTrigger(), [...still(10), ...kick(3, -0.15), ...still(10, 0.1, -0.15)])).toHaveLength(0)
+  const side = Array.from({ length: 4 }, (_, i) => ({ x: 0.1 + (0.3 * (i + 1)) / 4, y: (0.06 * (i + 1)) / 4 }))
+  expect(run(new GunTrigger(), [...still(10), ...side, ...still(10, 0.4, 0.06)])).toHaveLength(0)
+})
+
+test('no shot without the sign or the hand', () => {
+  expect(run(new GunTrigger(), [...still(10), ...kick(3, 0.15)], 0, false)).toHaveLength(0)
+  const g = new GunTrigger()
+  for (let i = 0; i < 10; i++) g.push(null, i / FPS, true)
+  expect(g.push({ x: 0, y: 0.3 }, 10 / FPS, true)).toBeNull()
+})
+
+test('a short cooldown: two kicks fire twice only when spaced out', () => {
+  const g = new GunTrigger()
+  const one = [...still(6), ...kick(3, 0.15), ...kick(3, 0.15, 0.1, 0.15)]
+  expect(run(g, one)).toHaveLength(1)
+  const g2 = new GunTrigger()
+  const gap = Math.ceil(GUN_COOLDOWN_S * FPS) + 4
+  const two = [...still(6), ...kick(3, 0.15), ...still(gap, 0.1, 0.15), ...kick(3, 0.15, 0.1, 0.15), ...still(6, 0.1, 0.3)]
+  expect(run(g2, two)).toHaveLength(2)
+})

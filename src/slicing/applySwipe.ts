@@ -76,6 +76,21 @@ export function fadeWarmUpSample(): THREE.Mesh {
   return new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), FADE_KEEPERS)
 }
 
+/** Swap a static object's mesh for `mesh` (e.g. after a crater), keeping its entry, data and shadows. */
+export function replaceMesh(w: SliceWorld, entry: Cuttable, mesh: THREE.Mesh): void {
+  const old = entry.mesh
+  mesh.userData = { ...old.userData }
+  mesh.castShadow = old.castShadow
+  mesh.receiveShadow = old.receiveShadow
+  w.scene.remove(old)
+  w.physics.remove(old)
+  disposeOutline(old)
+  old.geometry.dispose()
+  entry.mesh = mesh
+  w.scene.add(mesh)
+  w.physics.addStatic(mesh)
+}
+
 /** Remove an expired/overflow piece everywhere (PieceManager's onRemove). */
 export function removePiece(w: SliceWorld, mesh: THREE.Mesh): void {
   detach(w, mesh, false)
@@ -104,48 +119,62 @@ export function applySwipe(
   if (swipeDir.lengthSq() < 1e-9) swipeDir.set(0, 0, 0)
   else swipeDir.normalize()
   let cut = 0
-  for (const target of pickTargets(plane, s, camera, w.objects)) {
-    const halves = sliceMesh(target.mesh, plane)
-    if (!halves) continue
-    cut++
-    const tb = new THREE.Box3().setFromObject(target.mesh)
-    const mat = Array.isArray(target.mesh.material) ? target.mesh.material[0] : target.mesh.material
-    onCut({
-      point: plane.projectPoint(tb.getCenter(new THREE.Vector3()), new THREE.Vector3()),
-      color: ((mat as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x888888)).clone(),
-      size: tb.getSize(new THREE.Vector3()).length(),
-      kind: target.mesh.userData.kind,
-    })
-    detach(w, target.mesh, target.dynamic)
-    const boxPos = new THREE.Box3().setFromObject(halves.positive)
-    const boxNeg = new THREE.Box3().setFromObject(halves.negative)
-    // Halves of a falling piece keep falling (a grounded half would freeze as permanent debris).
-    const fall = target.dynamic ? { aDynamic: true, bDynamic: true, pushApart: false } : decideFall(boxPos, boxNeg)
-    const parts: [THREE.Mesh, THREE.Box3, boolean, number][] = [
-      [halves.positive, boxPos, fall.aDynamic, 1],
-      [halves.negative, boxNeg, fall.bDynamic, -1],
-    ]
-    for (const [mesh, box, dynamic, side] of parts) {
-      mesh.userData = { kind: target.mesh.userData.kind }
-      mesh.castShadow = target.mesh.castShadow
-      mesh.receiveShadow = target.mesh.receiveShadow
-      w.scene.add(mesh)
-      w.objects.push({ mesh, cuttable: true, dynamic })
-      if (!dynamic) {
-        w.physics.addStatic(mesh)
-        continue
-      }
-      w.physics.addDynamic(mesh)
-      const top = box.getCenter(new THREE.Vector3()).setY(box.max.y)
-      const push = swipeDir.clone().multiplyScalar(SLICE_PUSH_SPEED)
-      if (fall.pushApart) {
-        const apart = plane.normal.clone().setY(0)
-        if (apart.lengthSq() < 1e-6) apart.set(1, 0, 0)
-        push.addScaledVector(apart.normalize(), side * PUSH_APART_SPEED)
-      }
-      if (push.lengthSq() > 0) w.physics.push(mesh, push, top)
-      w.pieces.add(mesh, tSec)
-    }
-  }
+  for (const target of pickTargets(plane, s, camera, w.objects)) if (splitTarget(w, target, plane, swipeDir, tSec, onCut)) cut++
   return cut
+}
+
+/**
+ * Replace one object by its two halves along `plane`: a half resting on the
+ * ground stays static, the rest falls, knocked along `pushDir` (pushed apart
+ * when both halves stand). Returns false when the plane misses or only grazes it.
+ */
+export function splitTarget(
+  w: SliceWorld,
+  target: Cuttable,
+  plane: THREE.Plane,
+  pushDir: THREE.Vector3,
+  tSec: number,
+  onCut: (c: CutInfo) => void = () => {},
+): boolean {
+  const halves = sliceMesh(target.mesh, plane)
+  if (!halves) return false
+  const tb = new THREE.Box3().setFromObject(target.mesh)
+  const mat = Array.isArray(target.mesh.material) ? target.mesh.material[0] : target.mesh.material
+  onCut({
+    point: plane.projectPoint(tb.getCenter(new THREE.Vector3()), new THREE.Vector3()),
+    color: ((mat as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x888888)).clone(),
+    size: tb.getSize(new THREE.Vector3()).length(),
+    kind: target.mesh.userData.kind,
+  })
+  detach(w, target.mesh, target.dynamic)
+  const boxPos = new THREE.Box3().setFromObject(halves.positive)
+  const boxNeg = new THREE.Box3().setFromObject(halves.negative)
+  // Halves of a falling piece keep falling (a grounded half would freeze as permanent debris).
+  const fall = target.dynamic ? { aDynamic: true, bDynamic: true, pushApart: false } : decideFall(boxPos, boxNeg)
+  const parts: [THREE.Mesh, THREE.Box3, boolean, number][] = [
+    [halves.positive, boxPos, fall.aDynamic, 1],
+    [halves.negative, boxNeg, fall.bDynamic, -1],
+  ]
+  for (const [mesh, box, dynamic, side] of parts) {
+    mesh.userData = { kind: target.mesh.userData.kind }
+    mesh.castShadow = target.mesh.castShadow
+    mesh.receiveShadow = target.mesh.receiveShadow
+    w.scene.add(mesh)
+    w.objects.push({ mesh, cuttable: true, dynamic })
+    if (!dynamic) {
+      w.physics.addStatic(mesh)
+      continue
+    }
+    w.physics.addDynamic(mesh)
+    const top = box.getCenter(new THREE.Vector3()).setY(box.max.y)
+    const push = pushDir.clone().multiplyScalar(SLICE_PUSH_SPEED)
+    if (fall.pushApart) {
+      const apart = plane.normal.clone().setY(0)
+      if (apart.lengthSq() < 1e-6) apart.set(1, 0, 0)
+      push.addScaledVector(apart.normalize(), side * PUSH_APART_SPEED)
+    }
+    if (push.lengthSq() > 0) w.physics.push(mesh, push, top)
+    w.pieces.add(mesh, tSec)
+  }
+  return true
 }
