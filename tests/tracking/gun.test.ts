@@ -1,15 +1,25 @@
 import { expect, test } from 'vitest'
 import { GUN_COOLDOWN_S } from '../../src/config'
-import { GunTrigger, isGunSign } from '../../src/tracking/gun'
-import { FIST, OPEN_PALM, POINT_ONE, SLASH_SIGN } from '../fixtures/hands'
+import { GunTrigger, isGunSign, thumbOut } from '../../src/tracking/gun'
+import { FIST, GUN_SIGN, OPEN_PALM, POINT_TUCKED, SLASH_SIGN } from '../fixtures/hands'
 
-test('gun sign: index straight, middle/ring/pinky curled, right hand only', () => {
-  expect(isGunSign(POINT_ONE, 'Right')).toBe(true)
-  expect(isGunSign(POINT_ONE, 'Left')).toBe(false)
+test('gun sign: index straight + thumb cocked up, middle/ring/pinky curled, right hand only', () => {
+  expect(isGunSign(GUN_SIGN, 'Right')).toBe(true)
+  expect(isGunSign(GUN_SIGN, 'Left')).toBe(false)
   expect(isGunSign(SLASH_SIGN, 'Right')).toBe(false)
   expect(isGunSign(OPEN_PALM, 'Right')).toBe(false)
   expect(isGunSign(FIST, 'Right')).toBe(false)
-  expect(isGunSign(POINT_ONE.slice(0, 20), 'Right')).toBe(false)
+  expect(isGunSign(GUN_SIGN.slice(0, 20), 'Right')).toBe(false)
+})
+
+test('pointing with the thumb folded into the palm is not a pistol', () => {
+  expect(isGunSign(POINT_TUCKED, 'Right')).toBe(false)
+  expect(thumbOut(POINT_TUCKED)).toBeLessThan(thumbOut(GUN_SIGN))
+})
+
+test('thumb measure does not depend on hand size or distance from the camera', () => {
+  const scaled = GUN_SIGN.map((p) => ({ x: 0.5 + (p.x - 0.5) * 0.5, y: 0.5 + (p.y - 0.5) * 0.5, z: p.z * 0.5 }))
+  expect(thumbOut(scaled)).toBeCloseTo(thumbOut(GUN_SIGN), 6)
 })
 
 const FPS = 30

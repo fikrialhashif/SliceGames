@@ -30,17 +30,39 @@ function finger([ox, oy, a, b, c]: [number, number, number, number, number], sta
   return [mcp, pip, dip, tip].map((p) => ({ x: WRIST.x + p.x * S, y: WRIST.y + p.y * S, z: p.z * S }))
 }
 
-function hand(states: [FingerState, FingerState, FingerState, FingerState]): Landmark[] {
-  const thumb: Landmark[] = [
+type ThumbState = 'side' | 'up' | 'tucked'
+const THUMBS: Record<ThumbState, Landmark[]> = {
+  // resting beside the palm
+  side: [
     { x: 0.47, y: 0.77, z: 0 },
     { x: 0.45, y: 0.74, z: 0 },
     { x: 0.44, y: 0.71, z: 0 },
     { x: 0.43, y: 0.69, z: 0 },
-  ]
-  return [{ ...WRIST }, ...thumb, ...FINGERS.flatMap((f, i) => finger(f, states[i]))]
+  ],
+  // cocked up and away from the palm, like the hammer of a pistol
+  up: [
+    { x: 0.465, y: 0.77, z: 0 },
+    { x: 0.44, y: 0.74, z: 0 },
+    { x: 0.42, y: 0.7, z: 0 },
+    { x: 0.405, y: 0.665, z: 0 },
+  ],
+  // folded across the palm onto the curled middle finger
+  tucked: [
+    { x: 0.47, y: 0.77, z: 0 },
+    { x: 0.46, y: 0.745, z: -0.01 },
+    { x: 0.475, y: 0.725, z: -0.02 },
+    { x: 0.49, y: 0.71, z: -0.035 },
+  ],
+}
+
+function hand(states: [FingerState, FingerState, FingerState, FingerState], thumb: ThumbState = 'side'): Landmark[] {
+  return [{ ...WRIST }, ...THUMBS[thumb], ...FINGERS.flatMap((f, i) => finger(f, states[i]))]
 }
 
 export const SLASH_SIGN = hand(['ext', 'ext', 'curl', 'curl'])
 export const OPEN_PALM = hand(['ext', 'ext', 'ext', 'ext'])
 export const FIST = hand(['curl', 'curl', 'curl', 'curl'])
 export const POINT_ONE = hand(['ext', 'curl', 'curl', 'curl'])
+export const GUN_SIGN = hand(['ext', 'curl', 'curl', 'curl'], 'up')
+/** Pointing with the thumb folded in: not a pistol. */
+export const POINT_TUCKED = hand(['ext', 'curl', 'curl', 'curl'], 'tucked')

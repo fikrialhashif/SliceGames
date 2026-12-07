@@ -1,8 +1,16 @@
-import { GUN_COOLDOWN_S, GUN_KICK_MIN, GUN_KICK_SPEED, GUN_KICK_WINDOW_S, SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
+import { GUN_COOLDOWN_S, GUN_KICK_MIN, GUN_THUMB_OUT, GUN_KICK_SPEED, GUN_KICK_WINDOW_S, SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
 import type { Landmark, Vec2 } from '../types'
 import { fingerRatios } from './sign'
 
-/** Right hand shaped like a pistol: index straight, middle/ring/pinky curled (thumb ignored). */
+const d = (a: Landmark, b: Landmark) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+
+/** Thumb tip distance from the middle-finger knuckle, in palm lengths: high when the thumb sticks out. */
+export function thumbOut(lm: Landmark[]): number {
+  const palm = d(lm[0], lm[9])
+  return palm > 0 ? d(lm[4], lm[9]) / palm : 0
+}
+
+/** Right hand shaped like a pistol: index straight, thumb cocked out, middle/ring/pinky curled. */
 export function isGunSign(
   lm: Landmark[],
   handedness: 'Left' | 'Right',
@@ -10,7 +18,7 @@ export function isGunSign(
 ): boolean {
   if (handedness !== 'Right' || lm.length !== 21) return false
   const r = fingerRatios(lm)
-  return r.index >= th.extend && r.middle < th.curl && r.ring < th.curl && r.pinky < th.curl
+  return r.index >= th.extend && thumbOut(lm) >= GUN_THUMB_OUT && r.middle < th.curl && r.ring < th.curl && r.pinky < th.curl
 }
 
 /** One shot, aimed (screen NDC) where the finger pointed just before the kick. */

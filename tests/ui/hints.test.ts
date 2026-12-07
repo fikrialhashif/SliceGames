@@ -33,6 +33,7 @@ test('no hints during calibration (it has its own banner)', () => {
 test('gun skill: explains the pistol sign, then the upward kick', () => {
   const gun: HintState = { ...base, skill: 'gun' }
   expect(hintFor(gun)).toMatch(/telunjuk/i)
+  expect(hintFor(gun)).toMatch(/jempol/i)
   expect(hintFor(gun)).not.toBe(hintFor(base))
   expect(hintFor({ ...gun, sign: true })).toMatch(/ke atas/i)
   expect(hintFor({ ...gun, sign: true, cuts: HINT_CUTS })).toBeNull()

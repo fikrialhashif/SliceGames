@@ -1,5 +1,7 @@
 import type { WebcamError } from '../camera/webcam'
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../tracking/calibration'
+import { GUN_THUMB_OUT } from '../config'
+import { thumbOut } from '../tracking/gun'
 import { fingerRatios } from '../tracking/sign'
 import type { Landmark, Vec2 } from '../types'
 
@@ -226,7 +228,9 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
     const st = fingerState(r)
     return `${f.label} ${r.toFixed(2)} ${st.padEnd(5)} ${st === f.want ? '✓' : '✗ perlu ' + f.want}`
   })
-  debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\nlurus ≥ ${th.extend.toFixed(2)}, tekuk < ${th.curl.toFixed(2)}`
+  const thumb = thumbOut(lm)
+  const thumbLine = `jempol  ${thumb.toFixed(2)} ${thumb >= GUN_THUMB_OUT ? 'tegak' : 'lipat'} (pistol ≥ ${GUN_THUMB_OUT.toFixed(2)})`
+  debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\n${thumbLine}\nlurus ≥ ${th.extend.toFixed(2)}, tekuk < ${th.curl.toFixed(2)}`
 }
 
 let slashCanvas: HTMLCanvasElement | null = null

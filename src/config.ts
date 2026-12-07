@@ -68,6 +68,13 @@ export const ONE_EURO_BETA = 10
 /** How long (s) each fingertip point of the glowing blade trail stays visible. */
 export const BLADE_TRAIL_LIFE_S = 0.15
 
+/**
+ * Gun sign: the thumb counts as cocked (pistol pose) when its tip is at least
+ * this far from the middle-finger knuckle, in palm lengths (wrist → that knuckle).
+ * Folded into the palm it sits at ~0.4, cocked up at ~0.8–1.
+ */
+export const GUN_THUMB_OUT = 0.6
+
 /** Gun skill: an upward kick of the fingertip of at least this many NDC units… */
 export const GUN_KICK_MIN = 0.08
 /** …at this speed (NDC/s) or faster, within GUN_KICK_WINDOW_S, fires one shot. */
