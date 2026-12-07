@@ -60,9 +60,9 @@ test('two maps to pick from, each with a name and a description', () => {
 
 test('extra features are all on by default; each can be switched off; junk falls back per feature', () => {
   expect(Object.values(DEFAULT_FEATURES).every((v) => v === true)).toBe(true)
-  expect(Object.keys(DEFAULT_FEATURES).sort()).toEqual(['cinematic', 'photoMode', 'skillMeter', 'tutorial'])
+  expect(Object.keys(DEFAULT_FEATURES).sort()).toEqual(['cinematic', 'music', 'photoMode', 'skillMeter', 'tutorial'])
   const s = parseSettings(JSON.stringify({ features: { tutorial: false, photoMode: 'no', cinematic: false } }))
-  expect(s.features).toEqual({ skillMeter: true, tutorial: false, photoMode: true, cinematic: false })
+  expect(s.features).toEqual({ skillMeter: true, tutorial: false, photoMode: true, cinematic: false, music: true })
   // Older saves without features get the defaults.
   expect(parseSettings(JSON.stringify({ volume: 0.2 })).features).toEqual(DEFAULT_FEATURES)
 })

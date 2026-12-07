@@ -51,6 +51,7 @@ import { PinchHold, type HoldState } from './tracking/pinch'
 import { handScale, PalmPush } from './tracking/push'
 import type { Vec2 } from './types'
 import { Cinematic } from './world/cinematic'
+import { MusicPlayer, SONGS } from './audio/music'
 import { PhotoBar, photoFileName } from './ui/photoMode'
 import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type TutorialEvent } from './ui/tutorial'
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
@@ -250,6 +251,7 @@ export async function startGame(
         overlay.showTutorial(null)
       }
       if (key === 'skillMeter' && !on) overlay.setSkillMeters({})
+      if (key === 'music') music?.setEnabled(on)
     },
     onPhoto: () => setPhoto(true),
     onReplayTutorial: () => {
@@ -412,6 +414,11 @@ export async function startGame(
       } else showTut()
     }, 1400)
   }
+
+  // Background music for the map, busier as the action heats up.
+  const music = sound ? new MusicPlayer(...sound.musicOutput()) : null
+  music?.setEnabled(features.music)
+  music?.play(SONGS[settings.map])
 
   // Cinematic: a big collapse slows time and swings the view aside for a moment.
   const cine = new Cinematic()
@@ -848,6 +855,8 @@ export async function startGame(
       }
     }
     world.pieces.update(t)
+    // Music follows the action: combos, an open black hole, a cinematic.
+    music?.setIntensity(Math.max(0.15, Math.min(1, combo.current(t) / 10), field.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
     if (comboShown && combo.current(t) === 0) {
       comboShown = false
       overlay.showCombo(0)

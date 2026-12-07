@@ -13,6 +13,8 @@ export interface Features {
   photoMode: boolean
   /** Slow-motion camera move when a big building comes down. */
   cinematic: boolean
+  /** Background music per map. */
+  music: boolean
 }
 
 /** Names and short notes of the features, for Opsi and the pause menu. */
@@ -21,9 +23,10 @@ export const FEATURE_INFO: { key: keyof Features; label: string; note: string }[
   { key: 'tutorial', label: 'Tutorial', note: 'Panduan langkah demi langkah tiap skill saat pertama main.' },
   { key: 'photoMode', label: 'Mode foto', note: 'Tombol P membekukan layar tanpa HUD untuk menyimpan foto kehancuran.' },
   { key: 'cinematic', label: 'Replay sinematik', note: 'Saat gedung besar runtuh, waktu melambat dan kamera bergeser sejenak.' },
+  { key: 'music', label: 'Musik latar', note: 'Musik tiap map yang makin ramai saat combo tinggi atau blackhole terbuka.' },
 ]
 
-export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true }
+export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true, music: true }
 
 export interface Settings {
   /** master volume 0..1 */

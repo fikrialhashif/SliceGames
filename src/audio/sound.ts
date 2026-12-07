@@ -316,6 +316,11 @@ export class SlashSound {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   }
 
+  /** Where background music plays: this context, through the master volume and mute. */
+  musicOutput(): [AudioContext, AudioNode] {
+    return [this.ctx, this.out]
+  }
+
   /** Freeze every sound while the game is paused (and carry on where it was). */
   setPaused(on: boolean): void {
     void (on ? this.ctx.suspend() : this.ctx.resume())
