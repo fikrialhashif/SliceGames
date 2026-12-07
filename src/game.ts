@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { SlashSound } from './audio/sound'
 import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } from './config'
+import { bladeTarget, EnergyBlade } from './hand/energyBlade'
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
 import { FpsGuard } from './render/fpsGuard'
@@ -85,6 +86,10 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
 
   const hand = new HandModel()
   scene.add(hand.group)
+  const energy = new EnergyBlade()
+  scene.add(energy.group)
+  const bladeAt = new THREE.Vector3()
+  const tipB = new THREE.Vector3()
   const keys = bindKeys(window)
   overlay.showHelp()
   const highlighter = new Highlighter()
@@ -144,12 +149,14 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
   const samples = [Highlighter.warmUpSample(), fadeWarmUpSample()]
   scene.add(...samples)
   hand.group.visible = true
+  energy.group.visible = true
   renderer.compile(scene, camera)
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
   renderer.render(scene, camera)
   post.render(0)
   scene.remove(...samples)
   hand.group.visible = false
+  energy.group.visible = false
 
   const prof = new FrameProfiler()
   let worstGap = 0
@@ -241,6 +248,12 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
 
     prof.mark('tracking')
     hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
+    if (shown) {
+      // Between the index and middle fingertips.
+      hand.joint(8).getWorldPosition(bladeAt)
+      bladeAt.lerp(hand.joint(12).getWorldPosition(tipB), 0.5)
+    }
+    energy.update(bladeTarget(blade.points(t), signActive && !!shown, swipes.stroking, energy.angle, camera.aspect), bladeAt, camera, dt)
     prof.mark('tangan')
     physics.step(dt)
     prof.mark('fisika')
@@ -271,7 +284,7 @@ export async function startGame(video: HTMLVideoElement, tracker: HandTracker, s
     prof.mark('efek')
     post.render(dt)
     prof.mark('render')
-    overlay.drawSlashes(now, blade.points(t), swipes.stroking)
+    overlay.drawSlashes(now)
     prof.mark('overlay')
     prof.frameEnd()
     renderFrames++
