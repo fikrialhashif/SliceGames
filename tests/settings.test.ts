@@ -55,8 +55,8 @@ test('quality tiers scale the expensive things up from low to high', () => {
   for (const q of ['low', 'medium', 'high'] as const) expect(QUALITY[q].label.length).toBeGreaterThan(0)
 })
 
-test('two maps to pick from, each with a name and a description', () => {
-  expect(MAPS.map((m) => m.id)).toEqual(['senja', 'neon'])
+test('three maps to pick from, each with a name and a description', () => {
+  expect(MAPS.map((m) => m.id)).toEqual(['senja', 'neon', 'pelabuhan'])
   for (const m of MAPS) {
     expect(m.name.length).toBeGreaterThan(0)
     expect(m.blurb.length).toBeGreaterThan(10)
