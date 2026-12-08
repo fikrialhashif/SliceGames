@@ -21,6 +21,18 @@ export function pickHand(hands: readonly HandResult[], play: PlayHand): HandResu
   return hands.find((h) => acceptsHand(h.handedness, play)) ?? hands[0] ?? null
 }
 
+/** Two results whose wrists and middle knuckles are this close (image widths) are the same hand seen twice. */
+const SAME_HAND = 0.06
+
+/** Drop a second detection of a hand already in the list (MediaPipe sometimes reports one hand twice). */
+export function distinctHands(hands: readonly HandResult[]): HandResult[] {
+  const out: HandResult[] = []
+  const near = (a: HandResult, b: HandResult, i: number) =>
+    Math.hypot(a.landmarks[i].x - b.landmarks[i].x, a.landmarks[i].y - b.landmarks[i].y) < SAME_HAND
+  for (const h of hands) if (!out.some((o) => near(o, h, 0) && near(o, h, 9))) out.push(h)
+  return out
+}
+
 const BASE = import.meta.env.BASE_URL
 
 /** HandLandmarker options: two hands, VIDEO mode, low thresholds so a blurred fast hand stays tracked. */
@@ -78,8 +90,8 @@ export class HandTracker {
       if (label !== 'Left' && label !== 'Right') continue
       hands.push({ landmarks: r.landmarks[i].map(({ x, y, z }) => ({ x, y, z })), handedness: normalizeHandedness(label, SWAP_HANDEDNESS) })
     }
-    this.all = hands
-    this.last = pickHand(hands, this.play)
+    this.all = distinctHands(hands)
+    this.last = pickHand(this.all, this.play)
     return this.last
   }
 }

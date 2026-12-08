@@ -80,3 +80,8 @@ test('a full Lluvia Astral meter says how to cast it, and counts the hold', () =
   expect(hintFor({ ...base, cuts: 99 })).toBe(null)
   expect(hintFor({ ...base, hand: 'none', astral: 'ready' })).toMatch(/kedua telapak/i)
 })
+
+test('a ready Lluvia Astral hint tells how many hands the camera sees', () => {
+  expect(hintFor({ ...base, cuts: 99, astral: 'ready', handsSeen: 1 })).toMatch(/1\/2 tangan/)
+  expect(hintFor({ ...base, cuts: 99, astral: 'ready', handsSeen: 2 })).toMatch(/2\/2 tangan/)
+})

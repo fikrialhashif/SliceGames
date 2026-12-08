@@ -43,7 +43,7 @@ import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { SlowMo } from './world/slowmo'
 import { BlackholeField, holeSpot, markOffering } from './combat/blackhole'
 import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
-import { HoleCaster, handPose, type HoleState } from './tracking/palm'
+import { HoleCaster, handPose, palmPose, type HoleState } from './tracking/palm'
 import { loadRiggedHand } from './hand/riggedHand'
 import { escapeAction, PauseMenu } from './ui/pauseMenu'
 import { GRAB_RANGE, Telekinesis } from './combat/lift'
@@ -875,7 +875,7 @@ export async function startGame(
       // Black hole gesture: charge with an open palm (skill 3), collapse with a fist (any skill).
       const pose = result && smoothed ? handPose(smoothed, gestureLabel(result.handedness, playHand), thresholds) : null
       // Lluvia Astral: both palms open while its meter is full (the Vacío does not charge meanwhile).
-      const poses = tracker.all.map((h) => handPose(h.landmarks, gestureLabel(h.handedness, playHand), thresholds))
+      const poses = tracker.all.map((h) => palmPose(h.landmarks, thresholds))
       const twoUp = astral.ready && poses.length >= 2
       if (twoPalms.push(poses, astral.ready && !blocked, trackDt)) lluviaAstral(t)
       hole = caster.push(pose, t, skill === 'hole' && !blocked && !twoUp)
@@ -1024,7 +1024,7 @@ export async function startGame(
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
       const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && !blocked ? ('ready' as const) : undefined
-      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralHint }))
+      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralHint, handsSeen: tracker.all.length }))
       overlay.setAstral(astral.fill, astral.ready, twoPalms.progress)
       overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole, playHand }))
       overlay.drawHand(result, signActive, playHand)

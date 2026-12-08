@@ -20,13 +20,18 @@ export type HintState = {
   playHand?: PlayHand
   /** Lluvia Astral: 'ready' when the meter is full, a number 0..1 while both palms are held up. */
   astral?: 'ready' | number
+  /** Hands the camera sees right now (shown with the Lluvia Astral hint). */
+  handsSeen?: number
 }
 
 /** Short on-screen instruction for what the player should do next, or null. */
 export function hintFor(s: HintState): string | null {
   if (s.calibrating) return null
   if (typeof s.astral === 'number') return 'Tahan kedua telapak terbuka… Lluvia Astral!'
-  if (s.astral === 'ready' && s.hole?.phase !== 'active') return 'Lluvia Astral siap! Angkat kedua telapak tangan terbuka'
+  if (s.astral === 'ready' && s.hole?.phase !== 'active') {
+    const seen = s.handsSeen === undefined ? '' : ` · terlihat ${Math.min(2, s.handsSeen)}/2 tangan`
+    return `Lluvia Astral siap! Angkat kedua telapak tangan terbuka${seen}`
+  }
   const play = s.playHand ?? 'right'
   const wrong = s.hand !== 'none' && s.hand !== play
   if (s.hand === 'none') return `Angkat tangan ${handWord(play)} ke depan kamera`

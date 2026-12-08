@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
-import { HOLE_CHARGE_S, HoleCaster, handPose, isFist, isOpenPalm } from '../../src/tracking/palm'
+import { HOLE_CHARGE_S, HoleCaster, handPose, isFist, isOpenPalm, palmPose } from '../../src/tracking/palm'
+import { mirrorLandmarks } from '../../src/tracking/playHand'
+import { FIST as FIST_HAND, OPEN_PALM } from '../fixtures/hands'
 import type { Landmark } from '../../src/types'
 
 /** Right hand, wrist at the bottom; each long finger straight or curled, thumb out or tucked. */
@@ -124,4 +126,10 @@ test('pausing keeps an open black hole open', () => {
   for (let t = 0; t <= HOLE_CHARGE_S + 0.1; t += 0.1) c.push('open', t, true)
   c.cancelCharge()
   expect(c.push('other', HOLE_CHARGE_S + 1, true).phase).toBe('active')
+})
+
+test('palmPose reads the off hand too: a mirrored (left) open palm or fist counts', () => {
+  expect(palmPose(OPEN_PALM)).toBe('open')
+  expect(palmPose(mirrorLandmarks(OPEN_PALM))).toBe('open')
+  expect(palmPose(mirrorLandmarks(FIST_HAND))).toBe('fist')
 })

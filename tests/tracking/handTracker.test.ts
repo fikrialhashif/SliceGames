@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { SWAP_HANDEDNESS } from '../../src/config'
-import { nextTimestamp, normalizeHandedness, pickHand, trackerOptions } from '../../src/tracking/handTracker'
+import { distinctHands, nextTimestamp, normalizeHandedness, pickHand, trackerOptions } from '../../src/tracking/handTracker'
 
 test('timestamp never goes backwards', () => {
   expect(nextTimestamp(100, 50)).toBe(101)
@@ -45,4 +45,13 @@ test('with two hands in view the playing hand drives the skills; with one, that 
   expect(pickHand([R, L], 'left')).toBe(L)
   expect(pickHand([L], 'right')).toBe(L)
   expect(pickHand([], 'right')).toBe(null)
+})
+
+test('two detections of the same hand count once; two separate hands stay two', () => {
+  const at = (x: number) => Array.from({ length: 21 }, (_, i) => ({ x: x + (i % 5) * 0.02, y: 0.5 + i * 0.01, z: 0 }))
+  const a = { landmarks: at(0.3), handedness: 'Right' as const }
+  const sameAgain = { landmarks: at(0.31), handedness: 'Left' as const }
+  const other = { landmarks: at(0.7), handedness: 'Left' as const }
+  expect(distinctHands([a, sameAgain])).toEqual([a])
+  expect(distinctHands([a, other])).toEqual([a, other])
 })

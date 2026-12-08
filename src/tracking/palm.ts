@@ -35,6 +35,14 @@ export function handPose(lm: Landmark[], handedness: 'Left' | 'Right', th: Th = 
   return 'other'
 }
 
+/**
+ * Pose of any hand, left or right: the rules only measure distances, so the off hand is read with them as is
+ * (handPose with its real label would always say 'other' for it).
+ */
+export function palmPose(lm: Landmark[], th: Th = DEFAULT_TH): HandPose {
+  return handPose(lm, 'Right', th)
+}
+
 export type HolePhase = 'idle' | 'charging' | 'active'
 export type HoleState = { phase: HolePhase; progress: number; event: 'spawn' | 'collapse' | null }
 
