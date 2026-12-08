@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { runeRadius } from '../world/runeBurst'
 import type { SliceWorld } from '../slicing/applySwipe'
 
 /** Lluvia Astral: points needed to fill the meter. */
@@ -75,6 +76,54 @@ export class TwoPalms {
 }
 
 export type Meteor = { at: THREE.Vector3; delay: number }
+
+/** Sky runes the meteors come out of: how many, and each one's share of the rain. */
+export const PORTAL_COUNT = 4
+/** Rune size (as a cut-face radius for RuneBursts), how far beyond the targets (m), how high, and the gap between runes. */
+const PORTAL_FACE = 12
+const PORTAL_BACK = 100
+const PORTAL_Y = 72
+const PORTAL_GAP = 38
+/** A rune stays open this long after its last meteor has left it. */
+const PORTAL_HOLD_S = 0.6
+
+/** A sky rune: centre, rune size (`face`, for RuneBursts) and drawn radius (m), and how long it stays open (s). */
+export type Portal = { at: THREE.Vector3; face: number; radius: number; life: number }
+
+/**
+ * Open {@link PORTAL_COUNT} runes in a row across the sky beyond the targets, and hand each the meteors
+ * landing on its side (left-most rune, left-most meteors). Returns the runes, each meteor's start point
+ * (inside its rune) and which rune it leaves from.
+ */
+export function meteorPortals(plan: readonly Meteor[], eye: THREE.Vector3, n = PORTAL_COUNT): { portals: Portal[]; from: THREE.Vector3[]; portalOf: number[] } {
+  const mid = plan.reduce((a, m) => a.add(m.at), new THREE.Vector3()).divideScalar(Math.max(1, plan.length))
+  const away = mid.clone().sub(eye).setY(0)
+  if (away.lengthSq() < 1e-9) away.set(0, 0, -1)
+  away.normalize()
+  const side = new THREE.Vector3(-away.z, 0, away.x)
+  const centre = mid.clone().addScaledVector(away, PORTAL_BACK).setY(PORTAL_Y)
+  const radius = runeRadius(PORTAL_FACE)
+  const portals: Portal[] = Array.from({ length: n }, (_, k) => ({
+    at: centre.clone().addScaledVector(side, (k - (n - 1) / 2) * PORTAL_GAP),
+    face: PORTAL_FACE,
+    radius,
+    life: 0,
+  }))
+  const order = plan.map((_, i) => i).sort((a, b) => plan[a].at.dot(side) - plan[b].at.dot(side))
+  const per = Math.ceil(plan.length / n)
+  const from: THREE.Vector3[] = []
+  const portalOf: number[] = []
+  order.forEach((i, rank) => {
+    const k = Math.min(n - 1, Math.floor(rank / per))
+    const j = rank % per
+    const p = portals[k]
+    portalOf[i] = k
+    // Fanned a little across the rune so a rune's meteors do not share one line.
+    from[i] = p.at.clone().addScaledVector(side, (j - (per - 1) / 2) * radius * 0.25)
+    p.life = Math.max(p.life, plan[i].delay + PORTAL_HOLD_S)
+  })
+  return { portals, from, portalOf }
+}
 
 /** Where and when the meteors land: ahead of `eye` along `forward`, in time order. */
 export function planMeteors(eye: THREE.Vector3, forward: THREE.Vector3, rand: () => number): Meteor[] {

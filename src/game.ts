@@ -64,7 +64,7 @@ import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type Tuto
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
 import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress, saveBadges, saveLife } from './world/badges'
 import { applyStyle, styleCycles } from './fx/applyStyle'
-import { AstralMeter, meteorStrike, planMeteors, TwoPalms } from './combat/astral'
+import { AstralMeter, meteorPortals, meteorStrike, planMeteors, PORTAL_COUNT, TwoPalms } from './combat/astral'
 import { AstralFx } from './combat/astralFx'
 import { effectiveStyle } from './style'
 import { badgeSvg, TIER_NAME } from './ui/badgeArt'
@@ -281,7 +281,10 @@ export async function startGame(
       }
     }
   }
-  const runes = new RuneBursts(scene, makeRuneTextures())
+  const runeTex = makeRuneTextures()
+  const runes = new RuneBursts(scene, runeTex)
+  /** Lluvia Astral's sky runes, the meteors' sources: their own pool, so cut runes never close one early. */
+  const skyRunes = new RuneBursts(scene, runeTex, PORTAL_COUNT)
   // Black hole (skill 3): open palm for HOLE_CHARGE_S summons it, a fist blows it up.
   const caster = new HoleCaster()
   const holeFx = new BlackholeFx(scene)
@@ -499,6 +502,7 @@ export async function startGame(
   hand.group.visible = true
   energy.group.visible = true
   runes.warmUp(true)
+  skyRunes.warmUp(true)
   holeFx.warmUp(true)
   bolts.warmUp(true)
   gunFx.warmUp(true)
@@ -516,6 +520,7 @@ export async function startGame(
   hand.group.visible = false
   energy.group.visible = false
   runes.warmUp(false)
+  skyRunes.warmUp(false)
   holeFx.warmUp(false)
   bolts.warmUp(false)
   gunFx.warmUp(false)
@@ -796,12 +801,10 @@ export async function startGame(
     castSpell('astral', t)
     const fwd = camera.getWorldDirection(new THREE.Vector3())
     const plan = planMeteors(camera.position, fwd, Math.random)
-    meteors.launch(plan, playT, camera.position)
-    // A giant rune circle opens in the sky over the target area.
-    const mid = plan.reduce((a, m) => a.add(m.at), new THREE.Vector3()).divideScalar(plan.length)
-    const away = mid.clone().sub(camera.position).setY(0).normalize()
-    mid.addScaledVector(away, 60).setY(58)
-    runes.spawn(mid, 34, camera.position.clone().sub(mid).normalize(), camera)
+    // Rune circles open across the sky beyond the targets; each meteor streaks out of its own rune.
+    const { portals, from } = meteorPortals(plan, camera.position)
+    for (const p of portals) skyRunes.spawn(p.at, p.face, camera.position.clone().sub(p.at).normalize(), camera, p.life)
+    meteors.launch(plan, playT, camera.position, from)
     overlay.flashScreen(0.8)
     shake.kick(1.2)
     slowmo.burst()
@@ -1265,6 +1268,7 @@ export async function startGame(
     dust.update(wdt)
     glass.update(wdt)
     runes.update(dt, camera)
+    skyRunes.update(dt, camera)
     holeFx.update(dt, camera)
     bolts.update(wdt)
     shockFx.update(dt)

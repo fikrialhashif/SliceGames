@@ -39,3 +39,11 @@ test('meteors come in from beyond their landing spot, low enough to be seen from
   const elevation = Math.atan2(p.y - eye.y, flat(p))
   expect(elevation).toBeLessThan((35 * Math.PI) / 180)
 })
+
+test('a meteor given a start point leaves from exactly there (its sky rune)', () => {
+  const fx = new AstralFx(new THREE.Scene())
+  const from = new THREE.Vector3(-30, 75, -180)
+  fx.launch([{ at: new THREE.Vector3(-10, 0, -50), delay: 0 }], 0, new THREE.Vector3(), [from])
+  fx.update(0)
+  expect(fx.positions()[0].distanceTo(from)).toBeLessThan(1e-6)
+})

@@ -51,7 +51,9 @@ function backOut(x: number): number {
 export function runeAnim(age: number, life: number): RuneAnim {
   const t = Math.min(1, Math.max(0, age / life))
   const open = Math.min(1, age / OPEN_S)
-  const fade = t < FADE_FROM ? 1 : Math.max(0, 1 - (t - FADE_FROM) / (1 - FADE_FROM))
+  // Fade over the last stretch, never longer than a plain burst's fade (a long-lived rune stays lit until then).
+  const fadeLen = Math.min(life, RUNE_LIFE_S) * (1 - FADE_FROM)
+  const fade = Math.max(0, Math.min(1, (life - age) / fadeLen))
   const opacity = t >= 1 ? 0 : Math.min(1, age / 0.05) * fade
   const a2 = age - WAVE2_DELAY_S
   return {
@@ -203,7 +205,7 @@ export class RuneSparks {
 export type RuneTextures = { outer: THREE.Texture; band: THREE.Texture; inner: THREE.Texture; aura: THREE.Texture; flare: THREE.Texture }
 
 type Layers = { aura: THREE.Mesh; wave: THREE.Mesh; wave2: THREE.Mesh; outer: THREE.Mesh; band: THREE.Mesh; inner: THREE.Mesh; flare: THREE.Mesh }
-type Burst = Layers & { group: THREE.Group; flareGroup: THREE.Group; age: number; radius: number }
+type Burst = Layers & { group: THREE.Group; flareGroup: THREE.Group; age: number; life: number; radius: number }
 
 const LAYER_ORDER: (keyof Layers)[] = ['aura', 'wave', 'wave2', 'outer', 'band', 'inner', 'flare']
 const DISC_LAYERS: (keyof Layers)[] = ['aura', 'wave', 'wave2', 'outer', 'band', 'inner']
@@ -244,14 +246,15 @@ export class RuneBursts {
       })
       group.visible = flareGroup.visible = false
       scene.add(group, flareGroup)
-      this.pool.push({ ...layers, group, flareGroup, age: Infinity, radius: 1 })
+      this.pool.push({ ...layers, group, flareGroup, age: Infinity, life: RUNE_LIFE_S, radius: 1 })
     }
   }
 
-  /** A burst in the cut plane (normal `normal`) at `at`, sized to a cut face of radius `face` (m). */
-  spawn(at: THREE.Vector3, face: number, normal: THREE.Vector3, camera: THREE.Camera): void {
-    const b = this.pool.find((p) => p.age >= RUNE_LIFE_S) ?? this.pool.reduce((a, p) => (p.age > a.age ? p : a))
+  /** A burst in the cut plane (normal `normal`) at `at`, sized to a cut face of radius `face` (m), open for `life` s. */
+  spawn(at: THREE.Vector3, face: number, normal: THREE.Vector3, camera: THREE.Camera, life = RUNE_LIFE_S): void {
+    const b = this.pool.find((p) => p.age >= p.life) ?? this.pool.reduce((a, p) => (p.age / p.life > a.age / a.life ? p : a))
     b.age = 0
+    b.life = life
     b.radius = runeRadius(face)
     const view = at.clone().sub(camera.getWorldPosition(new THREE.Vector3()))
     if (view.lengthSq() < 1e-9) view.set(0, 0, -1)
@@ -267,13 +270,13 @@ export class RuneBursts {
     this.sparks.update(dt)
     const q = camera.getWorldQuaternion(new THREE.Quaternion())
     for (const b of this.pool) {
-      if (b.age >= RUNE_LIFE_S) continue
+      if (b.age >= b.life) continue
       b.age += dt
-      if (b.age >= RUNE_LIFE_S) {
+      if (b.age >= b.life) {
         b.group.visible = b.flareGroup.visible = false
         continue
       }
-      const a = runeAnim(b.age, RUNE_LIFE_S)
+      const a = runeAnim(b.age, b.life)
       const R = b.radius
       b.flareGroup.quaternion.copy(q)
       const set = (m: THREE.Mesh, scale: number, rot: number, opacity: number) => {
@@ -292,7 +295,7 @@ export class RuneBursts {
   }
 
   count(): number {
-    return this.pool.filter((b) => b.age < RUNE_LIFE_S).length
+    return this.pool.filter((b) => b.age < b.life).length
   }
 
   /** All layer meshes (for tests); a layer shows when its burst group is visible. */

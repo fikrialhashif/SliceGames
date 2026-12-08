@@ -37,9 +37,12 @@ export class AstralFx {
     return this.list.length > 0
   }
 
-  /** Start a rain at `t` (s); each meteor shows up `delay` later, streaking in from beyond its spot as seen from `eye`. */
-  launch(plan: readonly Meteor[], t: number, eye: THREE.Vector3 = new THREE.Vector3()): void {
-    for (const m of plan) {
+  /**
+   * Start a rain at `t` (s); each meteor shows up `delay` later and streaks down onto its spot, from `from[i]`
+   * (its sky rune) when given, else from beyond the spot as seen from `eye`.
+   */
+  launch(plan: readonly Meteor[], t: number, eye: THREE.Vector3 = new THREE.Vector3(), from?: readonly THREE.Vector3[]): void {
+    plan.forEach((m, i) => {
       const group = new THREE.Group()
       const tail = new THREE.Mesh(tailGeo, this.tail)
       const tailCore = new THREE.Mesh(tailCoreGeo, this.tailCore)
@@ -50,10 +53,10 @@ export class AstralFx {
       if (away.lengthSq() < 1e-6) away.set(0, 0, -1)
       away.normalize()
       const side = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar(SIDE * Math.sin(m.delay * 7.1))
-      const from = m.at.clone().addScaledVector(away, BACK).add(side).setY(m.at.y + SKY_Y)
+      const start = from?.[i]?.clone() ?? m.at.clone().addScaledVector(away, BACK).add(side).setY(m.at.y + SKY_Y)
       this.scene.add(group)
-      this.list.push({ group, from, to: m.at.clone(), start: t + m.delay, landed: false })
-    }
+      this.list.push({ group, from: start, to: m.at.clone(), start: t + m.delay, landed: false })
+    })
   }
 
   /** Move the meteors; returns where any landed this frame. */

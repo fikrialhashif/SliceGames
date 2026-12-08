@@ -150,3 +150,26 @@ test('sparks are capped', () => {
   for (let i = 0; i < 5; i++) s.spawn(new THREE.Vector3(), 10, cam().quaternion, 30)
   expect(s.count()).toBeLessThanOrEqual(50)
 })
+
+test('a burst can be told to stay open longer (sky runes that hold through a meteor rain)', () => {
+  const r = new RuneBursts(new THREE.Scene(), texs())
+  const c = cam()
+  r.spawn(new THREE.Vector3(0, 60, -150), 14, UP, c, 5)
+  r.update(3, c)
+  expect(r.count()).toBe(1)
+  expect(r.meshes().some(shown)).toBe(true)
+  r.update(2.1, c)
+  expect(r.count()).toBe(0)
+  // A plain burst still lives its usual short life in a pool that just held a long one.
+  r.spawn(new THREE.Vector3(0, 0, -10), 4, UP, c)
+  r.update(RUNE_LIFE_S + 0.01, c)
+  expect(r.count()).toBe(0)
+})
+
+test('a long-lived rune stays fully lit and only fades in its last moments, like a short one', () => {
+  expect(runeAnim(4, 5).opacity).toBe(1)
+  expect(runeAnim(4.9, 5).opacity).toBeLessThan(0.3)
+  // The usual short burst keeps its timing.
+  expect(runeAnim(RUNE_LIFE_S * 0.5, RUNE_LIFE_S).opacity).toBe(1)
+  expect(runeAnim(RUNE_LIFE_S * 0.9, RUNE_LIFE_S).opacity).toBeLessThan(0.5)
+})

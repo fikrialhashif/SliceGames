@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
-import { ASTRAL_FULL, AstralMeter, METEOR_COUNT, METEOR_RADIUS, meteorStrike, planMeteors, RAIN_S, TWO_PALMS_S, TwoPalms } from '../../src/combat/astral'
+import { ASTRAL_FULL, AstralMeter, METEOR_COUNT, METEOR_RADIUS, meteorPortals, meteorStrike, planMeteors, PORTAL_COUNT, RAIN_S, TWO_PALMS_S, TwoPalms } from '../../src/combat/astral'
 import { PhysicsWorld } from '../../src/physics/world'
 import type { SliceWorld } from '../../src/slicing/applySwipe'
 import { PieceManager } from '../../src/slicing/pieceManager'
@@ -83,3 +83,43 @@ test('a meteor tears loose and throws what stands near where it lands, nothing f
   for (let i = 0; i < 30; i++) physics.step(1 / 60)
   expect(near.mesh.position.y).toBeGreaterThan(5)
 })
+
+test('the meteors come out of a few sky runes: each rune sends its own share, from high up and beyond the targets', () => {
+  const eye = new THREE.Vector3(4, 1.7, -2)
+  const plan = planMeteors(eye, new THREE.Vector3(0, 0, -1), mulberry(7))
+  const { portals, from, portalOf } = meteorPortals(plan, eye)
+  expect(portals).toHaveLength(PORTAL_COUNT)
+  expect(from).toHaveLength(plan.length)
+  const flat = (v: THREE.Vector3) => Math.hypot(v.x - eye.x, v.z - eye.z)
+  const counts = portals.map(() => 0)
+  plan.forEach((m, i) => {
+    const p = portals[portalOf[i]]
+    counts[portalOf[i]]++
+    // Leaves from inside its rune.
+    expect(from[i].distanceTo(p.at)).toBeLessThan(p.radius * 0.5)
+    // The rune stays open until this meteor has left it.
+    expect(p.life).toBeGreaterThan(m.delay)
+  })
+  expect(counts).toEqual(portals.map(() => METEOR_COUNT / PORTAL_COUNT))
+  for (const p of portals) {
+    expect(p.at.y).toBeGreaterThan(50)
+    // Seen from the eye: above the city, low enough to be on screen.
+    const elevation = Math.atan2(p.at.y - eye.y, flat(p.at))
+    expect(elevation).toBeGreaterThan((10 * Math.PI) / 180)
+    expect(elevation).toBeLessThan((35 * Math.PI) / 180)
+  }
+  // Spread across the sky, left to right, not stacked.
+  for (let a = 0; a < portals.length; a++)
+    for (let b = a + 1; b < portals.length; b++) expect(portals[a].at.distanceTo(portals[b].at)).toBeGreaterThan(portals[a].radius)
+})
+
+function mulberry(seed: number): () => number {
+  let a = seed
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
