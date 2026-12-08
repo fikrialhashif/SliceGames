@@ -153,7 +153,7 @@ export function mountainRing(seed: number): THREE.Mesh {
   return mesh
 }
 
-const CLOUD_MAT = new THREE.MeshStandardMaterial({
+export const CLOUD_MAT = new THREE.MeshStandardMaterial({
   color: 0xfff6ee,
   emissive: 0x8a6a5c,
   emissiveIntensity: 0.6,

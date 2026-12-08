@@ -1,4 +1,5 @@
 import { DEFAULT_STYLE, parseStyle, type Style } from './style'
+import { isWeatherId, type WeatherId } from './world/weather'
 /** Player options chosen on the title screen; saved in localStorage. */
 
 export type Quality = 'low' | 'medium' | 'high'
@@ -46,10 +47,12 @@ export interface Settings {
   features: Features
   /** Colours of the energy, sleeve, skin and Vacío (see style.ts). */
   style: Style
+  /** Weather of the city (picked in Pilih Map). */
+  weather: WeatherId
 }
 
 export const SETTINGS_KEY = 'tebas-jari.settings'
-export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE }
+export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear' }
 export const SENSITIVITY_MIN = 0.5
 export const SENSITIVITY_MAX = 2
 
@@ -103,6 +106,7 @@ export function parseSettings(raw: string | null): Settings {
     autoQuality: typeof o.autoQuality === 'boolean' ? o.autoQuality : d.autoQuality,
     hand: o.hand === 'left' || o.hand === 'right' ? o.hand : d.hand,
     style: parseStyle(o.style),
+    weather: isWeatherId(o.weather) ? o.weather : d.weather,
   }
 }
 

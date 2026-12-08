@@ -3,6 +3,7 @@ import { CHALLENGE_DURATIONS, loadChallengeBest } from './challenge'
 import { loadMissions, MissionBook } from './missions'
 import type { SkillId } from '../skills'
 import type { MissionEvent } from './missions'
+import { WEATHERS, type WeatherId } from './weather'
 
 type SpellKey = SkillId | 'combo' | 'offering' | 'astral'
 
@@ -23,10 +24,16 @@ export type LifeData = {
   playS: number
   /** 1 once all five skills were used in one session. */
   allSkills: number
+  /** Things brought down by lightning. */
+  stormKnocks: number
+  /** Things brought down at night. */
+  nightKnocks: number
+  /** Weathers played in, one bit each (in WEATHERS order). */
+  weathers: number
 }
 
 const emptyCasts = (): Record<SpellKey, number> => ({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, combo: 0, offering: 0, astral: 0 })
-const emptyLife = (): LifeData => ({ buildings: 0, trees: 0, cars: 0, casts: emptyCasts(), bestCombo: 0, bestCut: 0, bestHole: 0, bestRatio: 0, alarms: 0, playS: 0, allSkills: 0 })
+const emptyLife = (): LifeData => ({ buildings: 0, trees: 0, cars: 0, casts: emptyCasts(), bestCombo: 0, bestCut: 0, bestHole: 0, bestRatio: 0, alarms: 0, playS: 0, allSkills: 0, stormKnocks: 0, nightKnocks: 0, weathers: 0 })
 const SKILL_IDS: readonly SkillId[] = ['slice', 'gun', 'hole', 'lift', 'push']
 
 /** Lifetime totals, fed the same events as the missions. */
@@ -56,6 +63,8 @@ export class LifeStats {
       if (e.kind === 'building' || e.kind === 'apartment') d.buildings++
       else if (e.kind === 'tree') d.trees++
       else if (e.kind === 'car') d.cars++
+      if (e.by === 'storm') d.stormKnocks++
+      if (e.night) d.nightKnocks++
     } else if (e.type === 'cast') {
       d.casts[e.spell]++
       if ((SKILL_IDS as readonly string[]).includes(e.spell)) this.usedNow.add(e.spell as SkillId)
@@ -65,6 +74,11 @@ export class LifeStats {
     else if (e.type === 'hole') d.bestHole = Math.max(d.bestHole, e.buildings)
     else if (e.type === 'ratio') d.bestRatio = Math.max(d.bestRatio, Math.floor(e.ratio * 100))
     else if (e.type === 'alarm') d.alarms++
+  }
+
+  playedWeather(w: WeatherId): void {
+    this.data.weathers |= 1 << WEATHERS.findIndex((x) => x.id === w)
+    this.dirty = true
   }
 
   tick(dt: number): void {
@@ -117,9 +131,17 @@ const ICON = {
   hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9"/>',
   siren: '<path d="M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v3H4ZM12 2v2M3 7l1.5 1M21 7l-1.5 1"/>',
   star: '<path d="M12 2l2.6 6.6L21 9.3l-5 4.4 1.6 6.9L12 17l-5.6 3.6L8 13.7 3 9.3l6.4-.7Z"/><path d="M4 22l3-3M20 22l-3-3"/>',
+  storm: '<path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1A3.5 3.5 0 0 1 17 15Z"/><path d="M12 13l-2 4h3l-2 4"/>',
+  umbrella: '<path d="M3 12a9 9 0 0 1 18 0Z"/><path d="M12 12v6a2 2 0 0 1-4 0M12 3V2"/>',
+  owl: '<path d="M5 20V9a7 7 0 0 1 14 0v11Z"/><circle cx="9.5" cy="10" r="2"/><circle cx="14.5" cy="10" r="2"/><path d="M11.5 13.5 12 15l.5-1.5M5 5l2 2M19 5l-2 2"/>',
   all: '<circle cx="12" cy="5" r="2"/><circle cx="19" cy="10" r="2"/><circle cx="16" cy="19" r="2"/><circle cx="8" cy="19" r="2"/><circle cx="5" cy="10" r="2"/>',
 }
 
+const bits = (n: number) => {
+  let c = 0
+  for (let x = n; x; x &= x - 1) c++
+  return c
+}
 const life = (pick: (d: LifeData) => number) => (c: BadgeContext) => pick(c.life.data)
 const badge = (id: string, name: string, text: string, tier: BadgeTier, icon: keyof typeof ICON, goal: number, value: (c: BadgeContext) => number): BadgeDef => ({
   id,
@@ -156,6 +178,9 @@ export const BADGES: BadgeDef[] = [
   badge('senja-done', 'Senja Tuntas', 'Selesaikan 12 misi Kota Senja', 'gold', 'sun', 12, (c) => c.missionStars.senja.stars),
   badge('neon-done', 'Neon Tuntas', 'Selesaikan 12 misi Kota Neon', 'gold', 'moon', 12, (c) => c.missionStars.neon.stars),
   badge('challenge-10k', 'Pacu Waktu', 'Dapatkan 10.000 poin di Tantangan Waktu', 'silver', 'clock', 10000, (c) => c.challengeTop),
+  badge('storm-25', 'Penunggang Badai', 'Biarkan petir merobohkan 25 benda', 'silver', 'storm', 25, life((d) => d.stormKnocks)),
+  badge('night-300', 'Penjaga Malam', 'Robohkan 300 benda saat malam', 'silver', 'owl', 300, life((d) => d.nightKnocks)),
+  badge('weather-all', 'Pengamat Langit', 'Main di kelima cuaca', 'bronze', 'umbrella', WEATHERS.length, life((d) => bits(d.weathers))),
   badge('play-60m', 'Maraton', 'Bermain total 60 menit', 'silver', 'hourglass', 3600, life((d) => Math.floor(d.playS))),
 ]
 

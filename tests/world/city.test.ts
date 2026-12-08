@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { CITY_SIZE, FLOOR_HEIGHT, ROAD_SPACING, ROAD_WIDTH, SIDEWALK_WIDTH } from '../../src/config'
-import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS, generateCity, ROOF_DETAIL_MAX } from '../../src/world/city'
+import { FACADE_TILE_BAYS, FACADE_TILE_FLOORS, generateCity, ROOF_DETAIL_MAX, setCityGlow } from '../../src/world/city'
 
 const build = (seed = 42) => {
   const scene = new THREE.Scene()
@@ -226,4 +226,16 @@ test('zebra crossings sit next to every intersection away from the map edge', ()
     if (dx < ROAD_WIDTH / 2 && dz > ROAD_WIDTH / 2 && dz < ROAD_WIDTH / 2 + 4) near++
   }
   expect(near).toBeGreaterThanOrEqual(4 * 2 * 3) // at least four stripes on each side
+})
+
+test('setCityGlow scales the lit windows from their built brightness, and back', () => {
+  const objects = generateCity(5, new THREE.Scene())
+  const lit = objects.flatMap((o) => (Array.isArray(o.mesh.material) ? o.mesh.material : [o.mesh.material])).find((m) => m instanceof THREE.MeshStandardMaterial && m.emissiveMap) as THREE.MeshStandardMaterial
+  const base = lit.emissiveIntensity
+  setCityGlow(2)
+  expect(lit.emissiveIntensity).toBeCloseTo(base * 2)
+  setCityGlow(0.5)
+  expect(lit.emissiveIntensity).toBeCloseTo(base * 0.5)
+  setCityGlow(1)
+  expect(lit.emissiveIntensity).toBeCloseTo(base)
 })

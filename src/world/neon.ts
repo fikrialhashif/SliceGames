@@ -409,6 +409,31 @@ const HORIZON = new THREE.Color(0x5a1f6e)
 const GLOW = new THREE.Color(0xc03a8a)
 const NIGHT_DOME = 450
 
+/** Stars on a dome of radius 430 (the upper sky only), as points that keep their size on screen. */
+export function starField(rand: () => number, n = 700): THREE.Points {
+  const sp: number[] = []
+  const sc: number[] = []
+  for (let i = 0; i < n; i++) {
+    const a = rand() * Math.PI * 2
+    const y = 0.12 + Math.pow(rand(), 0.7) * 0.88
+    const r = Math.sqrt(1 - y * y)
+    sp.push(Math.cos(a) * r * 430, y * 430, Math.sin(a) * r * 430)
+    const b = 0.4 + rand() * 0.9
+    const tint = rand()
+    sc.push(b * (tint < 0.2 ? 1 : 0.85), b * 0.9, b * (tint > 0.8 ? 1.1 : 0.95))
+  }
+  const sg = new THREE.BufferGeometry()
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3))
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3))
+  const stars = new THREE.Points(
+    sg,
+    new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true, opacity: 0.9 }),
+  )
+  stars.renderOrder = -9
+  stars.frustumCulled = false
+  return stars
+}
+
 /** Night sky: near-black zenith fading to a violet/magenta city glow on the horizon, stars and a pale moon. */
 export class NightSky {
   readonly mesh: THREE.Mesh
@@ -426,26 +451,7 @@ export class NightSky {
     this.mesh.renderOrder = -10
     this.mesh.frustumCulled = false
 
-    const sp: number[] = []
-    const sc: number[] = []
-    for (let i = 0; i < 700; i++) {
-      const a = rand() * Math.PI * 2
-      const y = 0.12 + Math.pow(rand(), 0.7) * 0.88
-      const r = Math.sqrt(1 - y * y)
-      sp.push(Math.cos(a) * r * 430, y * 430, Math.sin(a) * r * 430)
-      const b = 0.4 + rand() * 0.9
-      const tint = rand()
-      sc.push(b * (tint < 0.2 ? 1 : 0.85), b * 0.9, b * (tint > 0.8 ? 1.1 : 0.95))
-    }
-    const sg = new THREE.BufferGeometry()
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3))
-    sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3))
-    this.stars = new THREE.Points(
-      sg,
-      new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true, opacity: 0.9 }),
-    )
-    this.stars.renderOrder = -9
-    this.stars.frustumCulled = false
+    this.stars = starField(rand)
     this.mesh.add(this.stars)
 
     // pale moon with a soft halo, high in the back

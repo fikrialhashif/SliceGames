@@ -136,7 +136,7 @@ const CSS = `
 .tj-skill[data-meter=holding] kbd::before{animation:tj-breathe .9s ease-in-out infinite}
 .tj-skill.on[data-meter] kbd::before{--ring-c:#16101f;background:conic-gradient(#16101f calc(var(--fill,0)*360deg),rgba(22,16,31,.2) 0)}
 /* First-game tutorial card, under the score panel. */
-.tj-tut{position:fixed;left:18px;top:118px;z-index:6;width:280px;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--a);box-shadow:0 12px 30px -12px rgba(0,0,0,.6);animation:tj-rise-l .3s ease-out both}
+.tj-tut{position:fixed;left:18px;top:146px;z-index:6;width:280px;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--a);box-shadow:0 12px 30px -12px rgba(0,0,0,.6);animation:tj-rise-l .3s ease-out both}
 .tj-tut small{display:block;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
 .tj-tut b{display:block;margin:2px 0 4px;font:900 18px/1.2 system-ui,sans-serif}
 .tj-tut p{margin:0;font-size:13.5px;line-height:1.45}
@@ -185,7 +185,7 @@ const CSS = `
 @keyframes tj-badge-in{0%{opacity:0;transform:translateX(40px)}8%{opacity:1;transform:none}88%{opacity:1;transform:none}100%{opacity:0;transform:translateX(40px)}}
 @media (prefers-reduced-motion:reduce){.tj-badge-toast{animation:tj-fade-out 4.2s linear both}}
 @keyframes tj-fade-out{0%,88%{opacity:1}100%{opacity:0}}
-.tj-miss{position:fixed;left:18px;top:114px;z-index:5;width:230px;padding:10px 14px 8px;border-radius:14px;background:var(--panel);border:1px solid var(--line);pointer-events:none}
+.tj-miss{position:fixed;left:18px;top:146px;z-index:5;width:230px;padding:10px 14px 8px;border-radius:14px;background:var(--panel);border:1px solid var(--line);pointer-events:none}
 .tj-hud:has(.tj-tut) .tj-miss{display:none}
 .tj-miss-h{display:flex;justify-content:space-between;align-items:baseline;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
 .tj-miss-h span{color:var(--a);letter-spacing:.04em}

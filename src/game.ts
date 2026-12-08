@@ -29,6 +29,7 @@ import { camStatus } from './ui/camStatus'
 import * as overlay from './ui/overlay'
 import { QUALITY, type Settings } from './settings'
 import { buildEnvironment } from './world/environment'
+import { pickStrike, WEATHER_LOOK } from './world/weather'
 import { Debris, Dust, effectDensity, GlassShards, ImpactWatcher, isGlassy, Shake } from './world/effects'
 import { AlarmSlots, alarmVolume } from './audio/carAlarm'
 import { Highlighter } from './world/highlight'
@@ -113,8 +114,29 @@ export async function startGame(
   const scene = new THREE.Scene()
   const physics = await PhysicsWorld.create()
   // Map: sky, light, city and its traffic (cuttable, kinematic bodies).
-  const env = buildEnvironment(settings.map, scene, quality, (m) => physics.follow(m))
+  // Weather: a storm's lightning strikes buildings ahead (bonus points), its thunder rolls after.
+  let stormLive = false
+  const env = buildEnvironment(settings.map, scene, quality, (m) => physics.follow(m), {
+    weather: settings.weather,
+    hooks: {
+      pickStrike: (cam) => {
+        if (!stormLive) return null
+        const target = pickStrike(world.objects, cam.position, cam.getWorldDirection(new THREE.Vector3()), Math.random)
+        if (!target) return null
+        const box = new THREE.Box3().setFromObject(target.mesh)
+        return box.getCenter(new THREE.Vector3()).setY(box.max.y)
+      },
+      onStrike: (at) => lightningStrike(at),
+      onThunder: (delay, loud) => sound?.thunder(delay, loud),
+    },
+  })
+  sound?.startRain(WEATHER_LOOK[settings.weather].rain)
   const shadows = new SunShadow(env.sun, env.sunDir, () => (renderer.shadowMap.needsUpdate = true))
+  let lightVersion = env.atmosphere.lightVersion
+  /** Time (s) of the frame being run, for things that happen inside env.update. */
+  let frameT = 0
+  /** Lightning knocks down what stands this close (m) to the building it hits. */
+  const LIGHTNING_RADIUS = 6
 
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, innerWidth / innerHeight, 0.05, 600)
   camera.rotation.order = 'YXZ' // yaw, then recoil pitch
@@ -514,6 +536,7 @@ export async function startGame(
   const showMissions = () => missions && overlay.setMissions(missions.active, missions.stars, missions.total)
   // Badges: lifetime totals (every mode) checked every couple of seconds.
   const life = new LifeStats(loadLife(store))
+  life.playedWeather(settings.weather)
   const badges = new BadgeBook(loadBadges(store))
   let nextBadgeCheck = 0
   function checkBadges(t: number): void {
@@ -638,7 +661,7 @@ export async function startGame(
   const scored = (size: number, t: number, kind: string | null, by: KnockSource) => {
     const c = combo.hit(t)
     runStats.hit(kind, c.count)
-    if (kind) mission({ type: 'knock', kind, by })
+    if (kind) mission({ type: 'knock', kind, by, night: env.atmosphere.look.night > 0.5 })
     if (c.count >= 2) mission({ type: 'combo', count: c.count })
     const gained = pointsFor(size, c.mult)
     score += gained
@@ -779,6 +802,27 @@ export async function startGame(
     sound?.runeBoom(60)
     sound?.ready()
   }
+  /** Lightning hit the top of a building at `top`: it and what stands next to it are thrown down. */
+  function lightningStrike(top: THREE.Vector3): void {
+    const ground = top.clone().setY(0)
+    const hits = meteorStrike(world, ground, frameT, LIGHTNING_RADIUS)
+    let biggest = hits[0]
+    for (const h of hits) {
+      scored(h.size, frameT, h.kind, 'storm')
+      wrecked(h.kind, h.point, h.size, frameT)
+      if (h.size > biggest.size) biggest = h
+    }
+    dust.spawn(ground, 10, 6)
+    debris.spawn(top, new THREE.Color(0x6a6058), 14)
+    shake.kick(Math.max(0.2, 0.6 - camera.position.distanceTo(ground) / 200))
+    overlay.flashScreen(0.35)
+    if (biggest) sound?.collapse(Math.min(40, 10 + biggest.size), 0.2)
+    if (hits.length) {
+      obstacles = obstacleBoxes(world.objects)
+      shadowDirty = true
+    }
+  }
+
   /** Meteors that hit the ground this frame: tear and throw what stands there. */
   function meteorHits(t: number): void {
     for (const at of meteors.update(playT)) {
@@ -821,6 +865,7 @@ export async function startGame(
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
     const t = now / 1000
+    frameT = t
     runStats.tick(dt)
     life.tick(dt)
     playT += dt
@@ -843,6 +888,7 @@ export async function startGame(
     }
     /** Skills are off while calibrating and outside a challenge's running time. */
     const blocked = calibrator !== null || (clock !== null && !clock.live)
+    stormLive = !blocked
 
     player = updatePlayer(player, keys, dt)
     player = { ...player, ...collide(player, PLAYER_RADIUS, obstacles) }
@@ -1224,6 +1270,11 @@ export async function startGame(
       if (crown) leaves.spawn(crown, 1, 1.2)
     }
     leaves.update(wdt)
+    if (env.atmosphere.lightVersion !== lightVersion) {
+      lightVersion = env.atmosphere.lightVersion
+      shadows.setDir(env.sunDir)
+      shadowDirty = true
+    }
     shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame || shadowDirty)
     shadowDirty = false
     // Shake only the rendered view, after hand/cut maths used the steady camera.

@@ -487,3 +487,15 @@ export function generateCity(seed: number, scene: THREE.Scene, theme: MapId = 's
   out.unshift({ mesh: ground, cuttable: false, dynamic: false })
   return out
 }
+
+/**
+ * Scale the glow of every lit window and shop sign (1 = as built): brighter at night, dimmer at midday.
+ * The materials are shared, so this covers every building of every city built so far.
+ */
+export function setCityGlow(k: number): void {
+  const mats = [...facadeCache.values(), ...(signMats ?? [])]
+  for (const m of mats) {
+    m.userData.baseGlow ??= m.emissiveIntensity
+    m.emissiveIntensity = (m.userData.baseGlow as number) * k
+  }
+}

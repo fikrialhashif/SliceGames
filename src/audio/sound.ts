@@ -146,6 +146,20 @@ export function runeBoomLayers(size: number): SoundLayer[] {
   ]
 }
 
+/**
+ * Thunder: a close strike (`loud` 1) opens with a sharp crack; then a deep rumble rolls on in overlapping
+ * waves for about three seconds. Far-off thunder (`loud` < 1) only rumbles, softer.
+ */
+export function thunderLayers(loud: number): SoundLayer[] {
+  const k = Math.min(1, Math.max(0.2, loud))
+  const roll = [0, 0.35, 0.8, 1.35, 1.9].map((at, i) =>
+    noise('lowpass', 420 - i * 50, 70, 0.7, (0.75 - i * 0.11) * k, at + (k < 0.9 ? 0.15 : 0.05), 0.12 + i * 0.04, 1.2 + i * 0.08),
+  )
+  const sub: ToneLayer = { source: 'sine', freqFrom: 48, freqTo: 26, gain: 0.6 * k, delay: 0.05, attack: 0.1, decay: 1.7 }
+  if (k < 0.9) return [sub, ...roll]
+  return [noise('highpass', 3000, 900, 0.7, 0.8, 0, 0.003, 0.25), noise('bandpass', 2200, 400, 0.9, 0.7, 0.01, 0.005, 0.4), sub, ...roll]
+}
+
 /** Plays slash / blade-hit / collapse sounds. Create from a user gesture (autoplay rules). */
 /** Deterministic 0..1 jitter for layer i, so a given `rand` always gives the same sound. */
 const jit = (i: number, rand: number) => {
@@ -295,6 +309,7 @@ export class SlashSound {
   muted = false
   private volume = 1
   private ambience: { stop: () => void } | null = null
+  private rain: { stop: () => void } | null = null
   private hole: { stop: () => void } | null = null
   private charge: {
     gain: GainNode
@@ -379,6 +394,44 @@ export class SlashSound {
         for (const o of [...oscs, lfo]) o.stop(t + 2.5)
       },
     }
+  }
+
+  /** Steady hiss of rain (`level` 1 normal, more in a storm); fades in. */
+  startRain(level: number): void {
+    if (this.rain || level <= 0) return
+    const ctx = this.ctx
+    const src = ctx.createBufferSource()
+    src.buffer = this.noise
+    src.loop = true
+    const hp = ctx.createBiquadFilter()
+    hp.type = 'highpass'
+    hp.frequency.value = 900
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 7000
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0, ctx.currentTime)
+    g.gain.linearRampToValueAtTime(0.07 * Math.min(2, level), ctx.currentTime + 2)
+    src.connect(hp).connect(lp).connect(g).connect(this.out)
+    src.start()
+    this.rain = {
+      stop: () => {
+        const t = ctx.currentTime
+        g.gain.cancelScheduledValues(t)
+        g.gain.setTargetAtTime(0, t, 0.3)
+        src.stop(t + 1.5)
+      },
+    }
+  }
+
+  stopRain(): void {
+    this.rain?.stop()
+    this.rain = null
+  }
+
+  /** Thunder `delay` seconds from now (see thunderLayers). */
+  thunder(delay: number, loud: number): void {
+    this.play(thunderLayers(loud), delay)
   }
 
   stopAmbience(): void {

@@ -218,3 +218,18 @@ test('swallowing gulps downward; tearing loose cracks and groans; bigger is long
   expect(end(t)).toBeGreaterThan(end(holeTearLayers(2)))
   for (const l of [...g, ...t]) expect(l.gain).toBeLessThanOrEqual(1)
 })
+
+test('thunder: a close strike cracks then rolls for seconds; far thunder only rumbles, softer', async () => {
+  const { thunderLayers } = await import('../../src/audio/sound')
+  const near = thunderLayers(1)
+  const far = thunderLayers(0.5)
+  const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
+  expect(end(near)).toBeGreaterThan(2.5)
+  expect(end(near)).toBeLessThan(5)
+  for (const l of near) expect(l.attack + l.decay).toBeLessThan(1.9) // the noise buffer is 2 s long
+  const bright = (ls: SoundLayer[]) => ls.some((l) => l.source === 'noise' && l.freqFrom >= 2000)
+  expect(bright(near)).toBe(true)
+  expect(bright(far)).toBe(false)
+  const peak = (ls: SoundLayer[]) => Math.max(...ls.map((l) => l.gain))
+  expect(peak(far)).toBeLessThan(peak(near))
+})

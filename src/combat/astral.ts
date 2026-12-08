@@ -99,8 +99,8 @@ const box = new THREE.Box3()
 const sizeV = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** One meteor lands at `at` (ground): what stands near is torn loose and thrown out and up, nearest first. */
-export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number): Struck[] {
+/** One meteor (or a lightning bolt, with a smaller `radius`) lands at `at` (ground): what stands near is torn loose and thrown out and up, nearest first. */
+export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number, radius = METEOR_RADIUS): Struck[] {
   const near: { o: SliceWorld['objects'][number]; c: THREE.Vector3; d: number; size: number }[] = []
   for (const o of w.objects) {
     if (!o.cuttable || o.mesh.userData.kind === 'ground' || o.mesh.parent === null) continue
@@ -111,7 +111,7 @@ export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number): St
     const dx = Math.max(box.min.x - at.x, 0, at.x - box.max.x)
     const dz = Math.max(box.min.z - at.z, 0, at.z - box.max.z)
     const d = Math.hypot(dx, dz)
-    if (d <= METEOR_RADIUS && (o.dynamic || size <= TEAR_SIZE)) near.push({ o, c, d, size })
+    if (d <= radius && (o.dynamic || size <= TEAR_SIZE)) near.push({ o, c, d, size })
   }
   near.sort((a, b) => a.d - b.d)
   const out: Struck[] = []
@@ -123,7 +123,7 @@ export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number): St
       w.physics.addDynamic(o.mesh)
       w.pieces.add(o.mesh, tSec)
     }
-    const k = Math.max(0.4, 1 - d / METEOR_RADIUS)
+    const k = Math.max(0.4, 1 - d / radius)
     const dir = c.clone().sub(at).setY(0)
     if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0)
     dir.normalize()

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { PostRenderer } from '../render/post'
 import { QUALITY, type MapId, type Quality } from '../settings'
 import { buildEnvironment, type Environment } from '../world/environment'
+import type { WeatherId } from '../world/weather'
 import { titleOrbit } from './orbit'
 
 const FAR = new THREE.Vector3(1e4, 0, 1e4)
@@ -17,6 +18,7 @@ export class TitleBackdrop {
   private env: Environment | null = null
   private post: PostRenderer | null = null
   private quality: Quality
+  private weather: WeatherId
   private running = true
   private last = performance.now()
   private t = 0
@@ -27,8 +29,9 @@ export class TitleBackdrop {
     this.post?.setSize(innerWidth, innerHeight)
   }
 
-  constructor(host: HTMLElement, map: MapId, quality: Quality) {
+  constructor(host: HTMLElement, map: MapId, quality: Quality, weather: WeatherId = 'clear') {
     this.quality = quality
+    this.weather = weather
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, Math.min(1.5, QUALITY[quality].pixelRatio)))
     this.renderer.setSize(innerWidth, innerHeight)
@@ -45,9 +48,17 @@ export class TitleBackdrop {
     this.quality = quality
     this.clear()
     this.scene = new THREE.Scene()
-    this.env = buildEnvironment(map, this.scene, QUALITY[quality])
+    // The menu shows how the map starts (time stands still here), in the chosen weather.
+    this.env = buildEnvironment(map, this.scene, QUALITY[quality], undefined, { weather: this.weather, timeFlows: false })
     this.post = new PostRenderer(this.renderer, this.scene, this.camera)
     this.post.bloom = QUALITY[quality].bloom
+  }
+
+  /** Preview another weather on the current map. */
+  setWeather(w: WeatherId): void {
+    if (w === this.weather) return
+    this.weather = w
+    this.env?.atmosphere.setWeather(w)
   }
 
   private clear(): void {

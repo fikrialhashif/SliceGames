@@ -98,6 +98,7 @@ function showMenu(): void {
       saveSettings(storage, s)
       sound?.setVolume(s.volume)
       backdrop?.setMap(s.map, s.quality)
+      backdrop?.setWeather(s.weather)
     },
     onRecalibrate: () => {
       try {
@@ -133,7 +134,7 @@ function showMenu(): void {
   // The live city behind the menu (three.js); the menu works without it if WebGL fails.
   import('./ui/titleScene')
     .then(({ TitleBackdrop }) => {
-      backdrop = new TitleBackdrop(document.body, settings.map, settings.quality)
+      backdrop = new TitleBackdrop(document.body, settings.map, settings.quality, settings.weather)
     })
     .catch((e) => console.warn('Latar menu 3D tidak tersedia:', e))
 }

@@ -52,3 +52,17 @@ test('disabling clears the map once (no casters in view) and stops updating; ena
   // the light keeps castShadow (toggling it would recompile every shader)
   expect(light.castShadow).toBe(true)
 })
+
+test('a new sun direction re-aims the light and re-renders once', () => {
+  const { light, s, requests } = make()
+  s.update(0, 0, false)
+  const n = requests.length
+  const dir = new THREE.Vector3(-1, 2, 0.5).normalize()
+  s.setDir(dir)
+  s.update(0, 0, false)
+  expect(requests.length).toBe(n + 1)
+  const d = light.position.clone().sub(light.target.position).normalize()
+  expect(d.dot(dir)).toBeCloseTo(1, 5)
+  s.update(0, 0, false)
+  expect(requests.length).toBe(n + 1)
+})

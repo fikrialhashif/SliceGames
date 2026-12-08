@@ -49,6 +49,16 @@ export class SunShadow {
     }
   }
 
+  /** The sun (or moon) moved: aim the light along `dir` and re-render the map on the next update. */
+  setDir(dir: THREE.Vector3): void {
+    this.dir.copy(dir).normalize()
+    this.key = ''
+    if (!this.on) {
+      this.light.position.copy(this.light.target.position).addScaledVector(this.dir, DIST)
+      this.light.updateMatrixWorld()
+    }
+  }
+
   /** Call every frame with the player position; `moving` = dynamic pieces are in motion. */
   update(x: number, z: number, moving: boolean): void {
     if (!this.on) return

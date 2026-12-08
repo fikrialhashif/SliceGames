@@ -3,8 +3,12 @@ import type { MapId, QualityProfile } from '../settings'
 import type { Cuttable } from '../types'
 import { generateCity, roadCentres } from './city'
 import { Birds, Smoke, Traffic } from './life'
-import { NightSky, roadsterMesh, skylineRing, SkyTraffic, StuntSmoke } from './neon'
-import { Clouds, mountainRing, SkyDome, sunDirection, sunDisc } from './sky'
+import { NightSky, roadsterMesh, skylineRing, SkyTraffic, starField, StuntSmoke } from './neon'
+import { Clouds, mountainRing, sunDirection, sunDisc } from './sky'
+import { mulberry32 } from './city'
+import { Atmosphere, type AtmosphereHooks, type AtmosphereParts } from './atmosphere'
+import { CycleSky } from './cycleSky'
+import type { WeatherId } from './weather'
 
 export const CITY_SEED = 1337
 
@@ -15,9 +19,11 @@ export interface Environment {
   objects: Cuttable[]
   /** cars on the roads and in the sky: kinematic, cuttable */
   movers: Cuttable[]
-  /** the shadow-casting light and the direction towards it */
+  /** the shadow-casting light and the direction towards it (moves with the time of day) */
   sun: THREE.DirectionalLight
   sunDir: THREE.Vector3
+  /** time of day and weather */
+  atmosphere: Atmosphere
   /** animate sky, traffic, birds, smoke; `player` is where cars brake for */
   update(dt: number, camera: THREE.Camera, player: THREE.Vector3): void
 }
@@ -28,6 +34,7 @@ export function buildEnvironment(
   scene: THREE.Scene,
   quality: QualityProfile,
   onMove: (mesh: THREE.Mesh) => void = () => {},
+  opts: { weather?: WeatherId; timeFlows?: boolean; hooks?: AtmosphereHooks } = {},
 ): Environment {
   const updates: ((dt: number, camera: THREE.Camera, player: THREE.Vector3) => void)[] = []
   let sunDir: THREE.Vector3
@@ -35,38 +42,46 @@ export function buildEnvironment(
   let traffic: Traffic
   const movers: Cuttable[] = []
 
+  const sky = new CycleSky(map)
+  let hemi: THREE.HemisphereLight
+  let parts: Omit<AtmosphereParts, 'ground'>
   if (map === 'neon') {
-    const sky = new NightSky(CITY_SEED)
-    scene.add(sky.mesh)
-    const haze = sky.hazeColor()
+    const night = new NightSky(CITY_SEED)
+    // The day sky is drawn over the night one's stars and moon (renderOrder -9) as it fades in.
+    sky.mesh.renderOrder = -8.5
+    scene.add(night.mesh, sky.mesh)
+    const haze = night.hazeColor()
     scene.background = haze
     scene.fog = new THREE.Fog(haze, 35, 210)
     scene.add(skylineRing(CITY_SEED))
-    scene.add(new THREE.HemisphereLight(0x8a7cff, 0x2a1834, 0.95))
+    hemi = new THREE.HemisphereLight(0x8a7cff, 0x2a1834, 0.95)
     // cool moonlight from behind-left, matching the moon in the sky
     sunDir = new THREE.Vector3(-0.55, 0.62, 0.56).normalize()
     sun = new THREE.DirectionalLight(0xa8b8ff, 1.1)
-    updates.push((_, camera) => sky.update(camera))
+    parts = { map, sun, hemi, sky, nightSky: night, fog: { near: 35, far: 210 } }
+    updates.push((_, camera) => night.update(camera))
   } else {
     sunDir = sunDirection(21, -55) // golden hour: low sun ahead-right of the starting view
-    const sky = new SkyDome(sunDir)
-    sky.mesh.add(sunDisc(sunDir, 420))
+    const disc = sunDisc(sunDir, 420)
+    const stars = starField(mulberry32(CITY_SEED + 7))
+    sky.mesh.add(disc, stars)
     scene.add(sky.mesh)
-    const haze = sky.hazeColor()
-    scene.background = haze
+    scene.background = new THREE.Color()
     // Soft haze: far blocks melt into the horizon colour; mountains and clouds sit beyond it, unfogged.
-    scene.fog = new THREE.Fog(haze, 50, 230)
-    scene.add(mountainRing(CITY_SEED))
+    scene.fog = new THREE.Fog(0xffffff, 50, 230)
+    const mountains = mountainRing(CITY_SEED)
+    scene.add(mountains)
     const clouds = new Clouds(scene, CITY_SEED)
-    scene.add(new THREE.HemisphereLight(0xffe4c8, 0x5d5468, 1.15))
+    hemi = new THREE.HemisphereLight(0xffe4c8, 0x5d5468, 1.15)
     sun = new THREE.DirectionalLight(0xffcf96, 2.7)
     const birds = new Birds(scene, CITY_SEED)
-    updates.push((dt, camera) => {
+    parts = { map, sun, hemi, sky, sunDisc: disc, stars, mountains, fog: { near: 50, far: 230 } }
+    updates.push((dt) => {
       clouds.update(dt)
       birds.update(dt)
-      sky.update(camera)
     })
   }
+  scene.add(hemi)
   scene.add(sun, sun.target)
 
   const objects = generateCity(CITY_SEED, scene, map)
@@ -90,6 +105,9 @@ export function buildEnvironment(
     traffic = new Traffic(scene, CITY_SEED, roadCentres(), quality.traffic, onMove)
   }
   movers.push(...traffic.objects)
+  const p = quality.shadows ? 1 : quality.bloom ? 0.7 : 0.4
+  const atmosphere = new Atmosphere(scene, { ...parts, ground: objects[0].mesh }, opts.weather ?? 'clear', p, opts.hooks, opts.timeFlows ?? true)
+  sunDir = atmosphere.lightDir
   const smoke = new Smoke(scene, objects)
   updates.push((dt, _, player) => {
     traffic.update(dt, player)
@@ -102,8 +120,10 @@ export function buildEnvironment(
     movers,
     sun,
     sunDir,
+    atmosphere,
     update(dt, camera, player) {
       for (const u of updates) u(dt, camera, player)
+      atmosphere.update(dt, camera)
     },
   }
 }

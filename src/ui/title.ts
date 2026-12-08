@@ -1,3 +1,4 @@
+import { WEATHERS, type WeatherId } from '../world/weather'
 import { FEATURE_INFO, type Features, MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVITY_MIN, type MapId, type Quality, type Settings } from '../settings'
 import { PINCH_SVG } from './overlay'
 import { HAND_CREDIT } from '../hand/riggedHand'
@@ -123,6 +124,7 @@ const CSS = `
 .tt-badge.on em{color:var(--a)}
 @media (max-width:520px){.tt-badges{grid-template-columns:repeat(2,1fr)}}
 .tt-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.tt-weather .tt-seg button{padding:10px 4px;font-size:13px}
 .tt-card{position:relative;padding:0;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:#111;color:#fff;text-align:left;cursor:pointer;overflow:hidden;transition:transform .15s,border-color .15s}
 .tt-card:hover{transform:translateY(-3px)}
 .tt-card.on{border-color:var(--a);box-shadow:0 0 28px -6px var(--a)}
@@ -256,6 +258,10 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
 
   const items = [...root.querySelectorAll<HTMLButtonElement>('.tt-item')]
   const mapName = root.querySelector<HTMLElement>('.tt-mapname')!
+  const mapLabel = () => {
+    const w = s.weather === 'clear' ? '' : ` · ${WEATHERS.find((x) => x.id === s.weather)!.name}`
+    return MAPS.find((m) => m.id === s.map)!.name + w
+  }
   const tap = root.querySelector<HTMLElement>('.tt-tap')!
   let panel: HTMLElement | null = null
   let screen: Screen = 'main'
@@ -264,10 +270,10 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
 
   const changed = () => {
     root.dataset.map = s.map
-    mapName.textContent = MAPS.find((m) => m.id === s.map)!.name
+    mapName.textContent = mapLabel()
     opts.onChange(s)
   }
-  mapName.textContent = MAPS.find((m) => m.id === s.map)!.name
+  mapName.textContent = mapLabel()
 
   let interacted = false
   const firstInteraction = () => {
@@ -416,13 +422,26 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     p.querySelector<HTMLButtonElement>('.tt-dur')?.focus()
   }
 
+  const weatherNote = (id: WeatherId) => `${WEATHERS.find((w) => w.id === id)!.note} Waktu berjalan pelan dari sore ke malam (Kota Senja) atau dari malam ke pagi (Kota Neon).`
   const renderMaps = (p: HTMLElement) => {
     p.innerHTML = `<h2>Pilih <span>Map</span></h2><p class="tt-lead">Kota di belakang menu langsung berganti sebagai pratinjau.</p>
       <div class="tt-cards">${MAPS.map(
         (m) => `<button class="tt-card${m.id === s.map ? ' on' : ''}" data-map="${m.id}"><div class="art ${m.id}"></div><i class="pick">DIPILIH</i>${starChip(opts.missionStars(m.id))}
           <div class="info"><b>${m.name}</b><span>${m.blurb}</span></div></button>`,
       ).join('')}</div>
+      <div class="tt-row tt-weather"><label>Cuaca</label><div class="tt-seg">${WEATHERS.map(
+        (w) => `<button data-weather="${w.id}" class="${w.id === s.weather ? 'on' : ''}">${w.name}</button>`,
+      ).join('')}</div><p class="tt-wnote">${weatherNote(s.weather)}</p></div>
       <button class="tt-back">← Kembali</button>`
+    for (const b of p.querySelectorAll<HTMLButtonElement>('[data-weather]')) {
+      b.addEventListener('click', () => {
+        s.weather = b.dataset.weather as WeatherId
+        p.querySelectorAll('[data-weather]').forEach((x) => x.classList.toggle('on', x === b))
+        p.querySelector('.tt-wnote')!.textContent = weatherNote(s.weather)
+        opts.onSound('select')
+        changed()
+      })
+    }
     for (const c of p.querySelectorAll<HTMLButtonElement>('.tt-card')) {
       c.addEventListener('click', () => {
         s.map = c.dataset.map as MapId
