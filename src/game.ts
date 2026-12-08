@@ -4,7 +4,7 @@ import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } 
 import { bladeTarget, EnergyBlade } from './hand/energyBlade'
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
-import { FpsGuard } from './render/fpsGuard'
+import { AutoQuality, qualityLadder, type QualityLevel } from './render/autoQuality'
 import { FrameProfiler } from './render/frameProfiler'
 import { PostRenderer } from './render/post'
 import { SunShadow } from './render/sunShadow'
@@ -73,7 +73,6 @@ const CALIBRATE_TEXT = 'Kalibrasi: luruskan telunjuk + jari tengah, tekuk jari m
 const RUMBLE_GAP_S = 0.35
 const PLAYER_RADIUS = 0.4
 /** Below this render FPS for a few seconds, bloom switches itself off. */
-const BLOOM_MIN_FPS = 45
 /** How far a bolt can hit (m). */
 const GUN_RANGE = 160
 const CAMERA_FOV = 70
@@ -109,7 +108,25 @@ export async function startGame(
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, innerWidth / innerHeight, 0.05, 600)
   camera.rotation.order = 'YXZ' // yaw, then recoil pitch
   const post = new PostRenderer(renderer, scene, camera)
-  const bloomGuard = new FpsGuard(BLOOM_MIN_FPS, 3, 2)
+  // Grafis otomatis: steps the graphics down while rendering is slow, back up once smooth.
+  const autoQ = new AutoQuality(qualityLadder(quality, devicePixelRatio))
+  autoQ.enabled = settings.autoQuality
+  let autoNoticeShown = false
+  const applyLevel = (l: QualityLevel, down: boolean) => {
+    if (renderer.getPixelRatio() !== l.pixelRatio) {
+      renderer.setPixelRatio(l.pixelRatio)
+      renderer.setSize(innerWidth, innerHeight)
+      post.setSize(innerWidth, innerHeight)
+    }
+    if (!autoQ.effectsLocked) {
+      post.bloom = l.bloom
+      shadows.enabled = l.shadows
+    }
+    if (down && !autoNoticeShown) {
+      autoNoticeShown = true
+      overlay.showBanner('Grafis diturunkan otomatis agar tetap lancar', undefined, 3000)
+    }
+  }
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -337,7 +354,7 @@ export async function startGame(
     if (e.code === 'KeyB') {
       post.bloom = !post.bloom
       shadows.enabled = post.bloom
-      bloomGuard.userChose()
+      autoQ.lockEffects()
       overlay.showBanner(post.bloom ? 'Efek cahaya: nyala' : 'Efek cahaya: mati', undefined, 1500)
     }
   })
@@ -1009,13 +1026,12 @@ export async function startGame(
     prof.frameEnd()
     renderFrames++
     if (now - fpsWindow >= 1000) {
-      overlay.setFps(trackFrames, renderFrames, `jeda terlama ${worstGap.toFixed(0)} ms\n${FrameProfiler.format(prof.summary())}`)
+      const gq = `grafis ${renderer.getPixelRatio()}×${post.bloom ? ' · bloom' : ''}${shadows.enabled ? ' · bayangan' : ''}${autoQ.enabled ? ' (otomatis)' : ''}`
+      overlay.setFps(trackFrames, renderFrames, `${gq}\njeda terlama ${worstGap.toFixed(0)} ms\n${FrameProfiler.format(prof.summary())}`)
       worstGap = 0
-      if (post.bloom && bloomGuard.feed(renderFrames)) {
-        post.bloom = false
-        shadows.enabled = false
-        overlay.showBanner('Efek cahaya dimatikan agar game tetap lancar (B untuk menyalakan)', undefined, 3500)
-      }
+      const before = autoQ.level
+      const next = autoQ.feed((renderFrames * 1000) / (now - fpsWindow))
+      if (next) applyLevel(next, next.pixelRatio < before.pixelRatio || (before.bloom && !next.bloom) || (before.shadows && !next.shadows))
       trackFrames = renderFrames = 0
       fpsWindow = now
     }

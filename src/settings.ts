@@ -35,6 +35,8 @@ export interface Settings {
   /** master volume 0..1 */
   volume: number
   quality: Quality
+  /** Lower the graphics on their own while the game runs slowly (never above `quality`). */
+  autoQuality: boolean
   /** gesture sensitivity: >1 needs smaller/slower hand moves, <1 bigger/faster ones */
   sensitivity: number
   map: MapId
@@ -42,7 +44,7 @@ export interface Settings {
 }
 
 export const SETTINGS_KEY = 'tebas-jari.settings'
-export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES }
+export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true }
 export const SENSITIVITY_MIN = 0.5
 export const SENSITIVITY_MAX = 2
 
@@ -93,6 +95,7 @@ export function parseSettings(raw: string | null): Settings {
     sensitivity: clamp(num(o.sensitivity, d.sensitivity), SENSITIVITY_MIN, SENSITIVITY_MAX),
     map: MAPS.some((m) => m.id === o.map) ? (o.map as MapId) : d.map,
     features: parseFeatures(o.features),
+    autoQuality: typeof o.autoQuality === 'boolean' ? o.autoQuality : d.autoQuality,
   }
 }
 

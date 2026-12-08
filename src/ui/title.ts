@@ -284,7 +284,9 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       body = `<div class="tt-row"><label>Kualitas grafis</label><div class="tt-seg">${(['low', 'medium', 'high'] as Quality[])
         .map((q) => `<button data-q="${q}" class="${q === s.quality ? 'on' : ''}">${QUALITY[q].label}</button>`)
         .join('')}</div>
-        <p>${qualityNote(s.quality)}</p></div>`
+        <p>${qualityNote(s.quality)}</p></div>
+        <div class="tt-row"><label class="tt-switch"><input type="checkbox" data-auto-q${s.autoQuality ? ' checked' : ''}> Grafis otomatis</label>
+        <p>Kalau game mulai patah-patah, bayangan, efek cahaya, lalu resolusi diturunkan sendiri, dan naik lagi saat sudah lancar. Tidak pernah melebihi kualitas pilihanmu.</p></div>`
     } else if (tab === 'gesture') {
       const pct = Math.round(s.sensitivity * 100)
       body = `<div class="tt-row"><label for="tt-sens">Sensitivitas gestur <output>${pct}%</output></label>
@@ -350,7 +352,13 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         changed()
       })
     }
-    for (const box of p.querySelectorAll<HTMLInputElement>('[data-feature]')) {
+    const autoQ = p.querySelector<HTMLInputElement>('[data-auto-q]')
+    autoQ?.addEventListener('change', () => {
+      s.autoQuality = autoQ.checked
+      opts.onSound('select')
+      changed()
+    })
+        for (const box of p.querySelectorAll<HTMLInputElement>('[data-feature]')) {
       box.addEventListener('change', () => {
         s.features[box.dataset.feature as keyof Features] = box.checked
         opts.onSound('select')
