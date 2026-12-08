@@ -41,4 +41,9 @@ describe('camStatus', () => {
     expect(camStatus(p)).toEqual({ mode: 'locked', text: 'Buka telapak tangan' })
     expect(camStatus({ ...p, sign: true })).toEqual({ mode: 'ready', text: 'Dorong ke kamera!' })
   })
+  it('left-handed play: the right hand is the wrong one', () => {
+    const b = { hand: 'right' as const, sign: false, skill: 'slice' as const, calibrating: false, playHand: 'left' as const }
+    expect(camStatus(b)).toEqual({ mode: 'wrong', text: 'Pakai tangan kiri' })
+    expect(camStatus({ ...b, hand: 'left' }).mode).not.toBe('wrong')
+  })
 })

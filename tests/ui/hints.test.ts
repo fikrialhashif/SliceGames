@@ -67,3 +67,9 @@ test('Hentak skill: open palm, then push it quickly toward the camera', () => {
   expect(hintFor(push)).toMatch(/telapak/i)
   expect(hintFor({ ...push, sign: true })).toMatch(/dorong/i)
 })
+
+test('left-handed play: asks for the left hand, and the right hand is the wrong one', () => {
+  expect(hintFor({ ...base, hand: 'none', playHand: 'left' })).toMatch(/tangan kiri/i)
+  expect(hintFor({ ...base, hand: 'right', playHand: 'left' })).toMatch(/pakai tangan kiri/i)
+  expect(hintFor({ ...base, hand: 'left', playHand: 'left' })).not.toMatch(/pakai tangan/i)
+})

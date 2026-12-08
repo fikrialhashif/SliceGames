@@ -289,7 +289,11 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         <p>Kalau game mulai patah-patah, bayangan, efek cahaya, lalu resolusi diturunkan sendiri, dan naik lagi saat sudah lancar. Tidak pernah melebihi kualitas pilihanmu.</p></div>`
     } else if (tab === 'gesture') {
       const pct = Math.round(s.sensitivity * 100)
-      body = `<div class="tt-row"><label for="tt-sens">Sensitivitas gestur <output>${pct}%</output></label>
+      body = `<div class="tt-row"><label>Tangan yang dipakai</label><div class="tt-seg">${(['right', 'left'] as const)
+        .map((h) => `<button data-hand="${h}" class="${h === s.hand ? 'on' : ''}">${h === 'right' ? 'Kanan' : 'Kiri'}</button>`)
+        .join('')}</div>
+        <p>Tangan yang lain diabaikan kamera. Model tangan di layar ikut menyesuaikan.</p></div>
+        <div class="tt-row"><label for="tt-sens">Sensitivitas gestur <output>${pct}%</output></label>
         <input id="tt-sens" class="tt-range" type="range" min="${SENSITIVITY_MIN * 100}" max="${SENSITIVITY_MAX * 100}" step="10" value="${pct}">
         <p>Lebih tinggi = kibasan dan hentakan kecil/pelan sudah terhitung. Turunkan kalau sering memotong atau menembak tanpa sengaja.</p></div>
         <div class="tt-row"><label>Kalibrasi tangan</label><button class="tt-act" data-recal>Kalibrasi ulang saat mulai</button>
@@ -317,7 +321,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <div class="tt-sign">${LIFT_SVG}<b>Alzar Lumen</b>Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar. <em>Mantra Ganda:</em> begitu lepas, langsung dorong telapak ke kamera (½ detik) untuk melesatkan benda itu.</div>
           <div class="tt-sign">${PUSH_SVG}<b>Golpe Ventis</b>Buka telapak ke arah kamera, lalu dorong cepat ke depan: gelombang kejut menghempas apa pun di depanmu.</div>
         </div>
-        <p class="tt-lead" style="margin-top:14px">Pakai tangan kanan, sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
+        <p class="tt-lead" style="margin-top:14px">Pakai tangan ${s.hand === 'left' ? 'kiri' : 'kanan'} (bisa diganti di tab Gestur), sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
     }
     p.innerHTML = `<h2><span>Opsi</span></h2><p class="tt-lead">Tersimpan otomatis di browser ini.</p>
       <div class="tt-tabs" role="tablist">${tabs.map(([id, l]) => `<button class="tt-tab${id === tab ? ' on' : ''}" data-tab="${id}" role="tab">${l}</button>`).join('')}</div>
@@ -343,10 +347,18 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       sens.previousElementSibling!.querySelector('output')!.textContent = `${sens.value}%`
       changed()
     })
-    for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-seg button')) {
+    for (const b of p.querySelectorAll<HTMLButtonElement>('[data-hand]')) {
+      b.addEventListener('click', () => {
+        s.hand = b.dataset.hand === 'left' ? 'left' : 'right'
+        p.querySelectorAll('[data-hand]').forEach((x) => x.classList.toggle('on', x === b))
+        opts.onSound('select')
+        changed()
+      })
+    }
+    for (const b of p.querySelectorAll<HTMLButtonElement>('[data-q]')) {
       b.addEventListener('click', () => {
         s.quality = b.dataset.q as Quality
-        p.querySelectorAll('.tt-seg button').forEach((x) => x.classList.toggle('on', x === b))
+        p.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b))
         p.querySelector('.tt-seg + p')!.textContent = qualityNote(s.quality)
         opts.onSound('select')
         changed()

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mirrorLandmarks } from '../tracking/playHand'
 import { CAMERA_ASPECT, HAND_DISTANCE, HAND_SIZE } from '../config'
 import type { Landmark, Vec2 } from '../types'
 import { applySkin, type BoneFrame, boneFrames, buildHandSkin, type HandSkin, PARENT, RADIUS } from './handMesh'
@@ -266,6 +267,8 @@ export class HandModel {
   static readonly PALM_TINT = PALM_TINT
   static readonly BACK_TINT = BACK_TINT
   readonly group = new THREE.Group()
+  /** Left-handed play: the right-hand model is posed in a mirror world, then mirrored back. */
+  mirrored = false
   /** The hand's skin: one smooth mesh from the fingertips down into the wrist. */
   readonly skin: THREE.Mesh
   /** Long sleeve: forearm from the wrist to the elbow, and the upper arm on to the shoulder. */
@@ -374,6 +377,10 @@ export class HandModel {
     }
     this.group.visible = true
     this.glowLevel.value = glow ? GLOW_INTENSITY : 0
+    if (this.mirrored) {
+      lm = mirrorLandmarks(lm)
+      screen = { x: -screen.x, y: screen.y }
+    }
 
     // Place the group on the ray through the screen point, oriented like the camera.
     camera.updateMatrixWorld()
@@ -408,6 +415,14 @@ export class HandModel {
     this.frames = boneFrames(L, this.armDir, this.frames)
     this.skinVertices()
     if (this.nails[0].visible) this.updateNails()
+    // Mirror world → real one: reflect across the camera's vertical plane.
+    this.group.scale.x = this.mirrored ? -1 : 1
+    if (this.mirrored) {
+      const q = camera.getWorldQuaternion(new THREE.Quaternion())
+      const inCam = this.group.position.clone().sub(camPos).applyQuaternion(q.clone().invert())
+      inCam.x = -inCam.x
+      this.group.position.copy(camPos).add(inCam.applyQuaternion(q))
+    }
   }
 
   private skinVertices(): void {

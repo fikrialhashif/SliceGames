@@ -1,4 +1,5 @@
 import type { SkillId } from '../skills'
+import { handWord, type PlayHand } from '../tracking/playHand'
 
 /** What the camera frame shows: searching, wrong hand, locked on, ready to strike, or calibrating. */
 export type CamMode = 'search' | 'wrong' | 'locked' | 'ready' | 'calib'
@@ -9,13 +10,15 @@ export type CamInput = {
   skill: SkillId
   calibrating: boolean
   hole?: { phase: 'idle' | 'charging' | 'active'; progress: number }
+  playHand?: PlayHand
 }
 
 /** Frame mode and its short status text for the current tracking state. */
 export function camStatus(s: CamInput): { mode: CamMode; text: string } {
   if (s.hand === 'none') return { mode: 'search', text: 'Mencari tangan' }
   if (s.calibrating) return { mode: 'calib', text: 'Kalibrasi' }
-  if (s.hand === 'left') return { mode: 'wrong', text: 'Pakai tangan kanan' }
+  const play = s.playHand ?? 'right'
+  if (s.hand !== play) return { mode: 'wrong', text: `Pakai tangan ${handWord(play)}` }
   if (s.hole?.phase === 'active') return { mode: 'ready', text: 'Genggam untuk meledakkan' }
   if (s.skill === 'hole') {
     if (s.hole?.phase === 'charging') return { mode: 'ready', text: `Vacío Eterno ${Math.round(s.hole.progress * 100)}%` }

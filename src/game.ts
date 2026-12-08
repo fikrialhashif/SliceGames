@@ -4,6 +4,7 @@ import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } 
 import { bladeTarget, EnergyBlade } from './hand/energyBlade'
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
+import { acceptsHand, gestureLabel } from './tracking/playHand'
 import { AutoQuality, qualityLadder, type QualityLevel } from './render/autoQuality'
 import { FrameProfiler } from './render/frameProfiler'
 import { PostRenderer } from './render/post'
@@ -161,6 +162,9 @@ export async function startGame(
   }
 
   const hand = new HandModel()
+  // Left-handed play (Opsi → Gestur): the other hand is ignored, and the 3D hand is mirrored.
+  const playHand = settings.hand
+  hand.mirrored = playHand === 'left'
   scene.add(hand.group)
   // Realistic textured hand; the procedural hand stands in until it has loaded (or if it fails).
   loadRiggedHand(`${import.meta.env.BASE_URL}models/hand/`)
@@ -682,18 +686,18 @@ export async function startGame(
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
         handedness = result.handedness
-        if (skill === 'gun') signActive = isGunSign(smoothed, result.handedness, thresholds)
+        if (skill === 'gun') signActive = isGunSign(smoothed, gestureLabel(result.handedness, playHand), thresholds)
       }
       // Slice: join thumb + index (right hand) to draw a line, let go to cut along it.
       let stroke = null as ReturnType<PinchCut['push']> | null
-      if (skill !== 'slice' || calibrator || (result && result.handedness !== 'Right')) pinch.cancel()
+      if (skill !== 'slice' || calibrator || (result && !acceptsHand(result.handedness, playHand))) pinch.cancel()
       else stroke = pinch.push(result && smoothed ? pinchRatio(smoothed) : null, result && smoothed ? pinchPoint(smoothed) : null, t)
       if (skill === 'slice') {
         if (stroke?.drawing && !signActive) sound?.ready()
         signActive = !!stroke?.drawing
       }
       // Black hole gesture: charge with an open palm (skill 3), collapse with a fist (any skill).
-      const pose = result && smoothed ? handPose(smoothed, result.handedness, thresholds) : null
+      const pose = result && smoothed ? handPose(smoothed, gestureLabel(result.handedness, playHand), thresholds) : null
       hole = caster.push(pose, t, skill === 'hole' && !calibrator)
       if (skill === 'hole') signActive = hole.phase === 'charging'
       if (hole.event === 'spawn') {
@@ -718,7 +722,7 @@ export async function startGame(
         holeFovKick = -6
       }
       if (calibrator) {
-        const st = calibrator.feed(result?.handedness === 'Right' && smoothed ? fingerRatios(smoothed) : null, t)
+        const st = calibrator.feed(result && acceptsHand(result.handedness, playHand) && smoothed ? fingerRatios(smoothed) : null, t)
         if (st.phase === 'collecting') {
           overlay.showBanner(CALIBRATE_TEXT, st.progress)
         } else if (st.phase === 'done') {
@@ -748,7 +752,7 @@ export async function startGame(
       }
       // Angkat: pinch over a thing to hold it; let go to throw (a brief dropout keeps holding).
       let g: HoldState | null = null
-      if (skill !== 'lift' || calibrator || hold.lost() || (result && result.handedness !== 'Right')) g = grip.push(null, null, t)
+      if (skill !== 'lift' || calibrator || hold.lost() || (result && !acceptsHand(result.handedness, playHand))) g = grip.push(null, null, t)
       else if (result && smoothed) g = grip.push(pinchRatio(smoothed), pinchPoint(smoothed), t)
       if (g?.grabbed && g.at) {
         const hit = findHit(camera, g.at, world.objects, GRAB_RANGE)
@@ -831,9 +835,9 @@ export async function startGame(
       const aiming = skill === 'gun' && signActive && tip ? tip : null
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
-      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole }))
-      overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole }))
-      overlay.drawHand(result, signActive)
+      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand }))
+      overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole, playHand }))
+      overlay.drawHand(result, signActive, playHand)
     }
 
     prof.mark('tracking')

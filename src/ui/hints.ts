@@ -1,5 +1,6 @@
 import type { SkillId } from '../skills'
 import { HOLE_CHARGE_S } from '../tracking/palm'
+import { handWord, type PlayHand } from '../tracking/playHand'
 
 /** After this many successful cuts the pinch/drag hints are no longer needed. */
 export const HINT_CUTS = 3
@@ -15,20 +16,24 @@ export type HintState = {
   skill?: SkillId
   /** Black hole gesture state (charging / active), if any. */
   hole?: { phase: 'idle' | 'charging' | 'active'; progress: number }
+  /** The hand played with (default right): the other one is the wrong hand. */
+  playHand?: PlayHand
 }
 
 /** Short on-screen instruction for what the player should do next, or null. */
 export function hintFor(s: HintState): string | null {
   if (s.calibrating) return null
-  if (s.hand === 'none') return 'Angkat tangan kanan ke depan kamera'
+  const play = s.playHand ?? 'right'
+  const wrong = s.hand !== 'none' && s.hand !== play
+  if (s.hand === 'none') return `Angkat tangan ${handWord(play)} ke depan kamera`
   if (s.hole?.phase === 'active') return 'Genggam tangan untuk meledakkan Vacío Eterno'
   if (s.skill === 'hole') {
-    if (s.hand === 'left') return 'Pakai tangan kanan'
+    if (wrong) return `Pakai tangan ${handWord(play)}`
     if (s.hole?.phase === 'charging') return `Tahan telapak terbuka… ${Math.max(1, Math.ceil(HOLE_CHARGE_S * (1 - s.hole.progress)))} detik lagi`
     return `Buka telapak tangan, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik`
   }
   if (s.cuts >= HINT_CUTS) return null
-  if (s.hand === 'left') return 'Pakai tangan kanan'
+  if (wrong) return `Pakai tangan ${handWord(play)}`
   if (s.skill === 'lift') {
     if (!s.sign) return 'Arahkan ke benda, lalu jepit jempol + telunjuk untuk mengangkatnya'
     return 'Gerakkan tangan, lalu lepas jepitan untuk melempar!'

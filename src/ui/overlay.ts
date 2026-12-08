@@ -1,4 +1,5 @@
 import type { WebcamError } from '../camera/webcam'
+import { acceptsHand, handWord, type PlayHand } from '../tracking/playHand'
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../tracking/calibration'
 import { GUN_THUMB_OUT } from '../config'
 import { thumbOut } from '../tracking/gun'
@@ -354,7 +355,7 @@ function fingerState(r: number): 'lurus' | 'tekuk' | '?' {
  * green when in the right pose and red when not, plus a readout of the
  * straightness ratios used by the sign classifier.
  */
-export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Right' } | null, signActive: boolean): void {
+export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Right' } | null, signActive: boolean, play: PlayHand = 'right'): void {
   if (!skeleton) {
     skeleton = document.createElement('canvas')
     skeleton.width = 640
@@ -406,7 +407,8 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
   }
   ctx.shadowBlur = 0
 
-  const handLabel = hand.handedness === 'Right' ? 'kanan ✓' : 'kiri ✗ (pakai tangan kanan)'
+  const seen = hand.handedness === 'Right' ? 'kanan' : 'kiri'
+  const handLabel = acceptsHand(hand.handedness, play) ? `${seen} ✓` : `${seen} ✗ (pakai tangan ${handWord(play)})`
   const lines = FINGERS.map((f) => {
     const r = ratios[f.key]
     const st = fingerState(r)
