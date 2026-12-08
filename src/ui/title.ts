@@ -1,7 +1,7 @@
 import { WEATHERS, type WeatherId } from '../world/weather'
 import { FEATURE_INFO, type Features, MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVITY_MIN, type MapId, type Quality, type Settings } from '../settings'
 import { PINCH_SVG } from './overlay'
-import { HAND_CREDIT } from '../hand/riggedHand'
+import { creditsHtml } from './credits'
 import { HOLE_CHARGE_S } from '../tracking/palm'
 import type { BadgeView } from '../world/badges'
 import { badgeSvg, TIER_NAME } from './badgeArt'
@@ -48,9 +48,9 @@ const CSS = `
 .tt-logo span+span{margin-left:.55em}
 .tt-logo .tt-logo-tag{font-size:.5em;letter-spacing:.12em;margin-top:.3em;margin-left:.3em}
 .tt-logo::after{content:'';position:absolute;left:-6%;top:49%;width:112%;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,#fff 45%,var(--a) 55%,transparent);box-shadow:0 0 18px var(--a),0 0 40px var(--b);transform:rotate(-8deg) scaleX(0);transform-origin:left;animation:tt-slash 5s 1.2s infinite}
-.tt-sub{margin:18px 0 34px;color:#cfc8e8;font-size:17px;letter-spacing:.04em;animation:tt-in .9s .35s both}
-.tt-menu{display:flex;flex-direction:column;gap:6px;animation:tt-in .9s .5s both}
-.tt-item{position:relative;display:flex;align-items:center;gap:16px;width:100%;padding:12px 18px 12px 26px;border:0;background:transparent;color:#e9e4ff;font:800 26px/1.1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-align:left;cursor:pointer;transition:color .15s,transform .15s,letter-spacing .2s}
+.tt-sub{margin:16px 0 26px;color:#cfc8e8;font-size:17px;letter-spacing:.04em;animation:tt-in .9s .35s both}
+.tt-menu{display:flex;flex-direction:column;gap:4px;animation:tt-in .9s .5s both}
+.tt-item{position:relative;display:flex;align-items:center;gap:16px;width:100%;padding:9px 18px 9px 26px;border:0;background:transparent;color:#e9e4ff;font:800 26px/1.1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-align:left;cursor:pointer;transition:color .15s,transform .15s,letter-spacing .2s}
 .tt-item small{font:600 11px ui-monospace,monospace;letter-spacing:.2em;color:#8c86a8;min-width:22px}
 .tt-item::before{content:'';position:absolute;inset:0;transform:skewX(-14deg) scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--glow),rgba(255,255,255,.04));border-left:4px solid var(--a);transition:transform .2s;z-index:-1}
 .tt-item:hover,.tt-item:focus-visible,.tt-item.on{color:#fff;transform:translateX(10px);letter-spacing:.18em;outline:none}
@@ -59,8 +59,17 @@ const CSS = `
 .tt-chip{margin-top:28px;display:inline-flex;gap:8px;align-items:center;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);font-size:13px;color:#cfc8e8;animation:tt-in .9s .65s both}
 .tt-chip b{color:var(--a)}
 .tt-foot{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:center;gap:26px;font:12px ui-monospace,monospace;letter-spacing:.12em;color:#a49fc0;text-transform:uppercase;pointer-events:none;animation:tt-in 1s .9s both}
-.tt-credit{position:absolute;right:14px;bottom:48px;max-width:330px;padding:4px 8px;border-radius:6px;background:rgba(10,8,20,.55);font:10px/1.4 ui-monospace,monospace;color:#c9c4e0;text-align:right}
-.tt-credit a{color:inherit}
+.tt-dev{display:grid;justify-items:center;gap:2px;margin:6px 0 18px;padding:18px 12px;border-radius:14px;background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.1);text-align:center}
+.tt-dev small{font:700 11px system-ui,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:#aaa4c6}
+.tt-dev b{font:900 italic 30px/1.15 system-ui,sans-serif;letter-spacing:.05em;background:linear-gradient(90deg,var(--b),#fff 50%,var(--a));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tt-dev span{color:#ddd8f2;font-size:14px}
+.tt-dev em{font:600 normal 12px system-ui,sans-serif;color:#8d87ab}
+.tt-panel h3{margin:0 0 8px;font:800 12px system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--a)}
+.tt-cr{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:7px;font-size:13px;line-height:1.45;color:#c9c4e0}
+.tt-cr b{display:inline-block;min-width:150px;margin-right:8px;color:#fff}
+.tt-cr a{color:var(--a)}
+.tt-cr i{color:#8d87ab}
+@media (max-width:520px){.tt-cr b{display:block;min-width:0}}
 .tt-foot kbd{font:700 11px ui-monospace,monospace;padding:1px 6px;margin-right:6px;border-radius:4px;background:rgba(255,255,255,.12);color:#fff}
 .tt-tap{position:absolute;right:24px;top:20px;font:12px ui-monospace,monospace;letter-spacing:.1em;color:#a49fc0;animation:tt-blink 2.4s infinite}
 .tt-panel{position:absolute;right:clamp(16px,6vw,96px);top:50%;width:min(520px,calc(100vw - 32px));max-height:82vh;overflow:auto;transform:translateY(-50%);padding:26px 28px;border-radius:18px;background:linear-gradient(160deg,rgba(26,22,48,.88),rgba(10,10,22,.9));border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.03) inset,0 0 60px -20px var(--glow);backdrop-filter:blur(10px);animation:tt-panel .35s cubic-bezier(.2,.9,.3,1.2) both}
@@ -224,7 +233,7 @@ const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: te
   </g>
 </svg>`
 
-type Screen = 'main' | 'challenge' | 'maps' | 'style' | 'badges' | 'options'
+type Screen = 'main' | 'challenge' | 'maps' | 'style' | 'badges' | 'options' | 'credits'
 type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls'
 
 let styled = false
@@ -254,13 +263,12 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         <button class="tt-item" data-act="style"><small>04</small>Gaya</button>
         <button class="tt-item" data-act="badges"><small>05</small>Lencana</button>
         <button class="tt-item" data-act="options"><small>06</small>Opsi</button>
+        <button class="tt-item" data-act="credits"><small>07</small>Kredit</button>
       </nav>
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
     <div class="tt-tap">Klik atau tekan tombol untuk menyalakan suara</div>
-    <div class="tt-foot"><span><kbd>↑↓</kbd>Pilih</span><span><kbd>Enter</kbd>Oke</span><span><kbd>Esc</kbd>Kembali</span></div>
-    <div class="tt-credit">Model tangan: <a href="${HAND_CREDIT.source}" target="_blank" rel="noopener">“${HAND_CREDIT.title}”</a> oleh ${HAND_CREDIT.author},
-      <a href="${HAND_CREDIT.licenseUrl}" target="_blank" rel="noopener">${HAND_CREDIT.license}</a> (${HAND_CREDIT.changes})</div>`
+    <div class="tt-foot"><span><kbd>↑↓</kbd>Pilih</span><span><kbd>Enter</kbd>Oke</span><span><kbd>Esc</kbd>Kembali</span></div>`
   document.body.appendChild(root)
 
   const items = [...root.querySelectorAll<HTMLButtonElement>('.tt-item')]
@@ -313,6 +321,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     else if (next === 'challenge') renderChallenge(panel)
     else if (next === 'badges') renderBadges(panel)
     else if (next === 'style') renderStyle(panel)
+    else if (next === 'credits') renderCredits(panel)
     else renderOptions(panel)
   }
 
@@ -390,6 +399,11 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         preview.start()
       })
       .catch((e) => console.warn('Pratinjau gaya tidak tersedia:', e))
+  }
+
+  const renderCredits = (p: HTMLElement) => {
+    p.innerHTML = `<h2>Kre<span>dit</span></h2>${creditsHtml()}<button class="tt-back">← Kembali</button>`
+    p.querySelector('.tt-back')!.addEventListener('click', back)
   }
 
   const renderBadges = (p: HTMLElement) => {
