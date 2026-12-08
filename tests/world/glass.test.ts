@@ -57,3 +57,13 @@ test('lower graphics thin out every particle effect', () => {
   g.spawn(new THREE.Vector3(0, 5, 0), 2, 3)
   expect(g.count()).toBe(6)
 })
+
+test('glass bursts out of the face it is given, toward the viewer', () => {
+  const g = new GlassShards(new THREE.Scene(), 100)
+  const toward = new THREE.Vector3(0, 0, 1)
+  g.spawn(new THREE.Vector3(0, 10, 0), 40, 6, toward)
+  g.update(0.2)
+  const zs = g.positions().map((p) => p.z)
+  expect(zs.reduce((a, b) => a + b, 0) / zs.length).toBeGreaterThan(0.8)
+  expect(zs.filter((z) => z > 0).length).toBeGreaterThan(34)
+})

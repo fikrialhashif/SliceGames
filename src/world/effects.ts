@@ -281,18 +281,24 @@ export class GlassShards {
     scene.add(this.mesh)
   }
 
-  /** `n` flakes from `at`, flung about `spread` m/s outward. */
-  spawn(at: THREE.Vector3, n: number, spread: number): void {
+  /**
+   * `n` flakes from `at`, flung about `spread` m/s; with `toward` (unit, the
+   * face's outward direction) they burst out of that face instead of all round.
+   */
+  spawn(at: THREE.Vector3, n: number, spread: number, toward?: THREE.Vector3): void {
     n = thin(n, this.density)
     for (let i = 0; i < n; i++) {
       if (this.shards.length >= this.max) this.shards.shift()
       const dir = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 0.9 - 0.1, Math.random() * 2 - 1).normalize()
+      if (toward) dir.addScaledVector(toward, 1.6).normalize()
+      const scatter = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).multiplyScalar(2.5)
+      if (toward) scatter.addScaledVector(toward, -scatter.dot(toward))
       this.shards.push({
-        pos: at.clone().addScaledVector(dir, Math.random() * 1.5),
+        pos: at.clone().add(scatter),
         vel: dir.multiplyScalar(spread * (0.5 + Math.random())),
         rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
         spin: new THREE.Vector3(Math.random() * 16 - 8, Math.random() * 16 - 8, Math.random() * 16 - 8),
-        size: 0.25 + Math.random() * 0.4,
+        size: 0.6 + Math.random() * 0.7,
         age: 0,
         life: GLASS_LIFE_MIN + Math.random() * (GLASS_LIFE_MAX - GLASS_LIFE_MIN),
         phase: Math.random() * Math.PI * 2,
@@ -333,6 +339,10 @@ export class GlassShards {
     return this.shards.map((p) => p.pos.y)
   }
 
+  positions(): THREE.Vector3[] {
+    return this.shards.map((p) => p.pos.clone())
+  }
+
   /** Current brightness of each flake (for tests). */
   brightness(): number[] {
     return this.shards.map((p) => this.glint(p))
@@ -342,7 +352,7 @@ export class GlassShards {
   private glint(p: Shard): number {
     if (p.rest) return 0.6
     const turn = Math.abs(Math.sin(p.rot.x + p.phase) * Math.cos(p.rot.y))
-    return 0.55 + 1.6 * turn ** 4
+    return 0.6 + 2 * turn ** 4
   }
 
   private sync(): void {

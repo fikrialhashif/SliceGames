@@ -213,9 +213,13 @@ export async function startGame(
   /** Extra detail when something breaks: window glass from buildings, an alarm from cars. */
   const wrecked = (kind: string, point: THREE.Vector3, size: number, t: number) => {
     if (isGlassy(kind)) {
-      const at = point.clone()
+      // Events report a building's middle: burst from its face toward the player, not from inside it.
+      const out = camera.position.clone().sub(point).setY(0)
+      const dist = out.length()
+      out.divideScalar(Math.max(dist, 1e-6))
+      const at = point.clone().addScaledVector(out, Math.min(size * 0.45, Math.max(0, dist - 3)))
       at.y = Math.max(at.y, 2) + Math.min(14, size * 0.25)
-      glass.spawn(at, Math.min(28, 6 + Math.round(size / 2)), 4 + Math.min(8, size / 5))
+      glass.spawn(at, Math.min(36, 10 + Math.round(size / 2)), 5 + Math.min(8, size / 5), out)
     } else if (kind === 'car') {
       // A car is known by where it is (4 m cells): the same wreck does not restart its alarm.
       const id = `${Math.round(point.x / 4)},${Math.round(point.z / 4)}`
