@@ -535,6 +535,10 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       body = `<div class="tt-keys">
           <kbd>W / S</kbd><span>Maju / mundur</span>
           <kbd>A / D</kbd><span>Putar badan</span>
+          <kbd>Q / E</kbd><span>Geser ke kiri / kanan</span>
+          <kbd>Shift</kbd><span>Tahan untuk lari · ketuk 2× untuk dash</span>
+          <kbd>Space</kbd><span>Loncat (tahan S saat mendarat: hentakan)</span>
+          <kbd>Z</kbd><span>Tahan untuk jongkok</span>
           <kbd>1</kbd><span>Skill Corte Arcano</span>
           <kbd>2</kbd><span>Skill Bala Ígnea</span>
           <kbd>3</kbd><span>Skill Vacío Eterno</span>

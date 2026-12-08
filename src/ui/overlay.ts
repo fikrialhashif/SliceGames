@@ -43,6 +43,7 @@ const CSS = `
 .tj-skill-n{font:inherit;white-space:nowrap}
 @media (max-width:980px){.tj-skill:not(.on) .tj-skill-n{display:none}.tj-skill:not(.on){padding-right:8px}}
 
+.tj-speed{position:fixed;inset:0;pointer-events:none;opacity:0;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,.55) 0deg .6deg,transparent .6deg 7deg);-webkit-mask:radial-gradient(ellipse at center,transparent 38%,#000 78%);mask:radial-gradient(ellipse at center,transparent 38%,#000 78%)}
 .tj-cam{position:relative;width:320px;aspect-ratio:var(--ar,4/3);cursor:pointer;--ring:var(--a);--ring2:var(--b);--spin:6s;transition:width .3s cubic-bezier(.2,.9,.3,1.1)}
 .tj-cam.small{width:192px}
 .tj-cam-glow{position:absolute;inset:-6px;border-radius:22px;background:conic-gradient(from var(--ang,0deg),var(--ring),var(--ring2),var(--ring),var(--ring2),var(--ring));filter:blur(14px);opacity:.55;animation:tj-hue var(--spin) ease-in-out infinite alternate;transition:opacity .3s;pointer-events:none}
@@ -598,6 +599,10 @@ export function showHelp(): void {
   el.innerHTML = [
     ['<kbd>W</kbd><kbd>S</kbd>', 'jalan'],
     ['<kbd>A</kbd><kbd>D</kbd>', 'putar'],
+    ['<kbd>Q</kbd><kbd>E</kbd>', 'geser'],
+    ['<kbd>Shift</kbd>', 'lari'],
+    ['<kbd>Space</kbd>', 'loncat'],
+    ['<kbd>Z</kbd>', 'jongkok'],
     ['<kbd>1</kbd>–<kbd>5</kbd>', 'skill'],
     ['<kbd>M</kbd>', 'suara'],
     ['<kbd>C</kbd>', 'kalibrasi'],
@@ -630,6 +635,25 @@ export function flashScreen(strength: number, tint: 'rune' | 'fire' = 'rune'): v
   void f.offsetWidth // restart the transition from the new opacity
   f.style.transition = 'opacity .4s ease-out'
   f.style.opacity = '0'
+}
+
+let speedBox: HTMLDivElement | null = null
+
+/** Dash: streaks rush out from the edges of the view for a moment. */
+export function speedLines(): void {
+  if (!speedBox) {
+    speedBox = document.createElement('div')
+    speedBox.className = 'tj-speed'
+    ensureRoot().appendChild(speedBox)
+  }
+  speedBox.animate(
+    [
+      { opacity: 0, transform: 'scale(1.25)' },
+      { opacity: 0.85, transform: 'scale(1.08)', offset: 0.25 },
+      { opacity: 0, transform: 'scale(1)' },
+    ],
+    { duration: 380, easing: 'ease-out' },
+  )
 }
 
 let hintBox: HTMLDivElement | null = null

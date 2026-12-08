@@ -1,62 +1,76 @@
 import { expect, test } from 'vitest'
-import { bindKeys, updatePlayer, type Keys, type PlayerState } from '../../src/player/tankControls'
+import { bindKeys } from '../../src/player/tankControls'
 
-const origin: PlayerState = { x: 0, z: 0, yaw: 0 }
-const keys = (k: Partial<Keys>): Keys => ({ w: false, a: false, s: false, d: false, ...k })
+type Ev = { code: string; repeat?: boolean; timeStamp?: number; preventDefault?: () => void }
+function fake() {
+  const listeners: Record<string, (e: Ev) => void> = {}
+  const target = { addEventListener: (t: string, f: (e: Ev) => void) => (listeners[t] = f) }
+  return { listeners, k: bindKeys(target as unknown as Window) }
+}
 
-test('W for 1 s moves forward along −Z', () => {
-  const p = updatePlayer(origin, keys({ w: true }), 1)
-  expect(p.z).toBeCloseTo(-5)
-  expect(p.x).toBeCloseTo(0)
-})
-
-test('S for 1 s moves backward along +Z', () => {
-  expect(updatePlayer(origin, keys({ s: true }), 1).z).toBeCloseTo(5)
-})
-
-test('A for 1 s turns left (yaw increases)', () => {
-  expect(updatePlayer(origin, keys({ a: true }), 1).yaw).toBeCloseTo(2)
-})
-
-test('D for 1 s turns right (yaw decreases)', () => {
-  expect(updatePlayer(origin, keys({ d: true }), 1).yaw).toBeCloseTo(-2)
-})
-
-test('forward follows the current yaw', () => {
-  const p = updatePlayer({ x: 0, z: 0, yaw: Math.PI / 2 }, keys({ w: true }), 1)
-  expect(p.x).toBeCloseTo(-5)
-  expect(p.z).toBeCloseTo(0)
-})
-
-test('W+S cancel out', () => {
-  const p = updatePlayer(origin, keys({ w: true, s: true }), 1)
-  expect(p.x).toBeCloseTo(0)
-  expect(p.z).toBeCloseTo(0)
-})
-
-test('no keys leaves the state unchanged', () => {
-  const start = { x: 1, z: 2, yaw: 0.5 }
-  expect(updatePlayer(start, keys({}), 1)).toEqual(start)
-})
-
-test('bindKeys tracks keydown/keyup by code', () => {
-  const listeners: Record<string, (e: { code: string }) => void> = {}
-  const target = { addEventListener: (t: string, f: (e: { code: string }) => void) => (listeners[t] = f) }
-  const k = bindKeys(target as unknown as Window)
+test('bindKeys tracks the movement keys by physical code', () => {
+  const { listeners, k } = fake()
   listeners.keydown({ code: 'KeyW' })
   listeners.keydown({ code: 'KeyD' })
-  expect(k).toEqual({ w: true, a: false, s: false, d: true })
-  listeners.keyup({ code: 'KeyW' })
-  expect(k.w).toBe(false)
   listeners.keydown({ code: 'KeyQ' })
-  expect(k).toEqual({ w: false, a: false, s: false, d: true })
+  listeners.keydown({ code: 'ShiftLeft' })
+  listeners.keydown({ code: 'KeyZ' })
+  expect(k).toEqual({ w: true, a: false, s: false, d: true, q: true, e: false, run: true, jump: false, crouch: true, dashTaps: 0, jumpPresses: 0 })
+  listeners.keyup({ code: 'KeyW' })
+  listeners.keyup({ code: 'ShiftLeft' })
+  expect(k.w).toBe(false)
+  expect(k.run).toBe(false)
+  listeners.keydown({ code: 'ShiftRight' })
+  expect(k.run).toBe(true)
+  listeners.keydown({ code: 'KeyX' })
+  expect(k.crouch).toBe(true)
 })
 
-test('bindKeys releases all keys when the window loses focus', () => {
-  const listeners: Record<string, (e: { code: string }) => void> = {}
-  const target = { addEventListener: (t: string, f: (e: { code: string }) => void) => (listeners[t] = f) }
-  const k = bindKeys(target as unknown as Window)
+test('Space presses are counted, so a tap between two frames is not lost; key repeat is not a press', () => {
+  const { listeners, k } = fake()
+  const pd = () => {}
+  listeners.keydown({ code: 'Space', preventDefault: pd })
+  listeners.keyup({ code: 'Space', preventDefault: pd })
+  listeners.keydown({ code: 'Space', repeat: true, preventDefault: pd })
+  expect(k.jump).toBe(true)
+  expect(k.jumpPresses).toBe(1)
+})
+
+test('a Shift double tap is timed from the key events, not from frames', () => {
+  const { listeners, k } = fake()
+  listeners.keydown({ code: 'ShiftLeft', timeStamp: 1000 })
+  listeners.keyup({ code: 'ShiftLeft', timeStamp: 1080 })
+  listeners.keydown({ code: 'ShiftLeft', timeStamp: 1200 })
+  expect(k.dashTaps).toBe(1)
+  // A third press right after does not make another double tap out of the same pair.
+  listeners.keyup({ code: 'ShiftLeft', timeStamp: 1250 })
+  listeners.keydown({ code: 'ShiftLeft', timeStamp: 1300 })
+  expect(k.dashTaps).toBe(1)
+  // Slow presses (and key repeat while held) are not double taps.
+  listeners.keydown({ code: 'ShiftLeft', timeStamp: 1350, repeat: true })
+  listeners.keyup({ code: 'ShiftLeft', timeStamp: 1400 })
+  listeners.keydown({ code: 'ShiftRight', timeStamp: 2000 })
+  expect(k.dashTaps).toBe(1)
+})
+
+test('Space jumps and does not scroll the page or press a focused button', () => {
+  const { listeners, k } = fake()
+  let prevented = false
+  listeners.keydown({ code: 'Space', preventDefault: () => (prevented = true) })
+  expect(k.jump).toBe(true)
+  expect(prevented).toBe(true)
+  prevented = false
+  listeners.keydown({ code: 'Space', repeat: true, preventDefault: () => (prevented = true) })
+  expect(prevented).toBe(true)
+  listeners.keyup({ code: 'Space', preventDefault: () => {} })
+  expect(k.jump).toBe(false)
+})
+
+test('leaving the window releases every key', () => {
+  const { listeners, k } = fake()
   listeners.keydown({ code: 'KeyW' })
-  listeners.blur({ code: '' })
-  expect(k.w).toBe(false)
+  listeners.keydown({ code: 'ShiftLeft' })
+  listeners.keydown({ code: 'Space', preventDefault: () => {} })
+  ;(listeners.blur as unknown as () => void)()
+  expect([k.w, k.a, k.s, k.d, k.q, k.e, k.run, k.jump, k.crouch].some(Boolean)).toBe(false)
 })

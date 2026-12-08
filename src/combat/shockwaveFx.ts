@@ -11,6 +11,8 @@ export class ShockwaveFx {
   private strength = 1
   private readonly from = new THREE.Vector3()
   private readonly dir = new THREE.Vector3()
+  /** Ground mode (a landing slam): a flat ring around `from` widening to this radius (m); 0 = forward push. */
+  private groundRadius = 0
 
   constructor(scene: THREE.Scene) {
     this.ring = new THREE.Mesh(
@@ -34,6 +36,17 @@ export class ShockwaveFx {
     this.from.copy(eye)
     this.dir.copy(forward).normalize()
     this.strength = strength
+    this.groundRadius = 0
+    this.age = 0
+    this.ring.visible = true
+    this.update(0)
+  }
+
+  /** A flat ring on the ground around `at` (the feet), widening out to `radius` (m). */
+  spawnGround(at: THREE.Vector3, radius: number): void {
+    this.from.copy(at).setY(0.12)
+    this.groundRadius = radius
+    this.strength = 1
     this.age = 0
     this.ring.visible = true
     this.update(0)
@@ -55,6 +68,13 @@ export class ShockwaveFx {
       return
     }
     const e = 1 - (1 - x) ** 3
+    if (this.groundRadius > 0) {
+      this.ring.position.copy(this.from)
+      this.ring.rotation.set(-Math.PI / 2, 0, 0)
+      this.ring.scale.setScalar(0.5 + (this.groundRadius - 0.5) * e)
+      ;(this.ring.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - x) ** 2
+      return
+    }
     this.ring.position.copy(this.from).addScaledVector(this.dir, 4 + TRAVEL * e)
     this.ring.lookAt(this.ring.position.clone().add(this.dir))
     this.ring.scale.setScalar(1 + GROW * e * (0.6 + 0.4 * this.strength))

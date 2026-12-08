@@ -62,3 +62,43 @@ export function shockwave(w: SliceWorld, eye: THREE.Vector3, forward: THREE.Vect
   }
   return out
 }
+
+/** Landing slam: reach (m), the largest thing it throws (m, box diagonal), and its outward / upward speed (m/s). */
+export const STOMP_RADIUS = 9
+const STOMP_MAX_SIZE = 7
+const STOMP_SPEED = 12
+const STOMP_LIFT = 8
+/** Never thrown by a slam, however small a piece of them is. */
+const STOMP_SKIP = new Set(['ground', 'building', 'apartment', 'crane', 'ship', 'sea'])
+
+/**
+ * Hentakan: a ring-shaped slam where the player lands. Light things (cars, trees, street props, loose pieces)
+ * within {@link STOMP_RADIUS} are torn loose and thrown outward and up, nearer ones harder; buildings stand.
+ */
+export function stompWave(w: SliceWorld, at: THREE.Vector3, tSec: number): Shoved[] {
+  const out: Shoved[] = []
+  for (const o of w.objects) {
+    const kind = String(o.mesh.userData.kind ?? 'piece')
+    if (!o.cuttable || STOMP_SKIP.has(kind) || o.mesh.parent === null) continue
+    box.setFromObject(o.mesh)
+    const center = box.getCenter(new THREE.Vector3())
+    const away = center.clone().sub(at).setY(0)
+    const d = away.length()
+    const size = box.getSize(sizeV).length()
+    if (d > STOMP_RADIUS || size > STOMP_MAX_SIZE) continue
+    if (d > 1e-6) away.divideScalar(d)
+    else away.set(0, 0, -1)
+    const k = 1 - 0.6 * (d / STOMP_RADIUS)
+    const torn = !o.dynamic
+    if (torn) {
+      o.dynamic = true
+      o.mesh.userData.moving = false
+      w.physics.addDynamic(o.mesh)
+      w.pieces.add(o.mesh, tSec)
+    }
+    w.physics.push(o.mesh, away.multiplyScalar(STOMP_SPEED * k).setY(STOMP_LIFT * k), center)
+    out.push({ kind, point: center.setY(0), size, torn })
+    if (out.length >= MAX_SHOVED) break
+  }
+  return out
+}

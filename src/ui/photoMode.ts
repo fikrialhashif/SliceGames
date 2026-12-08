@@ -50,7 +50,7 @@ export class PhotoBar {
     el.setAttribute('aria-label', 'Mode foto')
     el.innerHTML = `<button class="main" data-save><kbd>Enter</kbd> Simpan foto</button>
 <button data-hand><kbd>T</kbd> <b></b></button>
-<span>A/D putar · W/S jalan</span>
+<span>A/D putar · W/S jalan · Q/E geser · Z jongkok</span>
 <button data-exit><kbd>P</kbd> Keluar</button>`
     el.querySelector('[data-save]')!.addEventListener('click', () => this.opts.onSave())
     el.querySelector('[data-hand]')!.addEventListener('click', () => this.opts.onToggleHand())

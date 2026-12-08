@@ -5,7 +5,7 @@ import type { SkillId } from '../skills'
 export const ACTIVE_MISSIONS = 3
 
 /** What a knock-down was done with: a skill, the Mantra Ganda combo, or plain physics. */
-export type KnockSource = SkillId | 'combo' | 'astral' | 'physics' | 'storm'
+export type KnockSource = SkillId | 'combo' | 'astral' | 'physics' | 'storm' | 'stomp'
 
 /** Things that happen in a city, fed to the mission book. */
 export type MissionEvent =

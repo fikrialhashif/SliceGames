@@ -233,3 +233,18 @@ test('thunder: a close strike cracks then rolls for seconds; far thunder only ru
   const peak = (ls: SoundLayer[]) => Math.max(...ls.map((l) => l.gain))
   expect(peak(far)).toBeLessThan(peak(near))
 })
+
+test('movement sounds: soft footsteps (heavier when running), a jump puff, a landing thud that grows with the fall, a dash rush', async () => {
+  const { moveLayers } = await import('../../src/audio/sound')
+  const loud = (l: SoundLayer[]) => l.reduce((a, x) => a + x.gain, 0)
+  const step = moveLayers('step', 0, 0.3)
+  const run = moveLayers('run', 0, 0.3)
+  expect(step.length).toBeGreaterThan(0)
+  expect(loud(step)).toBeLessThan(0.5)
+  expect(loud(run)).toBeGreaterThan(loud(step))
+  // Two footsteps are not identical.
+  expect(moveLayers('step', 0, 0.1)[0].freqFrom).not.toBe(moveLayers('step', 0, 0.9)[0].freqFrom)
+  expect(loud(moveLayers('land', 12, 0.5))).toBeGreaterThan(loud(moveLayers('land', 5, 0.5)))
+  expect(Math.max(...moveLayers('dash', 0, 0.5).map(layerEnd))).toBeGreaterThan(0.2)
+  expect(moveLayers('jump', 0, 0.5).length).toBeGreaterThan(0)
+})

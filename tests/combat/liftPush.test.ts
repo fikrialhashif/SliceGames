@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { Telekinesis } from '../../src/combat/lift'
-import { PUSH_RANGE, shockwave } from '../../src/combat/shockwave'
+import { PUSH_RANGE, shockwave, STOMP_RADIUS, stompWave } from '../../src/combat/shockwave'
 import { ShockwaveFx } from '../../src/combat/shockwaveFx'
 import { PhysicsWorld } from '../../src/physics/world'
 import type { SliceWorld } from '../../src/slicing/applySwipe'
@@ -131,4 +131,45 @@ test('Hentak shockwave ring grows, fades and hides', () => {
   expect((fx.ring.material as THREE.MeshBasicMaterial).opacity).toBeLessThan(o1)
   fx.update(2)
   expect(fx.ring.visible).toBe(false)
+})
+
+test('Hentakan (landing slam): light things all around are thrown out and up; buildings, far things and the ground stay', async () => {
+  const front = box(0, -4, 2, 'car')
+  const back = box(-3, 3, 1.5, 'tree')
+  const far = box(0, STOMP_RADIUS + 6, 2, 'prop')
+  const house = box(5, 0, 8, 'building')
+  const ground = box(0, 2, 2, 'ground')
+  const { w } = await world([front, back, far, house, ground])
+  const hit = stompWave(w, new THREE.Vector3(0, 0, 0), 0)
+  expect(hit.map((h) => h.kind).sort()).toEqual(['car', 'tree'])
+  expect(front.dynamic && back.dynamic).toBe(true)
+  expect([far, house, ground].some((o) => o.dynamic)).toBe(false)
+  w.physics.step(1 / 60)
+  const vf = w.physics.velocity(front.mesh)!
+  const vb = w.physics.velocity(back.mesh)!
+  expect(vf.z).toBeLessThan(-1) // away from the player
+  expect(vb.z).toBeGreaterThan(1)
+  expect(vf.y).toBeGreaterThan(1)
+})
+
+test('Hentakan ring lies flat on the ground around the feet and widens to the slam reach', () => {
+  const fx = new ShockwaveFx(new THREE.Scene())
+  const feet = new THREE.Vector3(3, 0, -2)
+  fx.spawnGround(feet, STOMP_RADIUS)
+  fx.update(0.05)
+  const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(fx.ring.quaternion)
+  expect(Math.abs(normal.y)).toBeGreaterThan(0.99)
+  expect(fx.ring.position.x).toBeCloseTo(3)
+  expect(fx.ring.position.z).toBeCloseTo(-2)
+  expect(fx.ring.position.y).toBeGreaterThan(0)
+  expect(fx.ring.position.y).toBeLessThan(0.3)
+  fx.update(0.5)
+  expect(fx.ring.scale.x).toBeGreaterThan(STOMP_RADIUS * 0.8)
+  expect(fx.ring.scale.x).toBeLessThan(STOMP_RADIUS * 1.2)
+  fx.update(1)
+  expect(fx.ring.visible).toBe(false)
+  // A later forward push is a forward push again.
+  fx.spawn(EYE, AHEAD, 1)
+  fx.update(0.3)
+  expect(fx.ring.position.z).toBeLessThan(-4)
 })

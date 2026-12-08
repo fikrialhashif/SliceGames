@@ -229,6 +229,25 @@ export function gunImpactLayers(big: boolean, rand: number): SoundLayer[] {
   return out
 }
 
+/**
+ * The player's body: a soft scuff per footstep (heavier when running), a puff on jumping, a thud on landing
+ * that grows with the fall speed `k` (m/s), and an air rush for a dash. `rand` (0..1) varies each one.
+ */
+export function moveLayers(kind: 'step' | 'run' | 'jump' | 'land' | 'dash', k: number, rand: number): SoundLayer[] {
+  const r = Math.min(1, Math.max(0, Number.isFinite(rand) ? rand : 0.5))
+  if (kind === 'step' || kind === 'run') {
+    const heavy = kind === 'run' ? 1 : 0
+    const f = 700 + 500 * r
+    return [noise('bandpass', f, f * 0.6, 1.2, 0.12 + 0.08 * heavy, 0, 0.003, 0.06 + 0.03 * heavy), gtone(110 + 30 * r, 70, 0.06 + 0.08 * heavy, 0, 0.004, 0.07)]
+  }
+  if (kind === 'jump') return [noise('bandpass', 900, 1600, 0.9, 0.12, 0, 0.01, 0.12), gtone(160, 120, 0.06, 0, 0.005, 0.08)]
+  if (kind === 'land') {
+    const g = Math.min(1, Math.max(0, (k - 3) / 10))
+    return [noise('lowpass', 900, 200, 0.8, 0.2 + 0.4 * g, 0, 0.003, 0.15 + 0.1 * g), gtone(80, 40, 0.25 + 0.45 * g, 0, 0.004, 0.18 + 0.15 * g)]
+  }
+  return [noise('highpass', 1200, 4500, 0.7, 0.3, 0, 0.03, 0.28), noise('bandpass', 500 + 300 * r, 1800, 0.8, 0.18, 0, 0.02, 0.22)]
+}
+
 /** Master output level for a 0..1 volume setting. */
 export function outputGain(volume: number, muted: boolean): number {
   return muted ? 0 : 0.8 * Math.min(1, Math.max(0, volume))
@@ -483,6 +502,11 @@ export class SlashSound {
   }
 
   /** Bullet impact; `delay` (s) lets it land when the bolt arrives. */
+  /** Footsteps, jump, landing (fall speed `k`, m/s) and dash. */
+  move(kind: 'step' | 'run' | 'jump' | 'land' | 'dash', k = 0): void {
+    this.play(moveLayers(kind, k, Math.random()))
+  }
+
   impact(big: boolean, delay = 0): void {
     this.play(gunImpactLayers(big, Math.random()), delay)
   }

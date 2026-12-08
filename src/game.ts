@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { SlashSound } from './audio/sound'
-import { EYE_HEIGHT, MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } from './config'
+import { MAX_DYNAMIC_PIECES, PIECE_LIFETIME_S, SWIPE_LOSS_GRACE_S } from './config'
 import { bladeTarget, EnergyBlade } from './hand/energyBlade'
 import { HandModel } from './hand/handModel'
 import { PhysicsWorld } from './physics/world'
@@ -10,7 +10,8 @@ import { FrameProfiler } from './render/frameProfiler'
 import { PostRenderer } from './render/post'
 import { SunShadow } from './render/sunShadow'
 import { collide, obstacleBoxes } from './player/collision'
-import { bindKeys, updatePlayer, type PlayerState } from './player/tankControls'
+import { Mover } from './player/movement'
+import { bindKeys } from './player/tankControls'
 import { applySwipe, fadePiece, fadeWarmUpSample, removePiece, type SliceWorld } from './slicing/applySwipe'
 import { toScreen } from './slicing/cutPlane'
 import { PieceManager } from './slicing/pieceManager'
@@ -52,7 +53,7 @@ import { LiftCombo } from './combat/liftCombo'
 import { SpellAnnouncer, type SpellId } from './ui/spellText'
 import { RESULTS_AT, RunStats } from './world/runStats'
 import { ResultsScreen } from './ui/results'
-import { shockwave } from './combat/shockwave'
+import { shockwave, STOMP_RADIUS, stompWave } from './combat/shockwave'
 import { ShockwaveFx } from './combat/shockwaveFx'
 import { PinchHold, type HoldState } from './tracking/pinch'
 import { handScale, PalmPush } from './tracking/push'
@@ -87,6 +88,9 @@ const PLAYER_RADIUS = 0.4
 /** How far a bolt can hit (m). */
 const GUN_RANGE = 160
 const CAMERA_FOV = 70
+/** Extra view width (deg) while running, and the head bob's stride (m). */
+const RUN_FOV = 6
+const BOB_STRIDE = 1.1
 /** Something this big (m, box diagonal) coming down gets the cinematic. */
 const CINEMATIC_SIZE = 20
 
@@ -460,7 +464,11 @@ export async function startGame(
       overlay.showBanner(post.bloom ? 'Efek cahaya: nyala' : 'Efek cahaya: mati', undefined, 1500)
     }
   })
-  let player: PlayerState = { x: 0, z: 0, yaw: 0 }
+  /** The player's body: walk / run / crouch, side steps, jump, dash (keys in player/tankControls). */
+  const mover = new Mover()
+  /** Head bob height (m) and the run's wider view (deg), both eased. */
+  let bobAmp = 0
+  let runFov = 0
   let obstacles = obstacleBoxes(world.objects)
   const smoother = new LandmarkSmoother()
   const pinch = new PinchCut()
@@ -481,6 +489,8 @@ export async function startGame(
   let liftAim: Vec2 | null = null
   const palmPush = new PalmPush()
   const shockFx = new ShockwaveFx(scene)
+  /** The landing slam's ground ring. */
+  const stompFx = new ShockwaveFx(scene)
   const slowmo = new SlowMo()
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
   const blade = new BladeTrail()
@@ -507,6 +517,7 @@ export async function startGame(
   bolts.warmUp(true)
   gunFx.warmUp(true)
   shockFx.warmUp(true)
+  stompFx.warmUp(true)
   renderer.compile(scene, camera)
   shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
@@ -525,6 +536,7 @@ export async function startGame(
   bolts.warmUp(false)
   gunFx.warmUp(false)
   shockFx.warmUp(false)
+  stompFx.warmUp(false)
   // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
   post.bloom = quality.bloom
   shadows.enabled = quality.shadows
@@ -660,10 +672,7 @@ export async function startGame(
   function photoFrame(now: number): void {
     const dt = Math.min((now - last) / 1000, 0.1)
     last = fpsWindow = now
-    player = updatePlayer(player, keys, dt)
-    player = { ...player, ...collide(player, PLAYER_RADIUS, obstacles) }
-    camera.position.set(player.x, EYE_HEIGHT, player.z)
-    camera.rotation.set(0, player.yaw, 0)
+    moveBody(dt, now / 1000, false)
     camera.updateMatrixWorld()
     if (photoHand && shown) hand.update(shown, toScreen(shown[8]), camera, false)
     hand.group.visible = photoHand && !!shown
@@ -724,6 +733,56 @@ export async function startGame(
       shake.kick(big ? 0.6 : 0.15)
       if (big) overlay.flashScreen(0.55, 'fire')
     })
+  }
+
+  /**
+   * Move the body for this frame and put the eye on it: collisions, head bob, footsteps, jump and landing,
+   * dash. `live`: the world is running (not photo mode, calibration or a stopped challenge), so a landing
+   * slam can knock things over and the view may shake.
+   */
+  function moveBody(dt: number, t: number, live: boolean): void {
+    const ev = mover.update(keys, dt, t)
+    const p = collide(mover, PLAYER_RADIUS, obstacles)
+    mover.x = p.x
+    mover.z = p.z
+    // Head bob: the eye dips at each footfall, deeper when running; none in the air.
+    const amp = mover.grounded ? (mover.running ? 0.07 : 0.03) : 0
+    bobAmp += (amp - bobAmp) * Math.min(1, dt * 8)
+    const bob = bobAmp * (Math.abs(Math.sin((mover.walked * Math.PI) / BOB_STRIDE)) - 0.5)
+    camera.position.set(mover.x, mover.eye + bob, mover.z)
+    camera.rotation.set(0, mover.yaw, 0)
+    if (ev.step) sound?.move(mover.running ? 'run' : 'step')
+    if (ev.jumped) sound?.move('jump')
+    if (ev.landed > 0) {
+      sound?.move('land', ev.landed)
+      if (live) shake.kick(Math.min(0.35, ev.landed / 30))
+    }
+    if (ev.dashed) {
+      sound?.move('dash')
+      overlay.speedLines()
+      holeFovKick = Math.max(holeFovKick, 9)
+    }
+    if (ev.stomp && live) stomp(t)
+  }
+
+  /** Hentakan: landing with S held slams the ground; light things all around are thrown. */
+  function stomp(t: number): void {
+    const feet = camera.position.clone().setY(0)
+    const hits = stompWave(world, feet, t)
+    stompFx.spawnGround(feet, STOMP_RADIUS)
+    dust.spawn(feet, 12, 4)
+    for (const h of hits) {
+      scored(h.size, t, h.kind, 'stomp')
+      wrecked(h.kind, h.point, h.size, t)
+    }
+    shake.kick(0.7)
+    overlay.flashScreen(0.15)
+    holeFovKick = Math.max(holeFovKick, 4)
+    sound?.impact(true)
+    if (hits.length > 0) {
+      obstacles = obstacleBoxes(world.objects)
+      shadowDirty = true
+    }
   }
 
   /** Hentak: a shockwave from the player along the view; everything in its cone is shoved away. */
@@ -900,10 +959,7 @@ export async function startGame(
     const blocked = calibrator !== null || (clock !== null && !clock.live)
     stormLive = !blocked
 
-    player = updatePlayer(player, keys, dt)
-    player = { ...player, ...collide(player, PLAYER_RADIUS, obstacles) }
-    camera.position.set(player.x, EYE_HEIGHT, player.z)
-    camera.rotation.set(0, player.yaw, 0)
+    moveBody(dt, t, !blocked)
     camera.updateMatrixWorld()
     const jitter = shake.offset(dt)
 
@@ -1272,6 +1328,7 @@ export async function startGame(
     holeFx.update(dt, camera)
     bolts.update(wdt)
     shockFx.update(dt)
+    stompFx.update(dt)
     gunFx.update(wdt, camera)
     env.update(wdt, camera, camera.position)
     leafTimer -= wdt
@@ -1286,7 +1343,7 @@ export async function startGame(
       shadows.setDir(env.sunDir)
       shadowDirty = true
     }
-    shadows.update(player.x, player.z, world.objects.some((o) => o.dynamic) || cutThisFrame || shadowDirty)
+    shadows.update(mover.x, mover.z, world.objects.some((o) => o.dynamic) || cutThisFrame || shadowDirty)
     shadowDirty = false
     // Shake only the rendered view, after hand/cut maths used the steady camera.
     camera.position.x += jitter.x
@@ -1299,7 +1356,8 @@ export async function startGame(
     const rc = recoil.update(dt)
     camera.rotation.x = rc.pitch
     holeFovKick *= Math.exp(-3.5 * dt)
-    const holeFov = holeFovKick + (field.active ? 1.2 * Math.sin(t * Math.PI * 2.8) : 0)
+    runFov += ((mover.running ? RUN_FOV : 0) - runFov) * Math.min(1, dt * 6)
+    const holeFov = holeFovKick + runFov + (field.active ? 1.2 * Math.sin(t * Math.PI * 2.8) : 0)
     if (Math.abs(camera.fov - (CAMERA_FOV + rc.fov + holeFov)) > 1e-3) {
       camera.fov = CAMERA_FOV + rc.fov + holeFov
       camera.updateProjectionMatrix()
