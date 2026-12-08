@@ -312,7 +312,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <div class="tt-sign">${PINCH_SVG}<b>Corte Arcano</b>Satukan ujung jempol dan telunjuk, tarik garis melintasi gedung (waktu melambat), lalu lepaskan untuk membelah.</div>
           <div class="tt-sign">${GUN_SVG}<b>Bala Ígnea</b>Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.</div>
           <div class="tt-sign">${HOLE_SVG}<b>Vacío Eterno</b>Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik untuk memanggil Vacío Eterno. Genggam tangan untuk meledakkannya.</div>
-          <div class="tt-sign">${LIFT_SVG}<b>Alzar Lumen</b>Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar.</div>
+          <div class="tt-sign">${LIFT_SVG}<b>Alzar Lumen</b>Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar. <em>Mantra Ganda:</em> begitu lepas, langsung dorong telapak ke kamera (½ detik) untuk melesatkan benda itu.</div>
           <div class="tt-sign">${PUSH_SVG}<b>Golpe Ventis</b>Buka telapak ke arah kamera, lalu dorong cepat ke depan: gelombang kejut menghempas apa pun di depanmu.</div>
         </div>
         <p class="tt-lead" style="margin-top:14px">Pakai tangan kanan, sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`

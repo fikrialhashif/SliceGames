@@ -45,6 +45,7 @@ import { HoleCaster, handPose, type HoleState } from './tracking/palm'
 import { loadRiggedHand } from './hand/riggedHand'
 import { escapeAction, PauseMenu } from './ui/pauseMenu'
 import { GRAB_RANGE, Telekinesis } from './combat/lift'
+import { LiftCombo } from './combat/liftCombo'
 import { shockwave } from './combat/shockwave'
 import { ShockwaveFx } from './combat/shockwaveFx'
 import { PinchHold, type HoldState } from './tracking/pinch'
@@ -319,6 +320,8 @@ export async function startGame(
   // Angkat (4): hold one thing and carry it with the hand. Hentak (5): palm push shockwave.
   const grip = new PinchHold()
   const tk = new Telekinesis(world)
+  // Alzar Lumen + Golpe Ventis: push a thing right after letting go of it to launch it.
+  const liftCombo = new LiftCombo()
   let liftAim: Vec2 | null = null
   const palmPush = new PalmPush()
   const shockFx = new ShockwaveFx(scene)
@@ -550,6 +553,39 @@ export async function startGame(
     }
   }
 
+  /** Mantra Ganda: the thing just let go of is launched along the view as a wrecking projectile. */
+  function mantraGanda(strength: number, t: number): void {
+    const fwd = camera.getWorldDirection(new THREE.Vector3())
+    const obj = liftCombo.launch(world, fwd, strength, t)
+    if (!obj) return
+    uses.push++
+    overlay.showBanner('Mantra Ganda!', undefined, 1400)
+    shockFx.spawn(camera.position, fwd.setY(0).normalize(), 0.5 * strength)
+    shake.kick(0.5 + 0.5 * strength)
+    overlay.flashScreen(0.35 + 0.25 * strength)
+    overlay.pulseCam(1)
+    holeFovKick = Math.max(holeFovKick, 5 * strength)
+    sound?.whoosh(3)
+    sound?.impact(true)
+  }
+
+  /** What the launched thing smashes into: double points, dust and a rumble. */
+  function comboHits(t: number): void {
+    const hits = liftCombo.update(world, t)
+    if (hits.length === 0) return
+    for (const h of hits) {
+      scored(h.size * 2, t)
+      dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
+    }
+    const biggest = hits.reduce((a, h) => (h.size > a.size ? h : a))
+    if (biggest.torn) bigFall(biggest.point, biggest.size, t)
+    shake.kick(Math.min(0.8, 0.2 + biggest.size / 40))
+    sound?.impact(true)
+    sound?.collapse(Math.min(40, 8 + biggest.size))
+    obstacles = obstacleBoxes(world.objects)
+    shadowDirty = true
+  }
+
   const prof = new FrameProfiler()
   let worstGap = 0
   const frame = (now: number) => {
@@ -670,15 +706,18 @@ export async function startGame(
       }
       if (g?.holding && g.at) liftAim = g.at
       if (g?.released && tk.held) {
-        tk.release(t)
+        liftCombo.thrown(tk.release(t), t)
         tutEvent('lift-throw')
         sound?.whoosh(1.5)
       }
       if (skill === 'lift') signActive = tk.held !== null
       // Hentak: an open palm pushed quickly toward the webcam.
-      const pushed = skill === 'push' && !calibrator && result && smoothed ? palmPush.push(pose, handScale(smoothed), t) : palmPush.push(null, 0, t)
+      // In Alzar Lumen a push only counts just after letting go: the Mantra Ganda combo.
+      const pushing = skill === 'push' || (skill === 'lift' && liftCombo.ready(t))
+      const pushed = pushing && !calibrator && result && smoothed ? palmPush.push(pose, handScale(smoothed), t) : palmPush.push(null, 0, t)
       if (skill === 'push') signActive = pose === 'open' && !calibrator
-      if (pushed) hentak(pushed.strength, t)
+      if (pushed && skill === 'lift') mantraGanda(pushed.strength, t)
+      else if (pushed) hentak(pushed.strength, t)
       const tip = result && smoothed ? toScreen(smoothed[8]) : null
       blade.push(tip, t, false)
       const swipe = stroke?.cut ?? null
@@ -854,6 +893,7 @@ export async function startGame(
         rumbleSpan = span
       }
     }
+    comboHits(t)
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.
     music?.setIntensity(Math.max(0.15, Math.min(1, combo.current(t) / 10), field.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
