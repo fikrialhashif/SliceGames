@@ -13,6 +13,8 @@ export interface TitleOptions {
   onStart: (mode: GameMode) => void
   /** Best score of a timed challenge on `map` lasting `seconds` (0 if never played). */
   challengeBest: (map: MapId, seconds: number) => number
+  /** Missions done on `map`, out of how many. */
+  missionStars: (map: MapId) => { stars: number; total: number }
   /** forget the saved hand calibration so the game asks again */
   onRecalibrate: () => void
   onSound: (kind: MenuSound) => void
@@ -97,6 +99,7 @@ const CSS = `
   linear-gradient(90deg,transparent 0 6%,#ff38d4 6% 6.8%,transparent 6.8% 30%,#3ef2ff 30% 30.8%,transparent 30.8% 62%,#9b5cff 62% 62.8%,transparent 62.8% 84%,#3ef2ff 84% 84.8%,transparent 84.8%),
   linear-gradient(180deg,#161228,#0b0a1a);clip-path:polygon(0 40%,10% 40%,10% 10%,22% 10%,22% 55%,28% 55%,28% 0,40% 0,40% 35%,50% 35%,50% 20%,58% 20%,58% 50%,66% 50%,66% 5%,80% 5%,80% 45%,90% 45%,90% 25%,100% 25%,100% 100%,0 100%);filter:drop-shadow(0 0 6px #ff38d4)}
 .tt-card .art.neon::before{content:'';position:absolute;left:14%;top:18%;width:28px;height:8px;border-radius:4px;background:#3ef2ff;box-shadow:0 0 12px #3ef2ff,70px 14px 0 -1px #ff38d4,70px 14px 12px #ff38d4,130px -4px 0 -1px #fff,130px -4px 10px #9b5cff}
+.tt-card .stars{position:absolute;left:8px;top:8px;z-index:1;padding:3px 9px;border-radius:999px;background:rgba(8,6,18,.72);border:1px solid rgba(255,255,255,.18);font:800 12px system-ui,sans-serif;letter-spacing:.04em;color:#ffd36a}
 .tt-card .info{padding:10px 12px 12px}
 .tt-card b{display:block;font-size:16px;letter-spacing:.04em}
 .tt-card span{display:block;margin-top:4px;color:#aaa4c6;font-size:12px;line-height:1.35}
@@ -286,7 +289,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   const renderMaps = (p: HTMLElement) => {
     p.innerHTML = `<h2>Pilih <span>Map</span></h2><p class="tt-lead">Kota di belakang menu langsung berganti sebagai pratinjau.</p>
       <div class="tt-cards">${MAPS.map(
-        (m) => `<button class="tt-card${m.id === s.map ? ' on' : ''}" data-map="${m.id}"><div class="art ${m.id}"></div><i class="pick">DIPILIH</i>
+        (m) => `<button class="tt-card${m.id === s.map ? ' on' : ''}" data-map="${m.id}"><div class="art ${m.id}"></div><i class="pick">DIPILIH</i>${starChip(opts.missionStars(m.id))}
           <div class="info"><b>${m.name}</b><span>${m.blurb}</span></div></button>`,
       ).join('')}</div>
       <button class="tt-back">← Kembali</button>`
@@ -473,6 +476,10 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         }, 600)
       }),
   }
+}
+
+function starChip(m: { stars: number; total: number }): string {
+  return `<span class="stars" title="Misi selesai">★ ${m.stars}/${m.total}</span>`
 }
 
 function qualityNote(q: Quality): string {

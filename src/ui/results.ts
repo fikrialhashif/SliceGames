@@ -14,6 +14,8 @@ export type ResultsData = {
   auto: boolean
   /** Length of the timed challenge that just ended, if it was one. */
   challenge?: number
+  /** Free play: missions finished in this city, and the map's stars. */
+  missions?: { finished: number; stars: number; total: number }
 }
 
 const CSS = `
@@ -27,6 +29,8 @@ const CSS = `
 .tj-res-grid div{padding:10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
 .tj-res-grid small{display:block;color:var(--mute);font-size:12px}
 .tj-res-grid b{font:800 22px system-ui,sans-serif}
+.tj-res-miss{display:flex;justify-content:space-between;align-items:center;margin:-4px 0 14px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-weight:700}
+.tj-res-miss .star{color:var(--a);font-weight:800;letter-spacing:.04em}
 .tj-res-cols{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-bottom:16px}
 .tj-res ul{list-style:none;margin:0;padding:0}
 .tj-res li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px}
@@ -66,6 +70,7 @@ export function resultsHtml(d: ResultsData): string {
     <div><small>Combo tertinggi</small><b>${n(s.bestCombo)}</b></div>
     <div><small>Mantra Ganda</small><b>${n(s.mantraGanda)}</b></div>
   </div>
+  ${d.missions ? `<p class="tj-res-miss"><span>Misi selesai <b>${d.missions.finished}</b></span><span class="star">★ ${d.missions.stars}/${d.missions.total}</span></p>` : ''}
   <div class="tj-res-cols">
     <div><p class="tj-pause-sec">Mantra dipakai</p><ul>${spells}</ul></div>
     <div><p class="tj-pause-sec">Yang roboh</p><ul>

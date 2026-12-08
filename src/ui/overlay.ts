@@ -166,6 +166,22 @@ const CSS = `
 .tj-timer.warn b{color:#ffd6db}
 @keyframes tj-timer-warn{50%{background:rgba(255,77,94,.55);box-shadow:0 0 24px rgba(255,77,94,.7)}}
 .tj-hud.tj-timed .tj-banner{top:64px}
+.tj-miss{position:fixed;left:18px;top:114px;z-index:5;width:230px;padding:10px 14px 8px;border-radius:14px;background:var(--panel);border:1px solid var(--line);pointer-events:none}
+.tj-hud:has(.tj-tut) .tj-miss{display:none}
+.tj-miss-h{display:flex;justify-content:space-between;align-items:baseline;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.tj-miss-h span{color:var(--a);letter-spacing:.04em}
+.tj-miss ul{list-style:none;margin:6px 0 0;padding:0}
+.tj-miss li{margin:0 0 7px}
+.tj-miss li p{margin:0;font:650 12.5px/1.3 system-ui,sans-serif;color:var(--ink)}
+.tj-miss li div{display:flex;align-items:center;gap:8px;margin-top:3px}
+.tj-miss li div span{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.tj-miss li div i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--a),var(--b));transition:width .3s}
+.tj-miss li small{color:var(--mute);font:700 11px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.tj-miss li.new{animation:tj-miss-new 1.2s ease-out}
+@keyframes tj-miss-new{0%{opacity:0;transform:translateX(-12px)}30%{opacity:1;transform:none}}
+@media (max-width:760px){.tj-miss{width:170px;top:100px}}
+@media (max-height:560px){.tj-miss{display:none}}
+@media (prefers-reduced-motion:reduce){.tj-miss li.new{animation:none}}
 .tj-count{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;font:900 italic 150px/1 system-ui,'Arial Black',sans-serif;color:transparent;background-image:linear-gradient(100deg,#fff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 6px 0 rgba(0,0,0,.45)) drop-shadow(0 0 26px var(--b));animation:tj-count-pop .9s cubic-bezier(.2,.9,.3,1.2) both}
 .tj-count.go{font-size:110px}
 @keyframes tj-count-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
@@ -753,6 +769,47 @@ export function showTutorial(step: { title: string; text: string } | null, index
 <div class="tj-tut-dots">${Array.from({ length: total }, (_, i) => `<i class="${i < index || (ok && i === index) ? 'on' : ''}"></i>`).join('')}</div>
 <button type="button">Lewati tutorial</button>`
   tutBox.querySelector('button')!.addEventListener('click', () => onSkip?.())
+}
+
+let missBox: HTMLDivElement | null = null
+let missIds = ''
+
+const missNum = (v: number, unit: string) => `${v.toLocaleString('id-ID')}${unit}`
+
+/** Mission panel under the score (null hides it): the active missions with progress bars, and the map's stars. */
+export function setMissions(list: { id: string; text: string; progress: number; goal: number; unit: string }[] | null, stars = 0, total = 0): void {
+  if (!list || list.length === 0) {
+    missBox?.remove()
+    missBox = null
+    missIds = ''
+    return
+  }
+  if (!missBox) {
+    missBox = document.createElement('div')
+    missBox.className = 'tj-miss'
+    missBox.setAttribute('aria-label', 'Misi')
+    ensureRoot().appendChild(missBox)
+  }
+  const ids = list.map((m) => m.id).join()
+  if (ids !== missIds) {
+    const old = new Set(missIds.split(','))
+    const fresh = missIds !== ''
+    missIds = ids
+    missBox.innerHTML = `<div class="tj-miss-h">Misi <span>★ ${stars}/${total}</span></div><ul>${list
+      .map((m) => `<li${fresh && !old.has(m.id) ? ' class="new"' : ''}><p></p><div><span><i></i></span><small></small></div></li>`)
+      .join('')}</ul>`
+    missBox.querySelectorAll('li p').forEach((p, i) => (p.textContent = list[i].text))
+  }
+  missBox.querySelector('.tj-miss-h span')!.textContent = `★ ${stars}/${total}`
+  const rows = missBox.querySelectorAll('li')
+  list.forEach((m, i) => {
+    const w = `${Math.floor((m.progress / m.goal) * 100)}%`
+    const bar = rows[i].querySelector('i')!
+    if (bar.style.width !== w) bar.style.width = w
+    const t = `${missNum(m.progress, m.unit)}/${missNum(m.goal, m.unit)}`
+    const sm = rows[i].querySelector('small')!
+    if (sm.textContent !== t) sm.textContent = t
+  })
 }
 
 let timerBox: HTMLDivElement | null = null

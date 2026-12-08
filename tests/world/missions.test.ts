@@ -1,0 +1,91 @@
+import { expect, test } from 'vitest'
+import { ACTIVE_MISSIONS, loadMissions, MISSIONS, MissionBook, saveMissions } from '../../src/world/missions'
+
+function memory() {
+  const m = new Map<string, string>()
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }
+}
+
+test('each map has its own list of 12 missions with unique ids, text and a bonus', () => {
+  for (const map of ['senja', 'neon'] as const) {
+    const list = MISSIONS[map]
+    expect(list).toHaveLength(12)
+    expect(new Set(list.map((m) => m.id)).size).toBe(12)
+    for (const m of list) {
+      expect(m.text.length).toBeGreaterThan(5)
+      expect(m.bonus).toBeGreaterThan(0)
+      expect(m.goal).toBeGreaterThan(0)
+    }
+  }
+  expect(MISSIONS.senja.map((m) => m.id)).not.toEqual(MISSIONS.neon.map((m) => m.id))
+})
+
+test('three missions are active; finishing one brings in the next', () => {
+  const b = new MissionBook('senja')
+  expect(ACTIVE_MISSIONS).toBe(3)
+  const first = b.active.map((m) => m.id)
+  expect(first).toEqual(MISSIONS.senja.slice(0, 3).map((m) => m.id))
+  // Senja's first mission: knock down 10 trees.
+  let done: string[] = []
+  for (let i = 0; i < 10; i++) done = done.concat(b.feed({ type: 'knock', kind: 'tree', by: 'slice' }).map((m) => m.id))
+  expect(done).toEqual([first[0]])
+  expect(b.stars).toBe(1)
+  expect(b.active.map((m) => m.id)).toEqual(MISSIONS.senja.slice(1, 4).map((m) => m.id))
+})
+
+test('counting missions add up; record missions keep the best value', () => {
+  const b = new MissionBook('senja')
+  b.feed({ type: 'knock', kind: 'tree', by: 'gun' })
+  b.feed({ type: 'knock', kind: 'tree', by: 'gun' })
+  expect(b.active[0].progress).toBe(2)
+  const combo = b.active.find((m) => m.id === 'senja-combo10')!
+  b.feed({ type: 'combo', count: 6 })
+  b.feed({ type: 'combo', count: 4 })
+  expect(b.active.find((m) => m.id === combo.id)!.progress).toBe(6)
+  expect(b.feed({ type: 'combo', count: 10 }).map((m) => m.id)).toEqual(['senja-combo10'])
+})
+
+test('only matching events count: the right thing, the right skill', () => {
+  const b = new MissionBook('senja')
+  const slice3 = () => b.active.find((m) => m.id === 'senja-slice-buildings')!
+  b.feed({ type: 'knock', kind: 'building', by: 'gun' })
+  b.feed({ type: 'knock', kind: 'car', by: 'slice' })
+  expect(slice3().progress).toBe(0)
+  b.feed({ type: 'knock', kind: 'apartment', by: 'slice' })
+  expect(slice3().progress).toBe(1)
+})
+
+test('missions that are not active do not move', () => {
+  const b = new MissionBook('senja')
+  b.feed({ type: 'alarm' })
+  b.feed({ type: 'alarm' })
+  expect(b.stars).toBe(0)
+  expect(b.progressOf('senja-alarms')).toBe(0)
+})
+
+test('progress and finished missions are saved per map and survive bad storage', () => {
+  const st = memory()
+  const b = new MissionBook('senja')
+  for (let i = 0; i < 12; i++) b.feed({ type: 'knock', kind: 'tree', by: 'slice' })
+  b.feed({ type: 'combo', count: 7 })
+  expect(b.dirty).toBe(true)
+  saveMissions(st, b)
+  expect(b.dirty).toBe(false)
+  const again = new MissionBook('senja', loadMissions(st, 'senja'))
+  expect(again.stars).toBe(1)
+  expect(again.progressOf('senja-combo10')).toBe(7)
+  expect(new MissionBook('neon', loadMissions(st, 'neon')).stars).toBe(0)
+  st.setItem('tebas-jari.missions.senja', '{nonsense')
+  expect(new MissionBook('senja', loadMissions(st, 'senja')).stars).toBe(0)
+  const broken = { getItem: () => { throw new Error('x') }, setItem: () => { throw new Error('x') } }
+  expect(loadMissions(broken, 'senja')).toEqual({ done: [], progress: {} })
+  expect(() => saveMissions(broken, b)).not.toThrow()
+})
+
+test('with every mission done nothing is active and stars are full', () => {
+  const all = { done: MISSIONS.neon.map((m) => m.id), progress: {} }
+  const b = new MissionBook('neon', all)
+  expect(b.active).toEqual([])
+  expect(b.stars).toBe(12)
+  expect(b.total).toBe(12)
+})

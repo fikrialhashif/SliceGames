@@ -56,3 +56,11 @@ test('a timed challenge ends with "Waktu habis!", its length and the record for 
   expect(t).toContain('42%')
   expect(t).toContain('1:30')
 })
+
+test('free play results show the missions finished in this city and the map\'s stars', () => {
+  const t = text(resultsHtml({ map: 'senja', ratio: 0.5, score: 100, prevBest: 0, stats: stats(), auto: false, missions: { finished: 2, stars: 5, total: 12 } }))
+  expect(t).toMatch(/Misi selesai 2/)
+  expect(t).toContain('★ 5/12')
+  const plain = text(resultsHtml({ map: 'senja', ratio: 0.5, score: 100, prevBest: 0, stats: stats(), auto: false }))
+  expect(plain).not.toContain('Misi')
+})

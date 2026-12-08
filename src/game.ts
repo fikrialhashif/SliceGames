@@ -61,6 +61,7 @@ import { MusicPlayer, SONGS } from './audio/music'
 import { PhotoBar, photoFileName } from './ui/photoMode'
 import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type TutorialEvent } from './ui/tutorial'
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
+import { type KnockSource, loadMissions, type MissionEvent, MissionBook, saveMissions } from './world/missions'
 import { ChallengeClock, formatTimer, type GameMode, loadChallengeBest, runFeatures, saveChallengeBest } from './world/challenge'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
@@ -226,7 +227,10 @@ export async function startGame(
       // A car is known by where it is (4 m cells): the same wreck does not restart its alarm.
       const id = `${Math.round(point.x / 4)},${Math.round(point.z / 4)}`
       const vol = alarmVolume(point.distanceTo(camera.position))
-      if (vol > 0 && alarms.start(id, t)) sound?.carAlarm(vol)
+      if (vol > 0 && alarms.start(id, t)) {
+        sound?.carAlarm(vol)
+        mission({ type: 'alarm' })
+      }
     }
   }
   const runes = new RuneBursts(scene, makeRuneTextures())
@@ -236,6 +240,11 @@ export async function startGame(
   const field = new BlackholeField(world)
   let hole: HoleState = { phase: 'idle', progress: 0, event: null }
   let blastAt = Infinity
+  /** Buildings brought down by the current Vacío Eterno (for the missions). */
+  let holeBuildings = 0
+  const holeKnock = (kind: string) => {
+    if (kind === 'building' || kind === 'apartment') holeBuildings++
+  }
   let holeDustTimer = 0
   let holeObstacleTimer = 0
   let lastSwallowSound = -Infinity
@@ -307,7 +316,7 @@ export async function startGame(
       best = score
       saveRunBest(score)
     }
-    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds })
+    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds, missions: missions ? { finished: missionsFinished, stars: missions.stars, total: missions.total } : undefined })
   }
   const menu = new PauseMenu(overlay.addToHud, {
     volume: settings.volume,
@@ -411,6 +420,7 @@ export async function startGame(
   spells.enabled = features.spellText
   const castSpell = (id: SpellId, t: number) => {
     runStats.cast(id)
+    mission({ type: 'cast', spell: id })
     const name = spells.cast(id, t)
     if (name) overlay.showSpell(name, id === 'combo' || id === 'offering')
   }
@@ -482,11 +492,31 @@ export async function startGame(
   // Results: what happened in this city, shown at RESULTS_AT or from the pause menu.
   const prevBest = best
   const runStats = new RunStats()
+  // Missions (free play only): three at a time, saved per map; each done adds a bonus and a star.
+  const missions = mode.kind === 'free' ? new MissionBook(settings.map, loadMissions(store, settings.map)) : null
+  let missionsFinished = 0
+  const showMissions = () => missions && overlay.setMissions(missions.active, missions.stars, missions.total)
+  function mission(e: MissionEvent): void {
+    if (!missions) return
+    const done = missions.feed(e)
+    if (done.length === 0) return
+    for (const d of done) {
+      score += d.bonus
+      missionsFinished++
+      overlay.showBanner(`★ Misi selesai: ${d.text} · +${d.bonus.toLocaleString('id-ID')}`, undefined, 3200)
+    }
+    sound?.ready()
+    overlay.flashScreen(0.3)
+    saveMissions(store, missions)
+    overlay.setScore(ratio, score, best)
+    showMissions()
+  }
   let resultsShown = false
   let ratio = 0
   let comboShown = false
   let nextMeasure = 0
   overlay.setScore(0, 0, best)
+  showMissions()
   if (clock) overlay.setTimer(formatTimer(clock.seconds))
 
   // First-game tutorial: one step per skill, ticked off as the player pulls each one off.
@@ -574,9 +604,11 @@ export async function startGame(
     post.render(0)
   }
   /** Something `size` m across was destroyed at time t: combo, points, HUD. */
-  const scored = (size: number, t: number, kind: string | null) => {
+  const scored = (size: number, t: number, kind: string | null, by: KnockSource) => {
     const c = combo.hit(t)
     runStats.hit(kind, c.count)
+    if (kind) mission({ type: 'knock', kind, by })
+    if (c.count >= 2) mission({ type: 'combo', count: c.count })
     const gained = pointsFor(size, c.mult)
     score += gained
     overlay.showCombo(c.count, c.mult, gained)
@@ -610,7 +642,7 @@ export async function startGame(
       if (big && r) bigFall(r.point, r.size, performance.now() / 1000)
       if (r && r.effect !== 'ground') {
         uses.gun++
-        scored(r.size, performance.now() / 1000, r.kind)
+        scored(r.size, performance.now() / 1000, r.kind, 'gun')
         wrecked(r.kind, r.point, r.size, performance.now() / 1000)
         debris.spawn(r.point, r.color, big ? 24 : 10)
         if (r.kind === 'tree') leaves.spawn(r.point, big ? 30 : 8, 1.4)
@@ -637,7 +669,7 @@ export async function startGame(
     const tallest = shoved.filter((h) => h.torn).reduce((a, h) => (h.size > (a?.size ?? 0) ? h : a), null as (typeof shoved)[number] | null)
     if (tallest) bigFall(tallest.point, tallest.size, t)
     for (const h of shoved) {
-      scored(h.size, t, h.kind)
+      scored(h.size, t, h.kind, 'push')
       wrecked(h.kind, h.point, h.size, t)
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
     }
@@ -677,7 +709,7 @@ export async function startGame(
     const hits = liftCombo.update(world, t)
     if (hits.length === 0) return
     for (const h of hits) {
-      scored(h.size * 2, t, h.kind)
+      scored(h.size * 2, t, h.kind, 'combo')
       wrecked(h.kind, h.point, h.size, t)
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
     }
@@ -760,6 +792,7 @@ export async function startGame(
       if (hole.event === 'spawn') {
         const at = holeSpot(camera, smoothed ? toScreen(smoothed[9]) : { x: 0, y: 0 })
         field.spawn(at, t)
+        holeBuildings = 0
         holeFx.open(at)
         sound?.startHole()
         overlay.flashScreen(0.6)
@@ -820,7 +853,7 @@ export async function startGame(
           sound?.ready()
           overlay.pulseCam(0.6)
           if (got.torn) {
-            scored(got.size, t, String(hit.target.mesh.userData.kind ?? 'piece'))
+            scored(got.size, t, String(hit.target.mesh.userData.kind ?? 'piece'), 'lift')
             wrecked(String(hit.target.mesh.userData.kind ?? 'piece'), hit.point, got.size, t)
             dust.spawn(hit.point.clone().setY(0), 6, Math.min(5, 1 + got.size * 0.15))
             shake.kick(Math.min(0.6, got.size / 40))
@@ -856,11 +889,13 @@ export async function startGame(
         prof.mark('tracking')
         let biggest = 0
         let biggestFace = 0
+        let things = 0
         const cut = applySwipe(world, swipe, camera, t, (c) => {
+          things++
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
           dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
           if (c.kind === 'tree') leaves.spawn(c.point, 30, 1.6)
-          scored(c.size, t, c.kind)
+          scored(c.size, t, c.kind, 'slice')
           wrecked(c.kind, c.point, c.size, t)
           if (c.size > biggest) {
             biggestAt.copy(c.point)
@@ -869,6 +904,7 @@ export async function startGame(
           }
           biggest = Math.max(biggest, c.size)
         })
+        if (things > 0) mission({ type: 'cut', things })
         if (cut > 0) {
           uses.slice++
           castSpell('slice', t)
@@ -955,10 +991,12 @@ export async function startGame(
       shake.kick(2.5 * boost)
       // Ofrenda al Vacío: a heavier hole also tears loose what stands around it.
       for (const h of blast.torn) {
-        scored(h.size, t, h.kind)
+        scored(h.size, t, h.kind, 'hole')
+        holeKnock(h.kind)
         wrecked(h.kind, h.point, h.size, t)
         dust.spawn(h.point, Math.min(12, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
       }
+      mission({ type: 'hole', buildings: holeBuildings })
       const biggestTorn = blast.torn.reduce((a, h) => (h.size > (a?.size ?? 0) ? h : a), null as (typeof blast.torn)[number] | null)
       if (biggestTorn) {
         bigFall(biggestTorn.point, biggestTorn.size, t)
@@ -973,7 +1011,7 @@ export async function startGame(
     }
     const holeEvents = field.update(wdt, t)
     for (const sw of holeEvents.swallowed) {
-      scored(sw.size * 0.5, t, null)
+      scored(sw.size * 0.5, t, null, 'hole')
       if (sw.offering) {
         castSpell('offering', t)
         holeFx.setWeight(field.blastBoost)
@@ -990,7 +1028,8 @@ export async function startGame(
       }
     }
     for (const up of holeEvents.uprooted) {
-      scored(up.size, t, up.kind)
+      scored(up.size, t, up.kind, 'hole')
+      holeKnock(up.kind)
       wrecked(up.kind, up.point, up.size, t)
       dust.spawn(up.point, Math.min(12, 3 + Math.round(up.size / 3)), Math.min(6, 1 + up.size * 0.2))
       shake.kick(Math.min(0.6, up.size / 40))
@@ -1055,6 +1094,10 @@ export async function startGame(
       nextMeasure = t + 0.5
       const m = meter.update(standingVolume(world.objects))
       ratio = m.ratio
+      mission({ type: 'ratio', ratio })
+      mission({ type: 'score', score })
+      if (missions?.dirty) saveMissions(store, missions)
+      showMissions()
       if (m.milestone !== null) {
         overlay.showBanner(MILESTONE_TEXT[m.milestone], undefined, 2600)
         overlay.flashScreen(0.4)

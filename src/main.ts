@@ -7,6 +7,7 @@ import * as overlay from './ui/overlay'
 import { requestAutostart, takeAutostart } from './ui/pauseMenu'
 import { showTitle } from './ui/title'
 import { FREE_PLAY, type GameMode, loadChallengeBest } from './world/challenge'
+import { loadMissions, MissionBook } from './world/missions'
 import type { TitleBackdrop } from './ui/titleScene'
 
 let sound: SlashSound | null = null
@@ -110,6 +111,10 @@ function showMenu(): void {
       sound?.startAmbience()
     },
     challengeBest: (map, sec) => loadChallengeBest(storage, map, sec),
+    missionStars: (map) => {
+      const b = new MissionBook(map, loadMissions(storage, map))
+      return { stars: b.stars, total: b.total }
+    },
     onStart: async (mode) => {
       sound?.stopAmbience()
       await title.close()
