@@ -2,6 +2,8 @@ import { FEATURE_INFO, type Features, MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVIT
 import { PINCH_SVG } from './overlay'
 import { HAND_CREDIT } from '../hand/riggedHand'
 import { HOLE_CHARGE_S } from '../tracking/palm'
+import type { BadgeView } from '../world/badges'
+import { badgeSvg, TIER_NAME } from './badgeArt'
 import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode } from '../world/challenge'
 
 export type MenuSound = 'move' | 'select' | 'start'
@@ -15,6 +17,8 @@ export interface TitleOptions {
   challengeBest: (map: MapId, seconds: number) => number
   /** Missions done on `map`, out of how many. */
   missionStars: (map: MapId) => { stars: number; total: number }
+  /** Every badge with whether it is earned and how far along it is. */
+  badges: () => BadgeView[]
   /** forget the saved hand calibration so the game asks again */
   onRecalibrate: () => void
   onSound: (kind: MenuSound) => void
@@ -86,6 +90,21 @@ const CSS = `
 .tt-dur:hover,.tt-dur:focus-visible{transform:translateY(-3px);border-color:var(--a);box-shadow:0 0 28px -6px var(--a);outline:none}
 .tt-rules{margin:0 0 16px;padding:0 0 0 18px;color:#cfc9e6;font-size:13.5px}
 .tt-rules li{margin:0 0 4px}
+.tt-panel.wide{width:min(600px,calc(100vw - 32px))}
+.tt-badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.tt-badge{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);text-align:center;outline:none}
+.tt-badge:focus-visible,.tt-badge:hover{border-color:var(--a)}
+.tt-badge svg{width:44px;height:44px;margin-bottom:3px}
+.tt-badge:not(.on) svg{opacity:.75}
+.tt-badge.on svg{filter:drop-shadow(0 0 8px rgba(255,220,140,.35))}
+.tt-badge b{font:800 13px/1.2 system-ui,sans-serif;color:#fff}
+.tt-badge:not(.on) b{color:#bdb7d6}
+.tt-badge small{font-size:11px;line-height:1.3;color:#9d97b8}
+.tt-badge i{display:block;width:80%;height:4px;margin-top:5px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.tt-badge i u{display:block;height:100%;background:linear-gradient(90deg,var(--a),var(--b))}
+.tt-badge em{margin-top:3px;font:700 11px system-ui,sans-serif;font-style:normal;color:#8c86a8;font-variant-numeric:tabular-nums}
+.tt-badge.on em{color:var(--a)}
+@media (max-width:520px){.tt-badges{grid-template-columns:repeat(2,1fr)}}
 .tt-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
 .tt-card{position:relative;padding:0;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:#111;color:#fff;text-align:left;cursor:pointer;overflow:hidden;transition:transform .15s,border-color .15s}
 .tt-card:hover{transform:translateY(-3px)}
@@ -179,7 +198,7 @@ const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: te
   </g>
 </svg>`
 
-type Screen = 'main' | 'challenge' | 'maps' | 'options'
+type Screen = 'main' | 'challenge' | 'maps' | 'badges' | 'options'
 type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls'
 
 let styled = false
@@ -206,7 +225,8 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         <button class="tt-item" data-act="start"><small>01</small>Mulai</button>
         <button class="tt-item" data-act="challenge"><small>02</small>Tantangan Waktu</button>
         <button class="tt-item" data-act="maps"><small>03</small>Pilih Map</button>
-        <button class="tt-item" data-act="options"><small>04</small>Opsi</button>
+        <button class="tt-item" data-act="badges"><small>04</small>Lencana</button>
+        <button class="tt-item" data-act="options"><small>05</small>Opsi</button>
       </nav>
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
@@ -257,6 +277,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     root.appendChild(panel)
     if (next === 'maps') renderMaps(panel)
     else if (next === 'challenge') renderChallenge(panel)
+    else if (next === 'badges') renderBadges(panel)
     else renderOptions(panel)
   }
 
@@ -265,6 +286,24 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     started = true
     opts.onSound('start')
     opts.onStart(mode)
+  }
+
+  const renderBadges = (p: HTMLElement) => {
+    p.classList.add('wide')
+    const list = opts.badges()
+    const got = list.filter((b) => b.earned).length
+    p.innerHTML = `<h2>Lencana <span>${got}/${list.length}</span></h2><p class="tt-lead">Prestasi dari semua map dan semua permainan.</p>
+      <div class="tt-badges">${list
+        .map(
+          (b) => `<div class="tt-badge${b.earned ? ' on' : ''} ${b.tier}" tabindex="0" title="${TIER_NAME[b.tier]} · ${b.text}">${badgeSvg(b.tier, b.icon, b.earned)}
+        <b>${b.name}</b><small>${b.text}</small>${
+          b.earned ? '<em>Didapat</em>' : `<i><u style="width:${Math.floor((b.progress / b.goal) * 100)}%"></u></i><em>${b.progress.toLocaleString('id-ID')}/${b.goal.toLocaleString('id-ID')}</em>`
+        }</div>`,
+        )
+        .join('')}</div>
+      <button class="tt-back">← Kembali</button>`
+    p.querySelector('.tt-back')!.addEventListener('click', back)
+    p.querySelector<HTMLElement>('.tt-badge')?.focus()
   }
 
   const renderChallenge = (p: HTMLElement) => {

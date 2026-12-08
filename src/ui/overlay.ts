@@ -166,6 +166,14 @@ const CSS = `
 .tj-timer.warn b{color:#ffd6db}
 @keyframes tj-timer-warn{50%{background:rgba(255,77,94,.55);box-shadow:0 0 24px rgba(255,77,94,.7)}}
 .tj-hud.tj-timed .tj-banner{top:64px}
+.tj-badge-toast{position:fixed;right:18px;top:72px;z-index:7;display:flex;align-items:center;gap:12px;width:280px;padding:10px 14px 10px 10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 14px 34px -12px rgba(0,0,0,.7);pointer-events:none;animation:tj-badge-in 4.2s ease-out both}
+.tj-badge-toast svg{flex:none;width:56px;height:56px;filter:drop-shadow(0 0 10px rgba(255,220,140,.45))}
+.tj-badge-toast small{display:block;color:var(--a);font:800 10.5px system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.tj-badge-toast b{display:block;margin:1px 0 2px;font:900 16px/1.2 system-ui,sans-serif}
+.tj-badge-toast p{margin:0;color:var(--mute);font-size:12px;line-height:1.35}
+@keyframes tj-badge-in{0%{opacity:0;transform:translateX(40px)}8%{opacity:1;transform:none}88%{opacity:1;transform:none}100%{opacity:0;transform:translateX(40px)}}
+@media (prefers-reduced-motion:reduce){.tj-badge-toast{animation:tj-fade-out 4.2s linear both}}
+@keyframes tj-fade-out{0%,88%{opacity:1}100%{opacity:0}}
 .tj-miss{position:fixed;left:18px;top:114px;z-index:5;width:230px;padding:10px 14px 8px;border-radius:14px;background:var(--panel);border:1px solid var(--line);pointer-events:none}
 .tj-hud:has(.tj-tut) .tj-miss{display:none}
 .tj-miss-h{display:flex;justify-content:space-between;align-items:baseline;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
@@ -769,6 +777,38 @@ export function showTutorial(step: { title: string; text: string } | null, index
 <div class="tj-tut-dots">${Array.from({ length: total }, (_, i) => `<i class="${i < index || (ok && i === index) ? 'on' : ''}"></i>`).join('')}</div>
 <button type="button">Lewati tutorial</button>`
   tutBox.querySelector('button')!.addEventListener('click', () => onSkip?.())
+}
+
+const badgeQueue: string[] = []
+let badgeBusy = false
+
+/** "Lencana baru!" card at the top right for a few seconds; several queue up. `svg` is the badge art. */
+export function showBadge(svg: string, name: string, text: string, tier: string): void {
+  const el = document.createElement('div')
+  el.className = 'tj-badge-toast'
+  el.setAttribute('role', 'status')
+  el.innerHTML = `${svg}<div><small>Lencana baru · ${tier}</small><b></b><p></p></div>`
+  el.querySelector('b')!.textContent = name
+  el.querySelector('p')!.textContent = text
+  badgeQueue.push(el.outerHTML)
+  if (!badgeBusy) nextBadge()
+}
+
+function nextBadge(): void {
+  const html = badgeQueue.shift()
+  if (!html) {
+    badgeBusy = false
+    return
+  }
+  badgeBusy = true
+  const holder = document.createElement('div')
+  holder.innerHTML = html
+  const el = holder.firstElementChild as HTMLElement
+  ensureRoot().appendChild(el)
+  window.setTimeout(() => {
+    el.remove()
+    nextBadge()
+  }, 4300)
 }
 
 let missBox: HTMLDivElement | null = null

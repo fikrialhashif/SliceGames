@@ -61,6 +61,8 @@ import { MusicPlayer, SONGS } from './audio/music'
 import { PhotoBar, photoFileName } from './ui/photoMode'
 import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type TutorialEvent } from './ui/tutorial'
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
+import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, saveBadges, saveLife } from './world/badges'
+import { badgeSvg, TIER_NAME } from './ui/badgeArt'
 import { type KnockSource, loadMissions, type MissionEvent, MissionBook, saveMissions } from './world/missions'
 import { ChallengeClock, formatTimer, type GameMode, loadChallengeBest, runFeatures, saveChallengeBest } from './world/challenge'
 
@@ -316,6 +318,9 @@ export async function startGame(
       best = score
       saveRunBest(score)
     }
+    nextBadgeCheck = 0
+    checkBadges(performance.now() / 1000)
+    saveLife(store, life)
     results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds, missions: missions ? { finished: missionsFinished, stars: missions.stars, total: missions.total } : undefined })
   }
   const menu = new PauseMenu(overlay.addToHud, {
@@ -496,7 +501,22 @@ export async function startGame(
   const missions = mode.kind === 'free' ? new MissionBook(settings.map, loadMissions(store, settings.map)) : null
   let missionsFinished = 0
   const showMissions = () => missions && overlay.setMissions(missions.active, missions.stars, missions.total)
+  // Badges: lifetime totals (every mode) checked every couple of seconds.
+  const life = new LifeStats(loadLife(store))
+  const badges = new BadgeBook(loadBadges(store))
+  let nextBadgeCheck = 0
+  function checkBadges(t: number): void {
+    if (t < nextBadgeCheck) return
+    nextBadgeCheck = t + 2
+    for (const b of badges.check(readBadgeContext(store, life, missions ?? undefined))) {
+      overlay.showBadge(badgeSvg(b.tier, b.icon, true), b.name, b.text, TIER_NAME[b.tier])
+      sound?.ready()
+    }
+    if (badges.dirty) saveBadges(store, badges)
+    if (life.dirty) saveLife(store, life)
+  }
   function mission(e: MissionEvent): void {
+    life.feed(e)
     if (!missions) return
     const done = missions.feed(e)
     if (done.length === 0) return
@@ -740,6 +760,7 @@ export async function startGame(
     last = now
     const t = now / 1000
     runStats.tick(dt)
+    life.tick(dt)
     let cutThisFrame = false
     // Timed challenge: 3-2-1, then the clock runs (held while calibrating); time up ends the run.
     if (clock && !calibrator) {
@@ -1098,6 +1119,7 @@ export async function startGame(
       mission({ type: 'score', score })
       if (missions?.dirty) saveMissions(store, missions)
       showMissions()
+      checkBadges(t)
       if (m.milestone !== null) {
         overlay.showBanner(MILESTONE_TEXT[m.milestone], undefined, 2600)
         overlay.flashScreen(0.4)
