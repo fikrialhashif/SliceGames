@@ -4,7 +4,7 @@ import { loadMissions, MissionBook } from './missions'
 import type { SkillId } from '../skills'
 import type { MissionEvent } from './missions'
 
-type SpellKey = SkillId | 'combo' | 'offering'
+type SpellKey = SkillId | 'combo' | 'offering' | 'astral'
 
 /** Totals over every session and map (saved). */
 export type LifeData = {
@@ -25,7 +25,7 @@ export type LifeData = {
   allSkills: number
 }
 
-const emptyCasts = (): Record<SpellKey, number> => ({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, combo: 0, offering: 0 })
+const emptyCasts = (): Record<SpellKey, number> => ({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, combo: 0, offering: 0, astral: 0 })
 const emptyLife = (): LifeData => ({ buildings: 0, trees: 0, cars: 0, casts: emptyCasts(), bestCombo: 0, bestCut: 0, bestHole: 0, bestRatio: 0, alarms: 0, playS: 0, allSkills: 0 })
 const SKILL_IDS: readonly SkillId[] = ['slice', 'gun', 'hole', 'lift', 'push']
 
@@ -116,6 +116,7 @@ const ICON = {
   clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
   hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9"/>',
   siren: '<path d="M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v3H4ZM12 2v2M3 7l1.5 1M21 7l-1.5 1"/>',
+  star: '<path d="M12 2l2.6 6.6L21 9.3l-5 4.4 1.6 6.9L12 17l-5.6 3.6L8 13.7 3 9.3l6.4-.7Z"/><path d="M4 22l3-3M20 22l-3-3"/>',
   all: '<circle cx="12" cy="5" r="2"/><circle cx="19" cy="10" r="2"/><circle cx="16" cy="19" r="2"/><circle cx="8" cy="19" r="2"/><circle cx="5" cy="10" r="2"/>',
 }
 
@@ -145,6 +146,7 @@ export const BADGES: BadgeDef[] = [
   badge('lift-100', 'Tangan Lumen', 'Angkat 100 benda dengan Alzar Lumen', 'bronze', 'hand', 100, life((d) => d.casts.lift)),
   badge('ganda-25', 'Dalang Mantra', 'Lakukan Mantra Ganda 25 kali', 'silver', 'twin', 25, life((d) => d.casts.combo)),
   badge('offering-20', 'Ofrenda Setia', 'Lempar 20 benda ke Vacío', 'bronze', 'offering', 20, life((d) => d.casts.offering)),
+  badge('astral-10', 'Pemanggil Bintang', 'Panggil Lluvia Astral 10 kali', 'gold', 'star', 10, life((d) => d.casts.astral)),
   badge('all-skills', 'Serba Bisa', 'Pakai kelima mantra dalam satu permainan', 'bronze', 'all', 1, life((d) => d.allSkills)),
   badge('combo-20', 'Rantai Dua Puluh', 'Capai combo 20', 'bronze', 'chain', 20, life((d) => d.bestCombo)),
   badge('combo-40', 'Rantai Api', 'Capai combo 40', 'gold', 'flame', 40, life((d) => d.bestCombo)),

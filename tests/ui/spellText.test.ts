@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { SKILLS } from '../../src/skills'
-import { COMBO_SPELL, OFFERING_SPELL, SPELL_GAP_S, SpellAnnouncer, spellName } from '../../src/ui/spellText'
+import { ASTRAL_SPELL, COMBO_SPELL, OFFERING_SPELL, SPELL_GAP_S, SpellAnnouncer, spellName } from '../../src/ui/spellText'
 
 test('every skill is announced by its spell name, plus the Mantra Ganda combo', () => {
   for (const s of SKILLS) expect(spellName(s.id)).toBe(s.label)
@@ -37,4 +37,12 @@ test('an offering to Vacío Eterno is announced every time', () => {
   const a = new SpellAnnouncer()
   expect(a.cast('offering', 0)).toBe('Ofrenda al Vacío')
   expect(a.cast('offering', 0.4)).toBe('Ofrenda al Vacío')
+})
+
+test('Lluvia Astral is named and always announced, even straight after another cast', () => {
+  expect(spellName('astral')).toBe(ASTRAL_SPELL)
+  expect(ASTRAL_SPELL).toBe('Lluvia Astral')
+  const a = new SpellAnnouncer()
+  a.enabled = false
+  expect(a.cast('astral', 0)).toBe('Lluvia Astral')
 })

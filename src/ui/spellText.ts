@@ -4,14 +4,17 @@ import { SKILLS, type SkillId } from '../skills'
 export const COMBO_SPELL = 'Mantra Ganda'
 /** Name shown when a thrown thing is swallowed by Vacío Eterno. */
 export const OFFERING_SPELL = 'Ofrenda al Vacío'
+/** The ultimate spell: two open palms when its meter is full. */
+export const ASTRAL_SPELL = 'Lluvia Astral'
 /** A spell cast again within this time (s) of its last cast is not announced again. */
 export const SPELL_GAP_S = 3
 
-export type SpellId = SkillId | 'combo' | 'offering'
+export type SpellId = SkillId | 'combo' | 'offering' | 'astral'
 
 export function spellName(id: SpellId): string {
   if (id === 'combo') return COMBO_SPELL
   if (id === 'offering') return OFFERING_SPELL
+  if (id === 'astral') return ASTRAL_SPELL
   return SKILLS.find((s) => s.id === id)!.label
 }
 
@@ -30,6 +33,8 @@ export class SpellAnnouncer {
     const repeat = id === this.lastId && t - this.lastT <= SPELL_GAP_S
     this.lastId = id
     this.lastT = t
+    // The ultimate is always named: it is the moment of the game.
+    if (id === 'astral') return spellName(id)
     if (!this.enabled || (repeat && id !== 'combo' && id !== 'offering')) return null
     return spellName(id)
   }

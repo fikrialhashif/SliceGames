@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { SWAP_HANDEDNESS } from '../../src/config'
-import { nextTimestamp, normalizeHandedness, trackerOptions } from '../../src/tracking/handTracker'
+import { nextTimestamp, normalizeHandedness, pickHand, trackerOptions } from '../../src/tracking/handTracker'
 
 test('timestamp never goes backwards', () => {
   expect(nextTimestamp(100, 50)).toBe(101)
@@ -29,9 +29,20 @@ test('config does not swap: the real right hand arrives labelled Right (verified
 
 test('tracker options keep a blurred fast hand (low confidence thresholds)', () => {
   const o = trackerOptions('GPU', '/')
-  expect(o.numHands).toBe(1)
+  // Two hands: the playing hand, and the other for Lluvia Astral's two open palms.
+  expect(o.numHands).toBe(2)
   expect(o.runningMode).toBe('VIDEO')
   expect(o.minHandDetectionConfidence).toBeLessThanOrEqual(0.3)
   expect(o.minHandPresenceConfidence).toBeLessThanOrEqual(0.3)
   expect(o.minTrackingConfidence).toBeLessThanOrEqual(0.3)
+})
+
+test('with two hands in view the playing hand drives the skills; with one, that one is used', () => {
+  const lm = [{ x: 0, y: 0, z: 0 }]
+  const L = { landmarks: lm, handedness: 'Left' as const }
+  const R = { landmarks: lm, handedness: 'Right' as const }
+  expect(pickHand([L, R], 'right')).toBe(R)
+  expect(pickHand([R, L], 'left')).toBe(L)
+  expect(pickHand([L], 'right')).toBe(L)
+  expect(pickHand([], 'right')).toBe(null)
 })

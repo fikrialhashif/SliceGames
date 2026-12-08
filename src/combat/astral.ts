@@ -1,0 +1,134 @@
+import * as THREE from 'three'
+import type { SliceWorld } from '../slicing/applySwipe'
+
+/** Lluvia Astral: points needed to fill the meter. */
+export const ASTRAL_FULL = 6000
+/** Both palms open this long (s) to cast. */
+export const TWO_PALMS_S = 0.8
+export const METEOR_COUNT = 12
+/** Meteors land over this long (s). */
+export const RAIN_S = 4
+/** A meteor tears loose what stands within this (m). */
+export const METEOR_RADIUS = 14
+/** Biggest thing (m, box diagonal) one meteor tears loose. */
+const TEAR_SIZE = 90
+const MAX_PER_STRIKE = 12
+const THROW_SPEED = 26
+const THROW_LIFT = 16
+/** Where meteors land: this far ahead (m), up to SPREAD to either side. */
+const NEAR = 28
+const FAR = 100
+const SPREAD = 40
+
+/** Fills from points scored; full = ready to cast. */
+export class AstralMeter {
+  private pts = 0
+
+  get fill(): number {
+    return Math.min(1, this.pts / ASTRAL_FULL)
+  }
+
+  get ready(): boolean {
+    return this.pts >= ASTRAL_FULL
+  }
+
+  add(points: number): void {
+    this.pts = Math.min(ASTRAL_FULL, this.pts + Math.max(0, points))
+  }
+
+  /** Empty it to cast; false if it was not full. */
+  spend(): boolean {
+    if (!this.ready) return false
+    this.pts = 0
+    return true
+  }
+}
+
+/** The cast gesture: two open palms at once, held for TWO_PALMS_S. Fires once per raise. */
+export class TwoPalms {
+  private held = 0
+  private spent = false
+
+  /** 0..1 while both palms are up (and the meter is full). */
+  get progress(): number {
+    return Math.min(1, this.held / TWO_PALMS_S)
+  }
+
+  /** `poses`: the pose of every hand seen this frame. True on the frame the spell is cast. */
+  push(poses: readonly (string | null)[], ready: boolean, dt: number): boolean {
+    const both = poses.length >= 2 && poses.filter((p) => p === 'open').length >= 2
+    if (!both) {
+      this.held = 0
+      this.spent = false
+      return false
+    }
+    if (!ready || this.spent) {
+      this.held = 0
+      return false
+    }
+    this.held += dt
+    if (this.held < TWO_PALMS_S) return false
+    this.held = 0
+    this.spent = true
+    return true
+  }
+}
+
+export type Meteor = { at: THREE.Vector3; delay: number }
+
+/** Where and when the meteors land: ahead of `eye` along `forward`, in time order. */
+export function planMeteors(eye: THREE.Vector3, forward: THREE.Vector3, rand: () => number): Meteor[] {
+  const fwd = forward.clone().setY(0)
+  if (fwd.lengthSq() < 1e-9) fwd.set(0, 0, -1)
+  fwd.normalize()
+  const side = new THREE.Vector3(-fwd.z, 0, fwd.x)
+  const out: Meteor[] = []
+  for (let i = 0; i < METEOR_COUNT; i++) {
+    // Even slots in time with a little jitter; depth and side at random.
+    const delay = Math.min(RAIN_S, ((i + 0.2 + rand() * 0.6) / METEOR_COUNT) * RAIN_S)
+    const d = NEAR + (FAR - NEAR) * rand()
+    const s = (rand() * 2 - 1) * SPREAD
+    out.push({ at: eye.clone().setY(0).addScaledVector(fwd, d).addScaledVector(side, s), delay })
+  }
+  return out
+}
+
+export type Struck = { kind: string; point: THREE.Vector3; size: number }
+
+const box = new THREE.Box3()
+const sizeV = new THREE.Vector3()
+const UP = new THREE.Vector3(0, 1, 0)
+
+/** One meteor lands at `at` (ground): what stands near is torn loose and thrown out and up, nearest first. */
+export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number): Struck[] {
+  const near: { o: SliceWorld['objects'][number]; c: THREE.Vector3; d: number; size: number }[] = []
+  for (const o of w.objects) {
+    if (!o.cuttable || o.mesh.userData.kind === 'ground' || o.mesh.parent === null) continue
+    box.setFromObject(o.mesh)
+    const c = box.getCenter(new THREE.Vector3())
+    const size = box.getSize(sizeV).length()
+    // Distance to the box footprint, so a big building next to the impact counts.
+    const dx = Math.max(box.min.x - at.x, 0, at.x - box.max.x)
+    const dz = Math.max(box.min.z - at.z, 0, at.z - box.max.z)
+    const d = Math.hypot(dx, dz)
+    if (d <= METEOR_RADIUS && (o.dynamic || size <= TEAR_SIZE)) near.push({ o, c, d, size })
+  }
+  near.sort((a, b) => a.d - b.d)
+  const out: Struck[] = []
+  for (const { o, c, d, size } of near.slice(0, MAX_PER_STRIKE)) {
+    const torn = !o.dynamic
+    if (torn) {
+      o.dynamic = true
+      o.mesh.userData.moving = false
+      w.physics.addDynamic(o.mesh)
+      w.pieces.add(o.mesh, tSec)
+    }
+    const k = Math.max(0.4, 1 - d / METEOR_RADIUS)
+    const dir = c.clone().sub(at).setY(0)
+    if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0)
+    dir.normalize()
+    w.physics.push(o.mesh, dir.multiplyScalar(THROW_SPEED * k).addScaledVector(UP, THROW_LIFT * k), c.clone().add(new THREE.Vector3(0, size * 0.2, 0)))
+    if (torn) out.push({ kind: o.mesh.userData.kind ?? 'piece', point: c.setY(0), size })
+  }
+  return out
+}

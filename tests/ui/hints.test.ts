@@ -73,3 +73,10 @@ test('left-handed play: asks for the left hand, and the right hand is the wrong 
   expect(hintFor({ ...base, hand: 'right', playHand: 'left' })).toMatch(/pakai tangan kiri/i)
   expect(hintFor({ ...base, hand: 'left', playHand: 'left' })).not.toMatch(/pakai tangan/i)
 })
+
+test('a full Lluvia Astral meter says how to cast it, and counts the hold', () => {
+  expect(hintFor({ ...base, cuts: 99, astral: 'ready' })).toMatch(/kedua telapak/i)
+  expect(hintFor({ ...base, cuts: 99, astral: 0.5 })).toMatch(/tahan/i)
+  expect(hintFor({ ...base, cuts: 99 })).toBe(null)
+  expect(hintFor({ ...base, hand: 'none', astral: 'ready' })).toMatch(/kedua telapak/i)
+})

@@ -63,6 +63,8 @@ import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type Tuto
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
 import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress, saveBadges, saveLife } from './world/badges'
 import { applyStyle, styleCycles } from './fx/applyStyle'
+import { AstralMeter, meteorStrike, planMeteors, TwoPalms } from './combat/astral'
+import { AstralFx } from './combat/astralFx'
 import { effectiveStyle } from './style'
 import { badgeSvg, TIER_NAME } from './ui/badgeArt'
 import { type KnockSource, loadMissions, type MissionEvent, MissionBook, saveMissions } from './world/missions'
@@ -174,6 +176,7 @@ export async function startGame(
   // Left-handed play (Opsi → Gestur): the other hand is ignored, and the 3D hand is mirrored.
   const playHand = settings.hand
   hand.mirrored = playHand === 'left'
+  tracker.play = playHand
   scene.add(hand.group)
   /** Saved progress (best scores, missions, badges, unlocked colours). */
   const store: Pick<Storage, 'getItem' | 'setItem'> = (() => {
@@ -452,6 +455,7 @@ export async function startGame(
   let shown: Landmark[] | null = null
   let handedness: 'Left' | 'Right' | null = null
   let lastFrameId = tracker.frameId
+  let lastTrackT = 0
   let smoothed: Landmark[] | null = null
   let signActive = false
   let last = performance.now()
@@ -638,6 +642,8 @@ export async function startGame(
     if (c.count >= 2) mission({ type: 'combo', count: c.count })
     const gained = pointsFor(size, c.mult)
     score += gained
+    // Lluvia Astral fills from points (not from its own meteors).
+    if (by !== 'astral') astral.add(gained)
     overlay.showCombo(c.count, c.mult, gained)
     comboShown = c.count >= 2
     overlay.setScore(ratio, score, best)
@@ -749,6 +755,55 @@ export async function startGame(
     shadowDirty = true
   }
 
+  // Lluvia Astral (the ultimate): a meter filled by points, cast with both palms open; meteors rain on the city ahead.
+  const astral = new AstralMeter()
+  const twoPalms = new TwoPalms()
+  const meteors = new AstralFx(scene)
+  /** Play time (s) that stops while paused, so meteors do not all land at once after the pause menu. */
+  let playT = 0
+  function lluviaAstral(t: number): void {
+    if (!astral.spend()) return
+    castSpell('astral', t)
+    const fwd = camera.getWorldDirection(new THREE.Vector3())
+    const plan = planMeteors(camera.position, fwd, Math.random)
+    meteors.launch(plan, playT, camera.position)
+    // A giant rune circle opens in the sky over the target area.
+    const mid = plan.reduce((a, m) => a.add(m.at), new THREE.Vector3()).divideScalar(plan.length)
+    const away = mid.clone().sub(camera.position).setY(0).normalize()
+    mid.addScaledVector(away, 60).setY(58)
+    runes.spawn(mid, 34, camera.position.clone().sub(mid).normalize(), camera)
+    overlay.flashScreen(0.8)
+    shake.kick(1.2)
+    slowmo.burst()
+    holeFovKick = Math.max(holeFovKick, 8)
+    sound?.runeBoom(60)
+    sound?.ready()
+  }
+  /** Meteors that hit the ground this frame: tear and throw what stands there. */
+  function meteorHits(t: number): void {
+    for (const at of meteors.update(playT)) {
+      const hits = meteorStrike(world, at, t)
+      let biggest = hits[0]
+      for (const h of hits) {
+        scored(h.size, t, h.kind, 'astral')
+        wrecked(h.kind, h.point, h.size, t)
+        if (h.size > biggest.size) biggest = h
+      }
+      gunFx.impact(at.clone().setY(0.5), new THREE.Vector3(0, 1, 0), true, true)
+      dust.spawn(at, 14, 7)
+      debris.spawn(at.clone().setY(1), new THREE.Color(0x6a6058), 18)
+      shake.kick(Math.max(0.3, 0.9 - camera.position.distanceTo(at) / 150))
+      overlay.flashScreen(0.25, 'fire')
+      sound?.impact(true)
+      sound?.collapse(Math.min(40, 14 + (biggest?.size ?? 0)))
+      if (biggest) bigFall(biggest.point, biggest.size, t)
+      if (hits.length) {
+        obstacles = obstacleBoxes(world.objects)
+        shadowDirty = true
+      }
+    }
+  }
+
   const prof = new FrameProfiler()
   let worstGap = 0
   const frame = (now: number) => {
@@ -768,6 +823,7 @@ export async function startGame(
     const t = now / 1000
     runStats.tick(dt)
     life.tick(dt)
+    playT += dt
     if (rainbow) applyStyle(style, null, t)
     let cutThisFrame = false
     // Timed challenge: 3-2-1, then the clock runs (held while calibrating); time up ends the run.
@@ -801,6 +857,8 @@ export async function startGame(
     if (tracker.frameId !== lastFrameId) {
       lastFrameId = tracker.frameId
       trackFrames++
+      const trackDt = Math.min(0.2, t - lastTrackT)
+      lastTrackT = t
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
         handedness = result.handedness
@@ -816,7 +874,11 @@ export async function startGame(
       }
       // Black hole gesture: charge with an open palm (skill 3), collapse with a fist (any skill).
       const pose = result && smoothed ? handPose(smoothed, gestureLabel(result.handedness, playHand), thresholds) : null
-      hole = caster.push(pose, t, skill === 'hole' && !blocked)
+      // Lluvia Astral: both palms open while its meter is full (the Vacío does not charge meanwhile).
+      const poses = tracker.all.map((h) => handPose(h.landmarks, gestureLabel(h.handedness, playHand), thresholds))
+      const twoUp = astral.ready && poses.length >= 2
+      if (twoPalms.push(poses, astral.ready && !blocked, trackDt)) lluviaAstral(t)
+      hole = caster.push(pose, t, skill === 'hole' && !blocked && !twoUp)
       if (skill === 'hole') signActive = hole.phase === 'charging'
       if (hole.event === 'spawn') {
         const at = holeSpot(camera, smoothed ? toScreen(smoothed[9]) : { x: 0, y: 0 })
@@ -961,7 +1023,9 @@ export async function startGame(
       const aiming = skill === 'gun' && signActive && tip ? tip : null
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
-      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand }))
+      const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && !blocked ? ('ready' as const) : undefined
+      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralHint }))
+      overlay.setAstral(astral.fill, astral.ready, twoPalms.progress)
       overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole, playHand }))
       overlay.drawHand(result, signActive, playHand)
     }
@@ -1112,9 +1176,10 @@ export async function startGame(
       }
     }
     comboHits(t)
+    meteorHits(t)
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.
-    music?.setIntensity(Math.max(clock?.warning ? 0.75 : 0.15, Math.min(1, combo.current(t) / 10), field.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
+    music?.setIntensity(Math.max(clock?.warning ? 0.75 : 0.15, Math.min(1, combo.current(t) / 10), field.active || meteors.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
     if (comboShown && combo.current(t) === 0) {
       comboShown = false
       overlay.showCombo(0)

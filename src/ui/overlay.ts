@@ -166,6 +166,17 @@ const CSS = `
 .tj-timer.warn b{color:#ffd6db}
 @keyframes tj-timer-warn{50%{background:rgba(255,77,94,.55);box-shadow:0 0 24px rgba(255,77,94,.7)}}
 .tj-hud.tj-timed .tj-banner{top:64px}
+.tj-astral{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+.tj-astral-top{display:flex;justify-content:space-between;align-items:center;font:800 10.5px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.tj-astral-top svg{width:13px;height:13px;margin-right:5px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.tj-astral-bar{height:6px;margin-top:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.tj-astral-bar i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#8fd3ff,#fff3b0);transition:width .4s}
+.tj-astral.ready .tj-astral-top{color:#fff3b0}
+.tj-astral.ready .tj-astral-bar i{background:linear-gradient(90deg,#fff3b0,#fff,#fff3b0);background-size:200% 100%;animation:tj-astral-shine 1.2s linear infinite;box-shadow:0 0 10px #fff3b0}
+.tj-astral.ready{animation:tj-astral-pulse 1.6s ease-in-out infinite}
+@keyframes tj-astral-shine{to{background-position:-200% 0}}
+@keyframes tj-astral-pulse{50%{filter:drop-shadow(0 0 6px rgba(255,243,176,.6))}}
+@media (prefers-reduced-motion:reduce){.tj-astral.ready,.tj-astral.ready .tj-astral-bar i{animation:none}}
 .tj-badge-toast{position:fixed;right:18px;top:72px;z-index:7;display:flex;align-items:center;gap:12px;width:280px;padding:10px 14px 10px 10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 14px 34px -12px rgba(0,0,0,.7);pointer-events:none;animation:tj-badge-in 4.2s ease-out both}
 .tj-badge-toast svg{flex:none;width:56px;height:56px;filter:drop-shadow(0 0 10px rgba(255,220,140,.45))}
 .tj-badge-toast small{display:block;color:var(--a);font:800 10.5px system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
@@ -717,6 +728,26 @@ export function setScore(ratio: number, score: number, best: number): void {
   }
   ptsEl.textContent = score.toLocaleString('id-ID')
   scoreBox.querySelector('span')!.textContent = `Rekor ${Math.max(best, score).toLocaleString('id-ID')}`
+}
+
+let astralBox: HTMLDivElement | null = null
+
+/** Lluvia Astral meter under the score: fill 0..1, ready glows; `charge` 0..1 while both palms are up. */
+export function setAstral(fill: number, ready: boolean, charge = 0): void {
+  if (!scoreBox) return
+  if (!astralBox) {
+    astralBox = document.createElement('div')
+    astralBox.className = 'tj-astral'
+    astralBox.innerHTML = `<div class="tj-astral-top"><span><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.6L21 9.3l-5 4.4 1.6 6.9L12 17l-5.6 3.6L8 13.7 3 9.3l6.4-.7Z"/></svg>Lluvia Astral</span><b></b></div><div class="tj-astral-bar"><i></i></div>`
+    scoreBox.appendChild(astralBox)
+  }
+  astralBox.classList.toggle('ready', ready)
+  const w = `${Math.floor((ready ? Math.max(charge, 1) : fill) * 100)}%`
+  const bar = astralBox.querySelector<HTMLElement>('.tj-astral-bar i')!
+  if (bar.style.width !== w) bar.style.width = w
+  const label = ready ? (charge > 0 ? `${Math.round(charge * 100)}%` : 'Siap!') : `${Math.floor(fill * 100)}%`
+  const b = astralBox.querySelector('b')!
+  if (b.textContent !== label) b.textContent = label
 }
 
 let comboBox: HTMLDivElement | null = null

@@ -59,3 +59,10 @@ test('apartments count as buildings', () => {
   s.hit('apartment', 1)
   expect(s.knocked.building).toBe(1)
 })
+
+test('Lluvia Astral casts are counted', () => {
+  const s = new RunStats()
+  s.cast('astral')
+  s.cast('astral')
+  expect(s.astral).toBe(2)
+})

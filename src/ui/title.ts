@@ -493,7 +493,8 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <div class="tt-sign">${LIFT_SVG}<b>Alzar Lumen</b>Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar. <em>Mantra Ganda:</em> begitu lepas, langsung dorong telapak ke kamera (½ detik) untuk melesatkan benda itu.</div>
           <div class="tt-sign">${PUSH_SVG}<b>Golpe Ventis</b>Buka telapak ke arah kamera, lalu dorong cepat ke depan: gelombang kejut menghempas apa pun di depanmu.</div>
         </div>
-        <p class="tt-lead" style="margin-top:14px">Pakai tangan ${s.hand === 'left' ? 'kiri' : 'kanan'} (bisa diganti di tab Gestur), sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
+        <p class="tt-lead" style="margin-top:14px"><b style="color:var(--a)">Lluvia Astral</b> (mantra pamungkas): meter di bawah skor terisi dari poin. Saat penuh, angkat <b>kedua telapak tangan terbuka</b> ke kamera selama ±1 detik, dan hujan meteor rune jatuh ke kota di depanmu.</p>
+        <p class="tt-lead">Pakai tangan ${s.hand === 'left' ? 'kiri' : 'kanan'} (bisa diganti di tab Gestur), sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
     }
     p.innerHTML = `<h2><span>Opsi</span></h2><p class="tt-lead">Tersimpan otomatis di browser ini.</p>
       <div class="tt-tabs" role="tablist">${tabs.map(([id, l]) => `<button class="tt-tab${id === tab ? ' on' : ''}" data-tab="${id}" role="tab">${l}</button>`).join('')}</div>

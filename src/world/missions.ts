@@ -5,12 +5,12 @@ import type { SkillId } from '../skills'
 export const ACTIVE_MISSIONS = 3
 
 /** What a knock-down was done with: a skill, the Mantra Ganda combo, or plain physics. */
-export type KnockSource = SkillId | 'combo' | 'physics'
+export type KnockSource = SkillId | 'combo' | 'astral' | 'physics'
 
 /** Things that happen in a city, fed to the mission book. */
 export type MissionEvent =
   | { type: 'knock'; kind: string; by: KnockSource }
-  | { type: 'cast'; spell: SkillId | 'combo' | 'offering' }
+  | { type: 'cast'; spell: SkillId | 'combo' | 'offering' | 'astral' }
   | { type: 'combo'; count: number }
   | { type: 'score'; score: number }
   | { type: 'ratio'; ratio: number }
