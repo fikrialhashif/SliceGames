@@ -4,9 +4,10 @@ import type { Features, MapId } from '../settings'
 export const CHALLENGE_DURATIONS = [60, 90, 120] as const
 export type ChallengeSeconds = (typeof CHALLENGE_DURATIONS)[number]
 
-/** Free play, or a timed challenge of `seconds`. */
-export type GameMode = { kind: 'free' } | { kind: 'timed'; seconds: ChallengeSeconds }
+/** Free play, a timed challenge of `seconds`, or the gesture training room. */
+export type GameMode = { kind: 'free' } | { kind: 'timed'; seconds: ChallengeSeconds } | { kind: 'training' }
 export const FREE_PLAY: GameMode = { kind: 'free' }
+export const TRAINING: GameMode = { kind: 'training' }
 
 /** The 3-2-1 before the clock starts. */
 export const COUNTDOWN_S = 3
@@ -95,7 +96,7 @@ export function isChallengeSeconds(v: number): v is ChallengeSeconds {
 /** Features switched off for a timed challenge (and not offered in its pause menu). */
 export const CHALLENGE_OFF: readonly (keyof Features)[] = ['tutorial', 'photoMode', 'cinematic']
 
-/** The features a run uses: the player's own, minus CHALLENGE_OFF in a timed challenge (the saved choice is kept). */
+/** The features a run uses: the player's own, minus CHALLENGE_OFF in a timed challenge or the training room (the saved choice is kept). */
 export function runFeatures(f: Features, mode: GameMode): Features {
   if (mode.kind === 'free') return f
   const out = { ...f }

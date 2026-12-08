@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { DEFAULT_FEATURES } from '../../src/settings'
-import { CHALLENGE_DURATIONS, ChallengeClock, COUNTDOWN_S, FREE_PLAY, formatTimer, loadChallengeBest, runFeatures, saveChallengeBest } from '../../src/world/challenge'
+import { TRAINING, CHALLENGE_DURATIONS, ChallengeClock, COUNTDOWN_S, FREE_PLAY, formatTimer, loadChallengeBest, runFeatures, saveChallengeBest } from '../../src/world/challenge'
 
 function run(c: ChallengeClock, secs: number) {
   const said: string[] = []
@@ -72,4 +72,10 @@ test('a challenge runs without tutorial, photo mode and cinematic, leaving the s
   expect(f.spellText).toBe(true)
   expect(saved.tutorial && saved.photoMode && saved.cinematic).toBe(true)
   expect(runFeatures(saved, FREE_PLAY)).toBe(saved)
+})
+
+test('the training room also runs without tutorial, photo mode and cinematic', () => {
+  const f = runFeatures({ ...DEFAULT_FEATURES }, TRAINING)
+  expect(TRAINING).toEqual({ kind: 'training' })
+  expect(f.tutorial || f.photoMode || f.cinematic).toBe(false)
 })

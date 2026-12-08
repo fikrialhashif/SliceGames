@@ -1,4 +1,5 @@
 import { videoAspect, type WebcamError } from '../camera/webcam'
+import { trainingHtml, type TrainingView } from './trainingPanel'
 import { fromFourThree } from '../tracking/frame'
 import { acceptsHand, handWord, type PlayHand } from '../tracking/playHand'
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../tracking/calibration'
@@ -204,6 +205,27 @@ const CSS = `
 @media (max-width:760px){.tj-miss{width:170px;top:100px}}
 @media (max-height:560px){.tj-miss{display:none}}
 @media (prefers-reduced-motion:reduce){.tj-miss li.new{animation:none}}
+.tj-tr{position:fixed;right:18px;top:76px;z-index:5;width:270px;padding:10px 14px 10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);pointer-events:none;color:var(--ink);font:13px/1.35 system-ui,sans-serif}
+.tj-tr-h{display:flex;justify-content:space-between;align-items:baseline;color:var(--mute);font:800 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.tj-tr-h span{color:var(--a);letter-spacing:.04em}
+.tj-tr ul{list-style:none;margin:6px 0 0;padding:0}
+.tj-tr-list li{display:flex;align-items:center;gap:8px;padding:3px 6px;margin:0 -6px;border-radius:8px;color:var(--mute)}
+.tj-tr-list li p{flex:1;margin:0;font-weight:650}
+.tj-tr-list li b{width:14px;text-align:center}
+.tj-tr-list li small{font:700 11px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.tj-tr-list li.done{color:#7dffa8}
+.tj-tr-list li.cur{color:var(--ink);background:rgba(255,255,255,.08);box-shadow:inset 3px 0 0 var(--a)}
+.tj-tr-grad{margin:8px 0 0;padding:6px 8px;border-radius:8px;text-align:center;font:900 italic 13px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#1a1200;background:linear-gradient(90deg,#ffd25a,#ff9a3c)}
+.tj-tr-text{margin:9px 0 0;color:var(--ink);font-size:12.5px}
+.tj-tr-sub{margin-top:8px;color:var(--mute);font:800 10.5px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.tj-tr-checks{display:flex;flex-wrap:wrap;gap:4px}
+.tj-tr-checks li{padding:2px 7px;border-radius:999px;font:700 11.5px system-ui,sans-serif}
+.tj-tr-checks li.ok{color:#0d2a17;background:#6dff9c}
+.tj-tr-checks li.no{color:#fff;background:#e8434f}
+.tj-tr-hint{margin-top:8px;padding:6px 8px;border-radius:8px;font-weight:750;background:rgba(232,67,79,.18);border:1px solid rgba(232,67,79,.5)}
+.tj-tr-hint.ready{background:rgba(109,255,156,.15);border-color:rgba(109,255,156,.55)}
+@media (max-width:760px){.tj-tr{width:200px;top:68px;font-size:11.5px}}
+@media (max-height:620px){.tj-tr-text{display:none}}
 .tj-count{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;font:900 italic 150px/1 system-ui,'Arial Black',sans-serif;color:transparent;background-image:linear-gradient(100deg,#fff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 6px 0 rgba(0,0,0,.45)) drop-shadow(0 0 26px var(--b));animation:tj-count-pop .9s cubic-bezier(.2,.9,.3,1.2) both}
 .tj-count.go{font-size:110px}
 @keyframes tj-count-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
@@ -914,6 +936,27 @@ export function setMissions(list: { id: string; text: string; progress: number; 
     const sm = rows[i].querySelector('small')!
     if (sm.textContent !== t) sm.textContent = t
   })
+}
+
+let trBox: HTMLDivElement | null = null
+let trHtml = ''
+
+/** Ruang Latihan panel (lessons and live finger checks) in place of the missions; null hides it. */
+export function setTraining(v: TrainingView | null): void {
+  if (!v) {
+    trBox?.remove()
+    trBox = null
+    trHtml = ''
+    return
+  }
+  if (!trBox) {
+    trBox = document.createElement('div')
+    trBox.className = 'tj-tr'
+    trBox.setAttribute('aria-label', 'Ruang Latihan')
+    ensureRoot().appendChild(trBox)
+  }
+  const h = trainingHtml(v)
+  if (h !== trHtml) trBox.innerHTML = trHtml = h
 }
 
 let timerBox: HTMLDivElement | null = null

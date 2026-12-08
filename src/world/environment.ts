@@ -10,6 +10,7 @@ import { Atmosphere, type AtmosphereHooks, type AtmosphereParts } from './atmosp
 import { CycleSky } from './cycleSky'
 import type { WeatherId } from './weather'
 import { CraneWork, seaMeshes, Ships } from './harbor'
+import { buildArena } from './arena'
 
 export const CITY_SEED = 1337
 
@@ -41,12 +42,13 @@ export function buildEnvironment(
     hooks?: AtmosphereHooks
     /** A moving thing came loose (a crane's load when its crane falls): make it fall freely. */
     onRelease?: (o: Cuttable) => void
+    /** Ruang Latihan: the training plaza under the map's sky instead of the city, with nothing driving about. */
+    arena?: boolean
   } = {},
 ): Environment {
   const updates: ((dt: number, camera: THREE.Camera, player: THREE.Vector3) => void)[] = []
   let sunDir: THREE.Vector3
   let sun: THREE.DirectionalLight
-  let traffic: Traffic
   const movers: Cuttable[] = []
 
   const sky = new CycleSky(map)
@@ -83,8 +85,8 @@ export function buildEnvironment(
     hemi = new THREE.HemisphereLight(0xffe4c8, 0x5d5468, 1.15)
     sun = new THREE.DirectionalLight(0xffcf96, 2.7)
     // Gulls over the harbour, dark birds over the senja city.
-    const birds = map === 'pelabuhan' ? new Birds(scene, CITY_SEED, 4, 6, 0xf2f2ee) : new Birds(scene, CITY_SEED)
-    if (map === 'pelabuhan') for (const m of seaMeshes()) scene.add(m)
+    const birds = opts.arena ? new Birds(scene, CITY_SEED, 3) : map === 'pelabuhan' ? new Birds(scene, CITY_SEED, 4, 6, 0xf2f2ee) : new Birds(scene, CITY_SEED)
+    if (map === 'pelabuhan' && !opts.arena) for (const m of seaMeshes()) scene.add(m)
     parts = { map, sun, hemi, sky, sunDisc: disc, stars, mountains, fog: { near: 50, far: 230 } }
     updates.push((dt) => {
       clouds.update(dt)
@@ -94,12 +96,15 @@ export function buildEnvironment(
   scene.add(hemi)
   scene.add(sun, sun.target)
 
-  const objects = generateCity(CITY_SEED, scene, map)
+  const objects = opts.arena ? buildArena(scene) : generateCity(CITY_SEED, scene, map)
   for (const o of objects) {
     o.mesh.receiveShadow = true
     o.mesh.castShadow = o.mesh.userData.kind !== 'ground'
   }
-  if (map === 'neon') {
+  let traffic: Traffic | null = null
+  if (opts.arena) {
+    // The plaza stays quiet: no cars, ships or chimney smoke.
+  } else if (map === 'neon') {
     // Roadsters hop and turn over on air jets that blow out smoke.
     const jetSmoke = new StuntSmoke(scene)
     traffic = new Traffic(scene, CITY_SEED, roadCentres(), quality.traffic, onMove, {
@@ -114,8 +119,8 @@ export function buildEnvironment(
   } else {
     traffic = new Traffic(scene, CITY_SEED, roadCentres(), quality.traffic, onMove)
   }
-  movers.push(...traffic.objects)
-  if (map === 'pelabuhan') {
+  if (traffic) movers.push(...traffic.objects)
+  if (map === 'pelabuhan' && !opts.arena) {
     const ships = new Ships(scene, mulberry32(CITY_SEED + 11), 4, onMove)
     const cranes = objects.filter((o) => o.mesh.userData.kind === 'crane')
     const work = new CraneWork(scene, cranes, mulberry32(CITY_SEED + 13), onMove, opts.onRelease)
@@ -128,11 +133,14 @@ export function buildEnvironment(
   const p = quality.shadows ? 1 : quality.bloom ? 0.7 : 0.4
   const atmosphere = new Atmosphere(scene, { ...parts, ground: objects[0].mesh }, opts.weather ?? 'clear', p, opts.hooks, opts.timeFlows ?? true)
   sunDir = atmosphere.lightDir
-  const smoke = new Smoke(scene, objects)
-  updates.push((dt, _, player) => {
-    traffic.update(dt, player)
-    smoke.update(dt)
-  })
+  if (traffic) {
+    const cars = traffic
+    const smoke = new Smoke(scene, objects)
+    updates.push((dt, _, player) => {
+      cars.update(dt, player)
+      smoke.update(dt)
+    })
+  }
 
   return {
     map,

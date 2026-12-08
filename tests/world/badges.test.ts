@@ -10,6 +10,7 @@ const ctx = (life: LifeStats, extra: Partial<BadgeContext> = {}): BadgeContext =
   life,
   missionStars: { senja: { stars: 0, total: 12 }, neon: { stars: 0, total: 12 }, pelabuhan: { stars: 0, total: 12 } },
   challengeTop: 0,
+  trainingPassed: 0,
   ...extra,
 })
 
@@ -128,4 +129,16 @@ test('weather badges: lightning knocks, knocks at night, and every weather playe
   const again = new LifeStats(JSON.parse(JSON.stringify(l.data)))
   expect(again.data.weathers).toBe(l.data.weathers)
   expect(again.data.stormKnocks).toBe(2)
+})
+
+test('Lulus Latihan: earned once every training lesson has passed', () => {
+  const st = memory()
+  const book = new BadgeBook()
+  expect(readBadgeContext(st, new LifeStats()).trainingPassed).toBe(0)
+  st.setItem('tebas-jari.training', JSON.stringify(['slice', 'gun', 'hole', 'lift', 'push']))
+  expect(book.check(readBadgeContext(st, new LifeStats())).map((b) => b.id)).not.toContain('training-done')
+  st.setItem('tebas-jari.training', JSON.stringify(['slice', 'gun', 'hole', 'lift', 'push', 'astral']))
+  const got = book.check(readBadgeContext(st, new LifeStats()))
+  expect(got.map((b) => b.id)).toContain('training-done')
+  expect(got.find((b) => b.id === 'training-done')!.name).toBe('Lulus Latihan')
 })

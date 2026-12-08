@@ -29,6 +29,12 @@ test('"Ulangi tantangan" restarts the same timed challenge', () => {
   expect(takeAutostart(s)).toEqual({ kind: 'free' })
 })
 
+test('restarting from the training room goes back to the training room', () => {
+  const s = memory()
+  requestAutostart(s, { kind: 'training' })
+  expect(takeAutostart(s)).toEqual({ kind: 'training' })
+})
+
 test('restart flag survives storage that throws', () => {
   const broken = {
     getItem: () => {

@@ -4,6 +4,7 @@ import { loadMissions, MissionBook } from './missions'
 import type { SkillId } from '../skills'
 import type { MissionEvent } from './missions'
 import { WEATHERS, type WeatherId } from './weather'
+import { LESSONS, loadTraining } from './training'
 
 type SpellKey = SkillId | 'combo' | 'offering' | 'astral'
 
@@ -93,6 +94,8 @@ export type BadgeContext = {
   missionStars: Record<MapId, { stars: number; total: number }>
   /** Best timed-challenge score on any map and length. */
   challengeTop: number
+  /** Training lessons passed (out of LESSONS). */
+  trainingPassed: number
 }
 
 export type BadgeTier = 'bronze' | 'silver' | 'gold'
@@ -135,6 +138,7 @@ const ICON = {
   storm: '<path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1A3.5 3.5 0 0 1 17 15Z"/><path d="M12 13l-2 4h3l-2 4"/>',
   umbrella: '<path d="M3 12a9 9 0 0 1 18 0Z"/><path d="M12 12v6a2 2 0 0 1-4 0M12 3V2"/>',
   owl: '<path d="M5 20V9a7 7 0 0 1 14 0v11Z"/><circle cx="9.5" cy="10" r="2"/><circle cx="14.5" cy="10" r="2"/><path d="M11.5 13.5 12 15l.5-1.5M5 5l2 2M19 5l-2 2"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M17 7l4-4M18 3h3v3"/>',
   all: '<circle cx="12" cy="5" r="2"/><circle cx="19" cy="10" r="2"/><circle cx="16" cy="19" r="2"/><circle cx="8" cy="19" r="2"/><circle cx="5" cy="10" r="2"/>',
 }
 
@@ -183,6 +187,7 @@ export const BADGES: BadgeDef[] = [
   badge('storm-25', 'Penunggang Badai', 'Biarkan petir merobohkan 25 benda', 'silver', 'storm', 25, life((d) => d.stormKnocks)),
   badge('night-300', 'Penjaga Malam', 'Robohkan 300 benda saat malam', 'silver', 'owl', 300, life((d) => d.nightKnocks)),
   badge('weather-all', 'Pengamat Langit', 'Main di kelima cuaca', 'bronze', 'umbrella', WEATHERS.length, life((d) => bits(d.weathers))),
+  badge('training-done', 'Lulus Latihan', 'Lulus semua pelajaran di Ruang Latihan', 'bronze', 'target', LESSONS.length, (c) => c.trainingPassed),
   badge('play-60m', 'Maraton', 'Bermain total 60 menit', 'silver', 'hourglass', 3600, life((d) => Math.floor(d.playS))),
 ]
 
@@ -276,7 +281,7 @@ export function readBadgeContext(s: Pick<Storage, 'getItem'>, life: LifeStats, l
     missionStars[m.id] = { stars: b.stars, total: b.total }
     for (const sec of CHALLENGE_DURATIONS) challengeTop = Math.max(challengeTop, loadChallengeBest(s, m.id, sec))
   }
-  return { life, missionStars, challengeTop }
+  return { life, missionStars, challengeTop, trainingPassed: loadTraining(s).length }
 }
 
 /** Stars over all maps and earned badges, for unlocking colours. */

@@ -1,4 +1,4 @@
-import { CHALLENGE_OFF, FREE_PLAY, type GameMode, isChallengeSeconds } from '../world/challenge'
+import { CHALLENGE_OFF, FREE_PLAY, TRAINING, type GameMode, isChallengeSeconds } from '../world/challenge'
 import { FEATURE_INFO, type Features, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../settings'
 
 /** What Esc does in game: close the menu, skip a running calibration, or open the menu. */
@@ -13,7 +13,7 @@ const AUTOSTART_KEY = 'tebas-jari.autostart'
 /** "Ulangi": the next page load goes straight into a fresh game in `mode`, skipping the title once. */
 export function requestAutostart(s: FlagStore, mode: GameMode = FREE_PLAY): void {
   try {
-    s.setItem(AUTOSTART_KEY, mode.kind === 'timed' ? `timed:${mode.seconds}` : '1')
+    s.setItem(AUTOSTART_KEY, mode.kind === 'timed' ? `timed:${mode.seconds}` : mode.kind === 'training' ? 'training' : '1')
   } catch {
     /* storage unavailable: the reload shows the title instead */
   }
@@ -25,6 +25,7 @@ export function takeAutostart(s: FlagStore): GameMode | null {
     const v = s.getItem(AUTOSTART_KEY)
     if (v === null) return null
     s.removeItem(AUTOSTART_KEY)
+    if (v === 'training') return TRAINING
     const secs = Number(v.startsWith('timed:') ? v.slice(6) : NaN)
     return isChallengeSeconds(secs) ? { kind: 'timed', seconds: secs } : FREE_PLAY
   } catch {
@@ -96,6 +97,8 @@ export interface PauseMenuOptions {
   onResults: () => void
   /** Length of the running timed challenge: no results button, photo mode, tutorial or cinematic. */
   challenge?: number
+  /** Ruang Latihan: no results, photo mode, tutorial or cinematic either. */
+  training?: boolean
 }
 
 /** In-game settings: a gear button (top right) that pauses the game and opens a small menu. */
@@ -134,13 +137,15 @@ export class PauseMenu {
     const vol = Math.round(this.volume * 100)
     const sens = Math.round(this.sensitivity * 100)
     const ch = this.opts.challenge
+    const tr = this.opts.training === true
+    const off = !!ch || tr
     const p = document.createElement('div')
     p.className = 'tj-pause'
     p.innerHTML = `<div class="tj-pause-card" role="dialog" aria-modal="true" aria-labelledby="tj-pause-title">
   <h2 id="tj-pause-title">Jeda</h2>
-  <p class="sub">${ch ? `Tantangan ${ch} detik · waktu ikut berhenti.` : 'Game berhenti sementara.'}</p>
+  <p class="sub">${ch ? `Tantangan ${ch} detik · waktu ikut berhenti.` : tr ? 'Ruang Latihan · berhenti sementara.' : 'Game berhenti sementara.'}</p>
   <button class="tj-btn" data-resume>Lanjutkan</button>
-  ${ch ? '' : '<button class="tj-pause-act tj-pause-results" data-results>Lihat hasil</button>'}
+  ${off ? '' : '<button class="tj-pause-act tj-pause-results" data-results>Lihat hasil</button>'}
   <div class="tj-pause-cols"><div>
   <p class="tj-pause-sec">Pengaturan</p>
   <div class="tj-pause-row"><label for="tj-p-vol">Volume suara <output>${vol}%</output></label>
@@ -150,17 +155,17 @@ export class PauseMenu {
     <p>Lebih tinggi = hentakan tembak kecil sudah terhitung.</p></div>
   <div class="tj-pause-acts">
     <button class="tj-pause-act" data-recal>Kalibrasi ulang</button>
-    <button class="tj-pause-act" data-restart>${ch ? 'Ulangi tantangan' : 'Ulangi kota'}</button>
+    <button class="tj-pause-act" data-restart>${ch ? 'Ulangi tantangan' : tr ? 'Ulangi latihan' : 'Ulangi kota'}</button>
     <button class="tj-pause-act quit" data-quit>Kembali ke Menu Utama</button>
   </div>
   </div><div>
   <p class="tj-pause-sec">Fitur</p>
-  ${FEATURE_INFO.filter((f) => !ch || !CHALLENGE_OFF.includes(f.key)).map(
+  ${FEATURE_INFO.filter((f) => !off || !CHALLENGE_OFF.includes(f.key)).map(
     (f) => `<label class="tj-switch"><input type="checkbox" data-feature="${f.key}"${this.opts.features[f.key] ? ' checked' : ''}><span><b>${f.label}</b><small>${f.note}</small></span></label>`,
   ).join('')}
   ${
-    ch
-      ? '<p class="tj-pause-row"><small class="tj-pause-note">Tutorial, mode foto dan replay sinematik mati selama tantangan.</small></p>'
+    off
+      ? `<p class="tj-pause-row"><small class="tj-pause-note">Tutorial, mode foto dan replay sinematik mati selama ${tr ? 'latihan' : 'tantangan'}.</small></p>`
       : `<div class="tj-pause-acts">
     <button class="tj-pause-act" data-photo${this.opts.features.photoMode ? '' : ' disabled'}>Mode foto (P)</button>
     <button class="tj-pause-act" data-tutorial>Ulangi tutorial</button>
@@ -207,7 +212,7 @@ export class PauseMenu {
       this.close()
       this.opts.onRecalibrate()
     })
-    confirmTwice(p.querySelector('[data-restart]')!, ch ? 'Yakin? Tantangan diulang' : 'Yakin? Kota diulang', () => this.opts.onRestart())
+    confirmTwice(p.querySelector('[data-restart]')!, ch ? 'Yakin? Tantangan diulang' : tr ? 'Yakin? Latihan diulang' : 'Yakin? Kota diulang', () => this.opts.onRestart())
     confirmTwice(p.querySelector('[data-quit]')!, 'Yakin? Klik lagi untuk keluar', () => this.opts.onQuit())
     // Clicking the dimmed backdrop also resumes.
     p.addEventListener('click', (e) => {

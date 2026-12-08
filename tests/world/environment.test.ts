@@ -29,3 +29,13 @@ test('neon map: dark night haze, cool moonlight, stunt roadsters plus flying car
   expect(moved.size).toBe(env.movers.length)
   for (const o of env.movers) expect(o.mesh.parent).toBe(scene)
 })
+
+test('training arena: calm golden sky over the plaza, no traffic, no city', () => {
+  const scene = new THREE.Scene()
+  const env = buildEnvironment('senja', scene, QUALITY.high, () => {}, { arena: true })
+  expect(env.movers).toHaveLength(0)
+  expect(env.objects[0].mesh.userData.kind).toBe('ground')
+  expect(env.objects.slice(1).every((o) => typeof o.mesh.userData.arena === 'string')).toBe(true)
+  expect(env.sun.color.r).toBeGreaterThan(env.sun.color.b)
+  env.update(0.1, new THREE.PerspectiveCamera(), new THREE.Vector3())
+})

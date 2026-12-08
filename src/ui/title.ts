@@ -8,7 +8,7 @@ import { badgeSvg, TIER_NAME } from './badgeArt'
 import { tintHex } from '../fx/tint'
 import { ENERGY_COLORS, HOLE_COLORS, isUnlocked, SKIN_TONES, SLEEVE_COLORS, type Style, type StyleProgress, type Unlock, unlockText } from '../style'
 import type { StylePreview } from './stylePreview'
-import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode } from '../world/challenge'
+import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode, TRAINING } from '../world/challenge'
 
 export type MenuSound = 'move' | 'select' | 'start'
 
@@ -19,6 +19,8 @@ export interface TitleOptions {
   onStart: (mode: GameMode) => void
   /** Best score of a timed challenge on `map` lasting `seconds` (0 if never played). */
   challengeBest: (map: MapId, seconds: number) => number
+  /** Training lessons passed, out of how many. */
+  trainingProgress: () => { passed: number; total: number }
   /** Missions done on `map`, out of how many. */
   missionStars: (map: MapId) => { stars: number; total: number }
   /** Every badge with whether it is earned and how far along it is. */
@@ -98,6 +100,12 @@ const CSS = `
 .tt-act:hover{background:var(--glow)}
 .tt-back{margin-top:6px;padding:10px 18px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:#ddd8f2;font:700 13px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
 .tt-back:hover,.tt-back:focus-visible{background:rgba(255,255,255,.16);outline:none}
+.tt-modes{display:grid;gap:10px;margin-bottom:14px}
+.tt-mode{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 18px;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#fff;text-align:left;font:inherit;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.tt-mode:hover,.tt-mode:focus-visible{outline:none;transform:translateX(4px);border-color:var(--a);box-shadow:0 0 24px -6px var(--glow)}
+.tt-mode b{font:900 italic 22px/1.1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.tt-mode span{color:#aaa4c6;font-size:13px}
+.tt-mode em{font:700 12px system-ui,sans-serif;font-style:normal;color:var(--a)}
 .tt-durs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
 .tt-dur{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 8px 12px;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#fff;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
 .tt-dur b{font:900 italic 40px/1 system-ui,sans-serif}
@@ -233,7 +241,7 @@ const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: te
   </g>
 </svg>`
 
-type Screen = 'main' | 'challenge' | 'maps' | 'collection' | 'options'
+type Screen = 'main' | 'start' | 'challenge' | 'maps' | 'collection' | 'options'
 type ColTab = 'style' | 'badges'
 type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls' | 'credits'
 
@@ -317,7 +325,8 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     panel = document.createElement('section')
     panel.className = 'tt-panel'
     root.appendChild(panel)
-    if (next === 'maps') renderMaps(panel)
+    if (next === 'start') renderStart(panel)
+    else if (next === 'maps') renderMaps(panel)
     else if (next === 'challenge') renderChallenge(panel)
     else if (next === 'collection') renderCollection(panel)
     else renderOptions(panel)
@@ -440,6 +449,24 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       <button class="tt-back">← Kembali</button>`
     p.querySelector('.tt-back')!.addEventListener('click', back)
     p.querySelector<HTMLElement>('.tt-badge')?.focus()
+  }
+
+  const renderStart = (p: HTMLElement) => {
+    const map = MAPS.find((m) => m.id === s.map)!.name
+    const t = opts.trainingProgress()
+    const status = t.passed >= t.total ? `✓ Lulus Latihan · ${t.passed}/${t.total}` : `${t.passed}/${t.total} pelajaran lulus`
+    p.innerHTML = `<h2>Mulai <span>Main</span></h2><p class="tt-lead">Pilih cara bermain.</p>
+      <div class="tt-modes">
+        <button class="tt-mode" data-mode="free"><b>Main Bebas</b><span>Hancurkan ${map} sesukamu, kumpulkan skor dan misi.</span></button>
+        <button class="tt-mode" data-mode="training"><b>Ruang Latihan</b><span>Plaza latihan dengan target yang muncul lagi. Belajar tiap gestur dengan cek jari langsung.</span><em>${status}</em></button>
+      </div>
+      <button class="tt-back">← Kembali</button>`
+    for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-mode')) {
+      b.addEventListener('focus', () => opts.onSound('move'))
+      b.addEventListener('click', () => begin(b.dataset.mode === 'training' ? TRAINING : FREE_PLAY))
+    }
+    p.querySelector('.tt-back')!.addEventListener('click', back)
+    p.querySelector<HTMLButtonElement>('.tt-mode')?.focus()
   }
 
   const renderChallenge = (p: HTMLElement) => {
@@ -632,9 +659,8 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     b.addEventListener('focus', () => opts.onSound('move'))
     b.addEventListener('click', () => {
       firstInteraction()
-      const act = b.dataset.act as 'start' | Screen
-      if (act === 'start') begin(FREE_PLAY)
-      else if (screen === act) back()
+      const act = b.dataset.act as Screen
+      if (screen === act) back()
       else {
         opts.onSound('select')
         open(act)
@@ -648,6 +674,13 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       e.preventDefault()
       opts.onSound('move')
       back()
+      return
+    }
+    if (screen === 'start' && panel && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
+      e.preventDefault()
+      const modes = [...panel.querySelectorAll<HTMLButtonElement>('.tt-mode')]
+      const j = modes.indexOf(document.activeElement as HTMLButtonElement)
+      modes[j < 0 ? 0 : (j + (e.code === 'ArrowDown' ? 1 : -1) + modes.length) % modes.length].focus()
       return
     }
     const i = items.indexOf(document.activeElement as HTMLButtonElement)

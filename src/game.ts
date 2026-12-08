@@ -71,6 +71,9 @@ import { effectiveStyle } from './style'
 import { badgeSvg, TIER_NAME } from './ui/badgeArt'
 import { type KnockSource, loadMissions, type MissionEvent, MissionBook, saveMissions } from './world/missions'
 import { ChallengeClock, formatTimer, type GameMode, loadChallengeBest, runFeatures, saveChallengeBest } from './world/challenge'
+import { LESSONS, type LessonId, loadTraining, saveTraining, TrainingBook } from './world/training'
+import { arenaLayout, arenaTarget, Refill } from './world/arena'
+import { coach } from './tracking/coach'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
 export interface GameMenuHooks {
@@ -120,8 +123,14 @@ export async function startGame(
   // Map: sky, light, city and its traffic (cuttable, kinematic bodies).
   // Weather: a storm's lightning strikes buildings ahead (bonus points), its thunder rolls after.
   let stormLive = false
-  const env = buildEnvironment(settings.map, scene, quality, (m) => physics.follow(m), {
-    weather: settings.weather,
+  // Ruang Latihan: the training plaza under a calm, clear golden-hour sky that stays put.
+  const training = mode.kind === 'training'
+  const playMap = training ? 'senja' : settings.map
+  const weather = training ? 'clear' : settings.weather
+  const env = buildEnvironment(playMap, scene, quality, (m) => physics.follow(m), {
+    weather,
+    timeFlows: !training,
+    arena: training,
     hooks: {
       pickStrike: (cam) => {
         if (!stormLive) return null
@@ -141,7 +150,7 @@ export async function startGame(
       world.pieces.add(o.mesh, frameT)
     },
   })
-  sound?.startRain(WEATHER_LOOK[settings.weather].rain)
+  sound?.startRain(WEATHER_LOOK[weather].rain)
   const shadows = new SunShadow(env.sun, env.sunDir, () => (renderer.shadowMap.needsUpdate = true))
   let lightVersion = env.atmosphere.lightVersion
   /** Time (s) of the frame being run, for things that happen inside env.update. */
@@ -239,7 +248,7 @@ export async function startGame(
   const bladeAt = new THREE.Vector3()
   const tipB = new THREE.Vector3()
   const keys = bindKeys(window)
-  overlay.setTheme(settings.map)
+  overlay.setTheme(playMap)
   overlay.showHelp()
   // Skills (1 slice, 2 gun, 3 black hole, 4 lift, 5 push); each counts its own successful uses for the hints.
   let skill: SkillId = 'slice'
@@ -335,8 +344,13 @@ export async function startGame(
   const features = runFeatures(settings.features, mode)
   const clock = mode.kind === 'timed' ? new ChallengeClock(mode.seconds) : null
   /** Best score for this map (and, in a challenge, this duration). */
-  const loadRunBest = () => (mode.kind === 'timed' ? loadChallengeBest(store, settings.map, mode.seconds) : loadBest(store, settings.map))
-  const saveRunBest = (v: number) => (mode.kind === 'timed' ? saveChallengeBest(store, settings.map, mode.seconds, v) : saveBest(store, settings.map, v))
+  // Nothing from the training room counts toward records, missions or lifetime stats.
+  const loadRunBest = () => (training ? 0 : mode.kind === 'timed' ? loadChallengeBest(store, settings.map, mode.seconds) : loadBest(store, settings.map))
+  const saveRunBest = (v: number) => {
+    if (training) return
+    if (mode.kind === 'timed') saveChallengeBest(store, settings.map, mode.seconds, v)
+    else saveBest(store, settings.map, v)
+  }
   /** Stop time and sound, and drop anything half-done so it cannot fire the moment play resumes. */
   const freeze = () => {
     sound?.setPaused(true)
@@ -373,7 +387,7 @@ export async function startGame(
     }
     nextBadgeCheck = 0
     checkBadges(performance.now() / 1000)
-    saveLife(store, life)
+    if (!training) saveLife(store, life)
     results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds, missions: missions ? { finished: missionsFinished, stars: missions.stars, total: missions.total } : undefined })
   }
   const menu = new PauseMenu(overlay.addToHud, {
@@ -381,6 +395,7 @@ export async function startGame(
     sensitivity: settings.sensitivity,
     features,
     challenge: clock?.seconds,
+    training,
     onOpen: () => {
       paused = true
       freeze()
@@ -560,7 +575,7 @@ export async function startGame(
   const showMissions = () => missions && overlay.setMissions(missions.active, missions.stars, missions.total)
   // Badges: lifetime totals (every mode) checked every couple of seconds.
   const life = new LifeStats(loadLife(store))
-  life.playedWeather(settings.weather)
+  if (!training) life.playedWeather(settings.weather)
   const badges = new BadgeBook(loadBadges(store))
   let nextBadgeCheck = 0
   function checkBadges(t: number): void {
@@ -571,10 +586,10 @@ export async function startGame(
       sound?.ready()
     }
     if (badges.dirty) saveBadges(store, badges)
-    if (life.dirty) saveLife(store, life)
+    if (life.dirty && !training) saveLife(store, life)
   }
   function mission(e: MissionEvent): void {
-    life.feed(e)
+    if (!training) life.feed(e)
     if (!missions) return
     const done = missions.feed(e)
     if (done.length === 0) return
@@ -608,7 +623,41 @@ export async function startGame(
   }
   const showTut = () => overlay.showTutorial(tutorial?.current ?? null, tutorial?.index ?? 0, TUTORIAL_STEPS.length, skipTut)
   showTut()
+  // Ruang Latihan: one lesson per skill (and Lluvia Astral), counted from the same events as the tutorial.
+  const lessons = training ? new TrainingBook(loadTraining(store)) : null
+  /** Lesson the coach panel follows: the selected skill, or Lluvia Astral while two hands are up. */
+  let lessonId: LessonId = 'slice'
+  let nextCoach = 0
+  const lessonEvent = (ev: string) => {
+    const got = lessons?.feed(ev)
+    if (!lessons || !got) return
+    nextCoach = 0
+    if (!got.passed) return
+    const l = LESSONS.find((x) => x.id === got.id)!
+    saveTraining(store, lessons)
+    sound?.ready()
+    overlay.flashScreen(0.3)
+    if (lessons.allPassed) {
+      overlay.showBanner('★ Lulus Latihan! Semua gestur sudah dikuasai', undefined, 3600)
+      nextBadgeCheck = 0
+    } else overlay.showBanner(`✓ Pelajaran lulus: ${l.title}`, undefined, 2600)
+  }
+  function showTraining(t: number, main: Landmark[] | null): void {
+    if (!lessons || t < nextCoach) return
+    nextCoach = t + 0.12
+    lessonId = tracker.all.length >= 2 ? 'astral' : skill
+    const hands = lessonId === 'astral' ? tracker.all.map((h) => h.landmarks) : main ? [main] : []
+    const c = coach(lessonId, hands, thresholds)
+    overlay.setTraining({
+      lessons: LESSONS.map((l) => ({ id: l.id, title: l.title, count: lessons.count(l.id), goal: l.goal, passed: lessons.isPassed(l.id), current: l.id === lessonId })),
+      text: LESSONS.find((l) => l.id === lessonId)!.text,
+      checks: c.checks,
+      hint: c.hint,
+      ready: c.ready,
+    })
+  }
   const tutEvent = (ev: TutorialEvent) => {
+    lessonEvent(ev)
     const step = tutorial?.current
     if (!tutorial || !step || !tutorial.feed(ev)) return
     overlay.showTutorial(step, tutorial.index - 1, TUTORIAL_STEPS.length, skipTut, true)
@@ -626,7 +675,7 @@ export async function startGame(
   // Background music for the map, busier as the action heats up.
   const music = sound ? new MusicPlayer(...sound.musicOutput()) : null
   music?.setEnabled(features.music)
-  music?.play(SONGS[settings.map])
+  music?.play(SONGS[playMap])
 
   // Cinematic: a big collapse slows time and swings the view aside for a moment.
   const cine = new Cinematic()
@@ -851,12 +900,41 @@ export async function startGame(
 
   // Lluvia Astral (the ultimate): a meter filled by points, cast with both palms open; meteors rain on the city ahead.
   const astral = new AstralMeter()
+  if (training) astral.add(Infinity)
+  // Training targets: each slot of the plaza gets a fresh target a few seconds after its own falls.
+  const arenaSlots = training ? arenaLayout() : null
+  const slotTargets = training ? env.objects.filter((o) => typeof o.mesh.userData.arena === 'string') : []
+  const refill = new Refill(slotTargets.length)
+  function refillArena(t: number): void {
+    if (!arenaSlots) return
+    const standing = slotTargets.map((o) => !o.dynamic && o.mesh.parent !== null && world.objects.includes(o))
+    let added = false
+    for (const i of refill.update(t, standing)) {
+      const slot = arenaSlots[i]
+      // Never drop a target onto the player.
+      if (Math.hypot(slot.x - mover.x, slot.z - mover.z) < 3) continue
+      const o = arenaTarget(slot)
+      scene.add(o.mesh)
+      physics.addStatic(o.mesh)
+      world.objects.push(o)
+      slotTargets[i] = o
+      dust.spawn(o.mesh.position.clone(), 8, 2.5)
+      added = true
+    }
+    if (added) {
+      obstacles = obstacleBoxes(world.objects)
+      shadowDirty = true
+    }
+  }
   const twoPalms = new TwoPalms()
   const meteors = new AstralFx(scene)
   /** Play time (s) that stops while paused, so meteors do not all land at once after the pause menu. */
   let playT = 0
   function lluviaAstral(t: number): void {
     if (!astral.spend()) return
+    // The training room keeps the meter full so the cast can be practised again and again.
+    if (training) astral.add(Infinity)
+    lessonEvent('astral')
     castSpell('astral', t)
     const fwd = camera.getWorldDirection(new THREE.Vector3())
     const plan = planMeteors(camera.position, fwd, Math.random)
@@ -1136,10 +1214,13 @@ export async function startGame(
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
       const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && !blocked ? ('ready' as const) : undefined
-      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralHint, handsSeen: tracker.all.length }))
+      // The training room keeps the meter full: its reminder would drown the skill hints, so it waits for two hands.
+      const astralShown = training && tracker.all.length < 2 && twoPalms.progress === 0 ? undefined : astralHint
+      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralShown, handsSeen: tracker.all.length }))
       overlay.setAstral(astral.fill, astral.ready, twoPalms.progress)
       overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole, playHand }))
       overlay.drawHand(result, signActive, playHand)
+      showTraining(t, result && acceptsHand(result.handedness, playHand) ? smoothed : null)
     }
 
     prof.mark('tracking')
@@ -1305,7 +1386,7 @@ export async function startGame(
       if (missions?.dirty) saveMissions(store, missions)
       showMissions()
       checkBadges(t)
-      if (m.milestone !== null) {
+      if (m.milestone !== null && !training) {
         overlay.showBanner(MILESTONE_TEXT[m.milestone], undefined, 2600)
         overlay.flashScreen(0.4)
         sound?.ready()
@@ -1315,7 +1396,8 @@ export async function startGame(
         saveRunBest(score)
       }
       overlay.setScore(ratio, score, best)
-      if (!clock && !resultsShown && ratio >= RESULTS_AT) {
+      if (arenaSlots) refillArena(t)
+      if (!clock && !training && !resultsShown && ratio >= RESULTS_AT) {
         resultsShown = true
         showResults(true)
       }
