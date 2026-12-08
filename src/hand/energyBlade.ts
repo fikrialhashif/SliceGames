@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { energyTint } from '../fx/palette'
 import type { TrailPoint } from '../ui/bladeTrail'
 
 /** What the blade should look like now: screen angle (rad, 0 = right), brightness 0..1, length (m). */
@@ -65,9 +66,9 @@ export class EnergyBlade {
     const common = { transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }
     // Wide translucent golden aura, a saturated orange halo (both keep their
     // colour against a bright sky) and a crisp white edge that blooms.
-    this.aura = new THREE.MeshBasicMaterial({ ...common, color: 0xffb040 })
-    this.glow = new THREE.MeshBasicMaterial({ ...common, color: 0xff8a1f })
-    this.core = new THREE.MeshBasicMaterial({ ...common, color: 0xfffbee })
+    this.aura = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ ...common, color: 0xffb040 }))
+    this.glow = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ ...common, color: 0xff8a1f }))
+    this.core = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ ...common, color: 0xfffbee }))
     const aura = new THREE.Mesh(crescent(0.11, 0.05), this.aura)
     const glow = new THREE.Mesh(crescent(0.05, 0.05), this.glow)
     const core = new THREE.Mesh(crescent(0.018, 0.05), this.core)

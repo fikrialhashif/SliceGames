@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { holeTint } from '../fx/palette'
 import { CORE_RADIUS, PULL_RADIUS } from './blackhole'
 
 /** Seconds the hole takes to open, to cave in on collapse, and for the blast to fade. */
@@ -120,15 +121,24 @@ void main() {
   gl_FragColor = vec4(mix(vec3(0.45, 0.12, 1.0), vec3(1.0, 0.85, 1.0), f) * f * uOpacity * 1.5, 1.0);
 }`
 
+/** Dark rocks in the disk, lit faintly from within in the hole's colour. */
+function rockMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0x2e2636, roughness: 0.95, flatShading: true, emissive: 0x2a0a48, emissiveIntensity: 0.6 })
+  holeTint.track(m.emissive)
+  return m
+}
+
 type Uniforms = { uTime: { value: number }; uOpacity: { value: number } } & Record<string, { value: number }>
 
 function shader(vs: string, fs: string, extra: Record<string, number>, additive: boolean, depthTest = true): THREE.ShaderMaterial {
   const uniforms: Uniforms = { uTime: { value: 0 }, uOpacity: { value: 1 } }
   for (const [k, v] of Object.entries(extra)) uniforms[k] = { value: v }
+  // Every hole shader ends recoloured by the chosen Vacío colour.
+  const tinted = fs.replace('void main()', 'uniform mat3 uTint;\nvoid main()').replace(/\}\s*$/, '  gl_FragColor.rgb = max(uTint * gl_FragColor.rgb, vec3(0.0));\n}')
   return new THREE.ShaderMaterial({
-    uniforms,
+    uniforms: { ...uniforms, uTint: holeTint.uniform },
     vertexShader: vs,
-    fragmentShader: fs,
+    fragmentShader: tinted,
     transparent: true,
     depthWrite: false,
     depthTest,
@@ -230,7 +240,7 @@ export class BlackholeFx {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage))
     this.lines = new THREE.LineSegments(
       geo,
-      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+      holeTint.patch(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })),
     )
     this.lines.frustumCulled = false
     this.lines.renderOrder = 31
@@ -239,14 +249,14 @@ export class BlackholeFx {
     arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARCS * ARC_SEGS * 6), 3).setUsage(THREE.DynamicDrawUsage))
     this.arcs = new THREE.LineSegments(
       arcGeo,
-      new THREE.LineBasicMaterial({ color: new THREE.Color(1.6, 0.9, 2.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+      holeTint.trackMaterial(new THREE.LineBasicMaterial({ color: new THREE.Color(1.6, 0.9, 2.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })),
     )
     this.arcs.frustumCulled = false
     this.arcs.renderOrder = 33
     for (let i = 0; i < ARCS; i++) this.arcList.push({ dir: new THREE.Vector3(), ttl: 0, on: false })
     this.rocks = new THREE.InstancedMesh(
       new THREE.DodecahedronGeometry(1, 0),
-      new THREE.MeshStandardMaterial({ color: 0x2e2636, roughness: 0.95, flatShading: true, emissive: 0x2a0a48, emissiveIntensity: 0.6 }),
+      rockMaterial(),
       ROCKS,
     )
     this.rocks.frustumCulled = false
@@ -275,6 +285,7 @@ export class BlackholeFx {
 
     // Always in the scene (intensity 0 when idle): adding a light later recompiles every lit material.
     this.light = new THREE.PointLight(0xa64dff, 0, 110, 1.6)
+    holeTint.track(this.light.color)
     scene.add(this.group, this.seed, this.blast, this.light)
   }
 

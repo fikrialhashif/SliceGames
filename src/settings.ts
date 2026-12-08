@@ -1,3 +1,4 @@
+import { DEFAULT_STYLE, parseStyle, type Style } from './style'
 /** Player options chosen on the title screen; saved in localStorage. */
 
 export type Quality = 'low' | 'medium' | 'high'
@@ -43,10 +44,12 @@ export interface Settings {
   sensitivity: number
   map: MapId
   features: Features
+  /** Colours of the energy, sleeve, skin and Vacío (see style.ts). */
+  style: Style
 }
 
 export const SETTINGS_KEY = 'tebas-jari.settings'
-export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right' }
+export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE }
 export const SENSITIVITY_MIN = 0.5
 export const SENSITIVITY_MAX = 2
 
@@ -99,6 +102,7 @@ export function parseSettings(raw: string | null): Settings {
     features: parseFeatures(o.features),
     autoQuality: typeof o.autoQuality === 'boolean' ? o.autoQuality : d.autoQuality,
     hand: o.hand === 'left' || o.hand === 'right' ? o.hand : d.hand,
+    style: parseStyle(o.style),
   }
 }
 
@@ -115,7 +119,7 @@ export function loadSettings(storage: Storage): Settings {
   try {
     return parseSettings(storage.getItem(SETTINGS_KEY))
   } catch {
-    return { ...DEFAULT_SETTINGS, features: { ...DEFAULT_FEATURES } }
+    return { ...DEFAULT_SETTINGS, features: { ...DEFAULT_FEATURES }, style: { ...DEFAULT_STYLE } }
   }
 }
 

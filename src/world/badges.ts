@@ -249,3 +249,10 @@ export function readBadgeContext(s: Pick<Storage, 'getItem'>, life: LifeStats, l
   }
   return { life, missionStars, challengeTop }
 }
+
+/** Stars over all maps and earned badges, for unlocking colours. */
+export function readStyleProgress(s: Pick<Storage, 'getItem'>): { stars: number; badges: Set<string> } {
+  let stars = 0
+  for (const m of MAPS) stars += new MissionBook(m.id, loadMissions(s, m.id)).stars
+  return { stars, badges: new Set(loadBadges(s)) }
+}

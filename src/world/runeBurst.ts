@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { energyTint } from '../fx/palette'
 import { mulberry32 } from './city'
 
 /** Seconds a rune burst stays on screen. */
@@ -115,8 +116,8 @@ export function runeGlyphs(seed: number, n: number): Glyph[] {
 
 type Spark = { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: number; size: number; age: number; life: number; color: THREE.Color }
 
-const SPARK_DARK = new THREE.Color(0xffa22a)
-const SPARK_LIGHT = new THREE.Color(0xfff4d8)
+const SPARK_DARK = energyTint.track(new THREE.Color(0xffa22a))
+const SPARK_LIGHT = energyTint.track(new THREE.Color(0xfff4d8))
 
 /** Glowing golden shards flung outward from a rune, in the plane of `q` (its local x/y). */
 export class RuneSparks {
@@ -223,7 +224,7 @@ export class RuneBursts {
     const plane = new THREE.PlaneGeometry(2, 2)
     const ring = new THREE.RingGeometry(0.94, 1, 64)
     const common = { transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }
-    const mat = (color: number, map?: THREE.Texture) => new THREE.MeshBasicMaterial({ ...common, color, map: map ?? null })
+    const mat = (color: number, map?: THREE.Texture) => energyTint.patch(new THREE.MeshBasicMaterial({ ...common, color, map: map ?? null }))
     for (let i = 0; i < max; i++) {
       const layers: Layers = {
         aura: new THREE.Mesh(plane, mat(AURA_TINT, tex.aura)),

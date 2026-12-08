@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { energyTint } from '../fx/palette'
 
 const MAX_SPARKS = 600
 const MAX_PUFFS = 160
@@ -8,13 +9,13 @@ const GRAVITY = 14
 const DECAL_LIFE = 10
 const DECAL_COOL_S = 1.2
 
-const HOT = new THREE.Color(4, 2.6, 1.2)
-const EMBER = new THREE.Color(1.4, 0.35, 0.05)
-const FIRE = new THREE.Color(5, 2.8, 1)
-const FIRE_END = new THREE.Color(1.2, 0.3, 0.05)
+const HOT = energyTint.track(new THREE.Color(4, 2.6, 1.2))
+const EMBER = energyTint.track(new THREE.Color(1.4, 0.35, 0.05))
+const FIRE = energyTint.track(new THREE.Color(5, 2.8, 1))
+const FIRE_END = energyTint.track(new THREE.Color(1.2, 0.3, 0.05))
 const SMOKE = new THREE.Color(0.035, 0.032, 0.03)
-const RING = new THREE.Color(3, 1.8, 0.7)
-const SCORCH_HOT = new THREE.Color(3, 1.1, 0.25)
+const RING = energyTint.track(new THREE.Color(3, 1.8, 0.7))
+const SCORCH_HOT = energyTint.track(new THREE.Color(3, 1.1, 0.25))
 const SCORCH = new THREE.Color(0.07, 0.06, 0.06)
 
 const m4 = new THREE.Matrix4()
@@ -98,13 +99,13 @@ export class GunFx {
     scene.add(this.sparkMesh, this.puffMesh)
 
     this.charge = new THREE.Group()
-    this.chargeCore = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.2) }))
+    this.chargeCore = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.2) })))
     this.chargeHalo = new THREE.Mesh(
       new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.35, depthWrite: false }),
+      energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.35, depthWrite: false })),
     )
     this.charge.add(this.chargeCore, this.chargeHalo)
-    const orbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.6, 0.5) })
+    const orbMat = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.6, 0.5) }))
     for (let i = 0; i < 4; i++) {
       const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.006, 0), orbMat)
       this.orbiters.push(o)
@@ -283,6 +284,7 @@ export class GunFx {
         new THREE.RingGeometry(0.78, 1, 40),
         new THREE.MeshBasicMaterial({ color: RING, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
       )
+    ;(mesh.material as THREE.MeshBasicMaterial).color.copy(RING)
     mesh.position.copy(at)
     if (face === 'camera' && camera) mesh.quaternion.copy(camera.quaternion)
     else mesh.lookAt(at.clone().add(normal))

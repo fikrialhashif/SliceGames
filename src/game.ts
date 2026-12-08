@@ -61,7 +61,9 @@ import { MusicPlayer, SONGS } from './audio/music'
 import { PhotoBar, photoFileName } from './ui/photoMode'
 import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type TutorialEvent } from './ui/tutorial'
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
-import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, saveBadges, saveLife } from './world/badges'
+import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress, saveBadges, saveLife } from './world/badges'
+import { applyStyle, styleCycles } from './fx/applyStyle'
+import { effectiveStyle } from './style'
 import { badgeSvg, TIER_NAME } from './ui/badgeArt'
 import { type KnockSource, loadMissions, type MissionEvent, MissionBook, saveMissions } from './world/missions'
 import { ChallengeClock, formatTimer, type GameMode, loadChallengeBest, runFeatures, saveChallengeBest } from './world/challenge'
@@ -173,6 +175,18 @@ export async function startGame(
   const playHand = settings.hand
   hand.mirrored = playHand === 'left'
   scene.add(hand.group)
+  /** Saved progress (best scores, missions, badges, unlocked colours). */
+  const store: Pick<Storage, 'getItem' | 'setItem'> = (() => {
+    try {
+      return localStorage
+    } catch {
+      return { getItem: () => null, setItem: () => {} }
+    }
+  })()
+  // Gaya: energy, sleeve, skin and Vacío colours (anything still locked plays as the default).
+  const style = effectiveStyle(settings.style, readStyleProgress(store))
+  applyStyle(style, hand)
+  const rainbow = styleCycles(style)
   // Realistic textured hand; the procedural hand stands in until it has loaded (or if it fails).
   loadRiggedHand(`${import.meta.env.BASE_URL}models/hand/`)
     .then((m) =>
@@ -478,13 +492,6 @@ export async function startGame(
   shadows.enabled = quality.shadows
 
   // Score: how much of the city is gone, and points for everything destroyed (combos multiply).
-  const store: Pick<Storage, 'getItem' | 'setItem'> = (() => {
-    try {
-      return localStorage
-    } catch {
-      return { getItem: () => null, setItem: () => {} }
-    }
-  })()
   const meter = new DestructionMeter(standingVolume(world.objects))
   const combo = new ComboCounter()
   const MILESTONE_TEXT: Record<number, string> = {
@@ -761,6 +768,7 @@ export async function startGame(
     const t = now / 1000
     runStats.tick(dt)
     life.tick(dt)
+    if (rainbow) applyStyle(style, null, t)
     let cutThisFrame = false
     // Timed challenge: 3-2-1, then the clock runs (held while calibrating); time up ends the run.
     if (clock && !calibrator) {

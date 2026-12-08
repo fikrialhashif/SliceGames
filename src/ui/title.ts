@@ -4,6 +4,9 @@ import { HAND_CREDIT } from '../hand/riggedHand'
 import { HOLE_CHARGE_S } from '../tracking/palm'
 import type { BadgeView } from '../world/badges'
 import { badgeSvg, TIER_NAME } from './badgeArt'
+import { tintHex } from '../fx/tint'
+import { ENERGY_COLORS, HOLE_COLORS, isUnlocked, SKIN_TONES, SLEEVE_COLORS, type Style, type StyleProgress, type Unlock, unlockText } from '../style'
+import type { StylePreview } from './stylePreview'
 import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode } from '../world/challenge'
 
 export type MenuSound = 'move' | 'select' | 'start'
@@ -19,6 +22,8 @@ export interface TitleOptions {
   missionStars: (map: MapId) => { stars: number; total: number }
   /** Every badge with whether it is earned and how far along it is. */
   badges: () => BadgeView[]
+  /** Stars and badges, for which colours are open. */
+  styleProgress: () => StyleProgress
   /** forget the saved hand calibration so the game asks again */
   onRecalibrate: () => void
   onSound: (kind: MenuSound) => void
@@ -90,6 +95,18 @@ const CSS = `
 .tt-dur:hover,.tt-dur:focus-visible{transform:translateY(-3px);border-color:var(--a);box-shadow:0 0 28px -6px var(--a);outline:none}
 .tt-rules{margin:0 0 16px;padding:0 0 0 18px;color:#cfc9e6;font-size:13.5px}
 .tt-rules li{margin:0 0 4px}
+.tt-style-view{height:170px;margin:0 0 12px;border-radius:12px;background:radial-gradient(ellipse at 60% 60%,rgba(255,255,255,.08),rgba(0,0,0,.25));border:1px solid rgba(255,255,255,.08);overflow:hidden}
+.tt-style-canvas{display:block;width:100%;height:100%}
+.tt-style-row{margin:0 0 12px}
+.tt-style-row label{display:flex;gap:10px;align-items:baseline;margin-bottom:6px;font-weight:700;font-size:14px}
+.tt-style-row output{color:var(--a);font-weight:650;font-size:13px}
+.tt-style-row output.locked{color:#aaa4c6}
+.tt-sw{display:flex;flex-wrap:wrap;gap:8px}
+.tt-sw button{position:relative;width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.18);background:var(--sw);cursor:pointer;transition:transform .12s,border-color .12s;outline:none}
+.tt-sw button:hover,.tt-sw button:focus-visible{transform:scale(1.12);border-color:#fff}
+.tt-sw button.on{border-color:#fff;box-shadow:0 0 0 3px var(--a),0 0 16px var(--a)}
+.tt-sw button.locked{filter:grayscale(.75) brightness(.5);cursor:not-allowed}
+.tt-sw button.locked::after{content:'';position:absolute;inset:0;margin:auto;width:12px;height:12px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E")}
 .tt-panel.wide{width:min(600px,calc(100vw - 32px))}
 .tt-badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
 .tt-badge{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);text-align:center;outline:none}
@@ -198,7 +215,7 @@ const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: te
   </g>
 </svg>`
 
-type Screen = 'main' | 'challenge' | 'maps' | 'badges' | 'options'
+type Screen = 'main' | 'challenge' | 'maps' | 'style' | 'badges' | 'options'
 type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls'
 
 let styled = false
@@ -225,8 +242,9 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         <button class="tt-item" data-act="start"><small>01</small>Mulai</button>
         <button class="tt-item" data-act="challenge"><small>02</small>Tantangan Waktu</button>
         <button class="tt-item" data-act="maps"><small>03</small>Pilih Map</button>
-        <button class="tt-item" data-act="badges"><small>04</small>Lencana</button>
-        <button class="tt-item" data-act="options"><small>05</small>Opsi</button>
+        <button class="tt-item" data-act="style"><small>04</small>Gaya</button>
+        <button class="tt-item" data-act="badges"><small>05</small>Lencana</button>
+        <button class="tt-item" data-act="options"><small>06</small>Opsi</button>
       </nav>
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
@@ -260,7 +278,9 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   }
   root.addEventListener('pointerdown', firstInteraction)
 
+  let preview: StylePreview | null = null
   const back = () => {
+    preview?.stop()
     panel?.remove()
     panel = null
     screen = 'main'
@@ -269,6 +289,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   }
 
   const open = (next: Screen) => {
+    preview?.stop()
     panel?.remove()
     screen = next
     items.forEach((b) => b.classList.toggle('on', b.dataset.act === next))
@@ -278,6 +299,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     if (next === 'maps') renderMaps(panel)
     else if (next === 'challenge') renderChallenge(panel)
     else if (next === 'badges') renderBadges(panel)
+    else if (next === 'style') renderStyle(panel)
     else renderOptions(panel)
   }
 
@@ -286,6 +308,75 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     started = true
     opts.onSound('start')
     opts.onStart(mode)
+  }
+
+  const renderStyle = (p: HTMLElement) => {
+    p.classList.add('wide')
+    const prog = opts.styleProgress()
+    type Item = { id: string; name: string; unlock: Unlock; css: string }
+    const rows: { key: keyof Style; label: string; items: Item[] }[] = [
+      {
+        key: 'energy',
+        label: 'Energi mantra',
+        items: ENERGY_COLORS.map((c) => ({ ...c, css: c.cycle ? 'conic-gradient(#ff5a5a,#ffd25a,#5aff8a,#5ad2ff,#a05aff,#ff5ad2,#ff5a5a)' : tintHex(0xff8a1f, c.shift, c.sat) })),
+      },
+      { key: 'sleeve', label: 'Lengan baju', items: SLEEVE_COLORS.map((c) => ({ ...c, css: `#${c.hex.toString(16).padStart(6, '0')}` })) },
+      { key: 'skin', label: 'Warna kulit', items: SKIN_TONES.map((c) => ({ ...c, css: skinCss(c.hex) })) },
+      { key: 'hole', label: 'Vacío Eterno', items: HOLE_COLORS.map((c) => ({ ...c, css: `radial-gradient(circle,#000 34%,${tintHex(0xa64dff, c.shift, c.sat)} 38%,${tintHex(0x5a1fa8, c.shift, c.sat)} 100%)` })) },
+    ]
+    p.innerHTML = `<h2>Gaya <span>Warna</span></h2><p class="tt-lead">Pilihan langsung terlihat di pratinjau dan dipakai di semua map.</p>
+      <div class="tt-style-view"></div>
+      ${rows
+        .map(
+          (r) => `<div class="tt-style-row" data-key="${r.key}"><label>${r.label} <output></output></label><div class="tt-sw">${r.items
+            .map((it) => {
+              const open = isUnlocked(it.unlock, prog)
+              return `<button class="${s.style[r.key] === it.id ? 'on' : ''}${open ? '' : ' locked'}" data-id="${it.id}" style="--sw:${it.css}" aria-label="${it.name}${open ? '' : ` (terkunci: ${unlockText(it.unlock)})`}" title="${it.name}${open ? '' : ` — ${unlockText(it.unlock)}`}"${open ? '' : ' aria-disabled="true"'}></button>`
+            })
+            .join('')}</div></div>`,
+        )
+        .join('')}
+      <button class="tt-back">← Kembali</button>`
+    const status = (row: HTMLElement, it: Item) => {
+      const out = row.querySelector('output')!
+      out.textContent = isUnlocked(it.unlock, prog) ? it.name : `${it.name} · 🔒 ${unlockText(it.unlock)}`
+      out.classList.toggle('locked', !isUnlocked(it.unlock, prog))
+    }
+    for (const r of rows) {
+      const row = p.querySelector<HTMLElement>(`.tt-style-row[data-key=${r.key}]`)!
+      const chosen = () => r.items.find((i) => i.id === s.style[r.key]) ?? r.items[0]
+      status(row, chosen())
+      for (const b of row.querySelectorAll<HTMLButtonElement>('button')) {
+        const it = r.items.find((i) => i.id === b.dataset.id)!
+        b.addEventListener('mouseenter', () => status(row, it))
+        b.addEventListener('focus', () => status(row, it))
+        b.addEventListener('mouseleave', () => status(row, chosen()))
+        b.addEventListener('blur', () => status(row, chosen()))
+        b.addEventListener('click', () => {
+          if (!isUnlocked(it.unlock, prog)) {
+            opts.onSound('move')
+            return
+          }
+          s.style = { ...s.style, [r.key]: it.id }
+          row.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b))
+          opts.onSound('select')
+          preview?.setStyle(s.style)
+          changed()
+        })
+      }
+    }
+    p.querySelector('.tt-back')!.addEventListener('click', back)
+    p.querySelector<HTMLButtonElement>('.tt-sw button.on')?.focus()
+    const view = p.querySelector<HTMLElement>('.tt-style-view')!
+    import('./stylePreview')
+      .then(({ StylePreview }) => {
+        if (panel !== p) return
+        preview ??= new StylePreview(s.style)
+        preview.setStyle(s.style)
+        view.appendChild(preview.canvas)
+        preview.start()
+      })
+      .catch((e) => console.warn('Pratinjau gaya tidak tersedia:', e))
   }
 
   const renderBadges = (p: HTMLElement) => {
@@ -508,6 +599,8 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     close: () =>
       new Promise<void>((resolve) => {
         removeEventListener('keydown', onKey)
+        preview?.dispose()
+        preview = null
         root.classList.add('out')
         setTimeout(() => {
           root.remove()
@@ -515,6 +608,13 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         }, 600)
       }),
   }
+}
+
+/** The default skin colour as it looks under a tone (sRGB multiply, for the swatch). */
+function skinCss(tone: number): string {
+  const base = 0xeab89a
+  const ch = (v: number, sh: number) => Math.round((((v >> sh) & 255) * ((tone >> sh) & 255)) / 255)
+  return `rgb(${ch(base, 16)},${ch(base, 8)},${ch(base, 0)})`
 }
 
 function starChip(m: { stars: number; total: number }): string {

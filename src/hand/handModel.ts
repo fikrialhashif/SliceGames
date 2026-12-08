@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { energyTint } from '../fx/palette'
 import { mirrorLandmarks } from '../tracking/playHand'
 import { CAMERA_ASPECT, HAND_DISTANCE, HAND_SIZE } from '../config'
 import type { Landmark, Vec2 } from '../types'
@@ -13,6 +14,8 @@ const SKIN = 0xeab89a
 const SKIN_SHEEN = 0xff9a80
 const NAIL = 0xf0b9a8
 const GLOW_INTENSITY = 2
+/** Fingertip glow colour (linear RGB), recoloured with the energy colour. */
+const TIP_GLOW = { value: energyTint.track(new THREE.Color(1, 0.75, 0.25)) }
 
 /** Player's right shoulder in camera space (m): right, below and just behind the eye. */
 const SHOULDER = new THREE.Vector3(0.22, -0.32, 0.08)
@@ -46,6 +49,7 @@ function addPalmTone(mat: THREE.MeshPhysicalMaterial, palmDir: THREE.Vector3, gl
     shader.uniforms.uBackTint = { value: BACK_TINT }
     if (glow) {
       shader.uniforms.uGlow = glow
+      shader.uniforms.uGlowColor = TIP_GLOW
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGlow = glow;')
@@ -53,7 +57,7 @@ function addPalmTone(mat: THREE.MeshPhysicalMaterial, palmDir: THREE.Vector3, gl
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec3 uPalmDir;\nuniform vec3 uPalmTint;\nuniform vec3 uBackTint;' + (glow ? '\nuniform float uGlow;\nvarying float vGlow;' : ''),
+        '#include <common>\nuniform vec3 uPalmDir;\nuniform vec3 uPalmTint;\nuniform vec3 uBackTint;' + (glow ? '\nuniform float uGlow;\nuniform vec3 uGlowColor;\nvarying float vGlow;' : ''),
       )
       .replace(
         '#include <map_fragment>',
@@ -70,7 +74,7 @@ function addPalmTone(mat: THREE.MeshPhysicalMaterial, palmDir: THREE.Vector3, gl
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(uBackTint, uPalmTint, palmK);')
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>' + (glow ? '\n  totalEmissiveRadiance += vec3(1.0, 0.75, 0.25) * uGlow * vGlow;' : ''),
+        '#include <emissivemap_fragment>' + (glow ? '\n  totalEmissiveRadiance += uGlowColor * uGlow * vGlow;' : ''),
       )
   }
   mat.customProgramCacheKey = () => (glow ? 'hand-skin-glow' : 'hand-skin')
@@ -80,12 +84,13 @@ function addPalmTone(mat: THREE.MeshPhysicalMaterial, palmDir: THREE.Vector3, gl
 function addTipGlow(mat: THREE.MeshPhysicalMaterial, glow: THREE.IUniform<number>): void {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGlow = glow
+    shader.uniforms.uGlowColor = TIP_GLOW
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGlow = glow;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uGlow;\nvarying float vGlow;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.75, 0.25) * uGlow * vGlow;')
+      .replace('#include <common>', '#include <common>\nuniform float uGlow;\nuniform vec3 uGlowColor;\nvarying float vGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uGlowColor * uGlow * vGlow;')
   }
   mat.customProgramCacheKey = () => 'hand-model-glow'
 }
@@ -283,6 +288,10 @@ export class HandModel {
   readonly palmDir = new THREE.Vector3(0, 0, 1)
   /** Fingertip glow strength (shader uniform): on while the sign is held. */
   readonly glowLevel: THREE.IUniform<number> = { value: 0 }
+  private readonly cloth: THREE.MeshPhysicalMaterial
+  /** Multiplies the skin colour (white = as modelled). */
+  private skinTone = new THREE.Color(0xffffff)
+  private rigged = false
   private readonly joints: THREE.Object3D[] = []
   private readonly local = Array.from({ length: 21 }, () => new THREE.Vector3())
   private bind = buildHandSkin()
@@ -322,6 +331,7 @@ export class HandModel {
     }
 
     const cloth = clothMaterial()
+    this.cloth = cloth
     this.forearm = new THREE.Mesh(sleeveGeometry(), cloth)
     this.upperArm = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1, 1, 24, 1).translate(0, 0.5, 0), cloth)
     this.elbow = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), cloth)
@@ -359,10 +369,28 @@ export class HandModel {
     ;(this.skin.material as THREE.Material).dispose()
     this.skin.geometry = geo
     this.skin.material = mat
+    this.rigged = true
+    this.applySkinTone()
     this.bind = skin
     // The model's texture already has fingernails.
     for (const n of this.nails) n.visible = false
     this.forearmFit = { w: opts.wristHalfWidth * 0.97, d: opts.wristHalfDepth * 0.97, inset: 0.004 }
+  }
+
+  /** Skin tone (multiplies the skin; 0xffffff = as modelled). */
+  setSkinTone(hex: number): void {
+    this.skinTone.set(hex)
+    this.applySkinTone()
+  }
+
+  /** Sleeve cloth colour. */
+  setSleeve(hex: number): void {
+    this.cloth.color.set(hex)
+  }
+
+  private applySkinTone(): void {
+    const m = this.skin.material as THREE.MeshPhysicalMaterial
+    m.color.copy(this.rigged ? new THREE.Color(0xffffff) : new THREE.Color(SKIN)).multiply(this.skinTone)
   }
 
   /** Marker at landmark i, in the hand group (for effects such as the gun muzzle). */

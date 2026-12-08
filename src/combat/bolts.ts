@@ -1,12 +1,13 @@
 import * as THREE from 'three'
+import { energyTint } from '../fx/palette'
 
 /** Bolt flight speed (m/s): fast, but you still see it travel. */
 export const BOLT_SPEED = 140
 const BOLT_LEN = 1.8
 const FLASH_LIFE = { muzzle: 0.09, impact: 0.32 }
 
-const CORE = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3, 1.8) })
-const GLOW = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.55, depthWrite: false })
+const CORE = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3, 1.8) }))
+const GLOW = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.55, depthWrite: false }))
 const coreGeo = new THREE.CylinderGeometry(0.045, 0.045, BOLT_LEN, 6)
 const glowGeo = new THREE.CylinderGeometry(0.16, 0.05, BOLT_LEN * 1.25, 8)
 const flashGeo = new THREE.IcosahedronGeometry(1, 1)
@@ -14,9 +15,10 @@ const TRAIL_MAX = 7
 // Tails hang behind the bolt (local −y), unit length, scaled to the distance flown.
 const trailGeo = new THREE.CylinderGeometry(0.1, 0.0, 1, 8, 1, true).translate(0, -0.5, 0)
 const trailCoreGeo = new THREE.CylinderGeometry(0.035, 0.0, 1, 6, 1, true).translate(0, -0.5, 0)
-const TRAIL = new THREE.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide })
-const TRAIL_CORE = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 1), transparent: true, opacity: 0.8, depthWrite: false })
-const HALO = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.18, depthWrite: false })
+const TRAIL = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }))
+const TRAIL_CORE = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 1), transparent: true, opacity: 0.8, depthWrite: false }))
+const HALO = energyTint.trackMaterial(new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.18, depthWrite: false }))
+const FLASH = energyTint.track(new THREE.Color(3, 1.9, 0.8))
 const haloGeo = new THREE.IcosahedronGeometry(0.45, 1)
 
 interface Bolt {
@@ -155,7 +157,7 @@ export class EnergyBolts {
   }
 
   private flash(at: THREE.Vector3, size: number, life: number): void {
-    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, 0.8), transparent: true, depthWrite: false })
+    const mat = new THREE.MeshBasicMaterial({ color: FLASH, transparent: true, depthWrite: false })
     const mesh = new THREE.Mesh(flashGeo, mat)
     mesh.position.copy(at)
     mesh.scale.setScalar(size * 0.4)

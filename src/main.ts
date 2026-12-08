@@ -8,7 +8,7 @@ import { requestAutostart, takeAutostart } from './ui/pauseMenu'
 import { showTitle } from './ui/title'
 import { FREE_PLAY, type GameMode, loadChallengeBest } from './world/challenge'
 import { loadMissions, MissionBook } from './world/missions'
-import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext } from './world/badges'
+import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress } from './world/badges'
 import type { TitleBackdrop } from './ui/titleScene'
 
 let sound: SlashSound | null = null
@@ -112,6 +112,7 @@ function showMenu(): void {
       sound?.startAmbience()
     },
     challengeBest: (map, sec) => loadChallengeBest(storage, map, sec),
+    styleProgress: () => readStyleProgress(storage),
     badges: () => {
       const life = new LifeStats(loadLife(storage))
       return new BadgeBook(loadBadges(storage)).view(readBadgeContext(storage, life))
