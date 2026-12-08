@@ -145,6 +145,16 @@ const CSS = `
 .tj-tut button{margin-top:10px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--mute);font:700 12px system-ui,sans-serif;cursor:pointer}
 .tj-tut button:hover{color:var(--ink);border-color:var(--a)}
 .tj-tut.ok{border-left-color:#5fdc6a}
+.tj-spell{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);display:grid;place-items:center;pointer-events:none;z-index:6;opacity:0}
+.tj-spell.go{animation:tj-spell-in 1.6s ease-out forwards}
+.tj-spell svg{grid-area:1/1;width:240px;height:240px;color:var(--a);filter:drop-shadow(0 0 10px var(--b));animation:tj-spell-turn 1.6s ease-out forwards}
+.tj-spell b{grid-area:1/1;font:italic 800 34px Georgia,'Times New Roman',serif;letter-spacing:.08em;white-space:nowrap;color:#fff;text-shadow:0 0 14px var(--b),0 0 28px var(--a),0 2px 3px rgba(0,0,0,.7)}
+.tj-spell.combo b{font-size:42px}
+.tj-spell.combo svg{width:300px;height:300px}
+@keyframes tj-spell-in{0%{opacity:0;transform:translate(-50%,-50%) scale(.82)}14%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}26%{transform:translate(-50%,-50%) scale(1)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%) scale(1.02)}}
+@keyframes tj-spell-turn{from{transform:rotate(-40deg) scale(.6);opacity:.2}30%{opacity:.85}to{transform:rotate(50deg) scale(1.1);opacity:.5}}
+@media (max-width:760px){.tj-spell b{font-size:24px}.tj-spell.combo b{font-size:30px}.tj-spell svg{width:170px;height:170px}.tj-spell.combo svg{width:210px;height:210px}}
+@media (prefers-reduced-motion:reduce){.tj-spell svg{animation:none;opacity:.6}}
 @keyframes tj-rise-l{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
 .tj-hud.tj-hud-off>*{visibility:hidden!important}
 @media (max-width:760px){.tj-cam{width:200px;height:150px}.tj-cam.small{width:136px;height:102px}.tj-help{display:none}.tj-debug{bottom:240px}}
@@ -734,4 +744,50 @@ export function showTutorial(step: { title: string; text: string } | null, index
 /** Hide the whole HUD (photo mode) or show it again. */
 export function setHudVisible(v: boolean): void {
   ensureRoot().classList.toggle('tj-hud-off', !v)
+}
+
+/** An original rune circle: rings, tick marks and small angular glyphs, drawn once. */
+function runeCircleSvg(): string {
+  const parts: string[] = ['<circle cx="50" cy="50" r="46" stroke-width="1.2"/>', '<circle cx="50" cy="50" r="40" stroke-width="0.6" stroke-dasharray="2 3"/>', '<circle cx="50" cy="50" r="26" stroke-width="0.9"/>']
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2
+    const r0 = i % 3 === 0 ? 41.5 : 43
+    parts.push(`<line x1="${(50 + Math.cos(a) * r0).toFixed(2)}" y1="${(50 + Math.sin(a) * r0).toFixed(2)}" x2="${(50 + Math.cos(a) * 45.5).toFixed(2)}" y2="${(50 + Math.sin(a) * 45.5).toFixed(2)}" stroke-width="0.6"/>`)
+  }
+  // Seven small glyphs between the rings: each a different bent stroke.
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 - Math.PI / 2
+    const cx = 50 + Math.cos(a) * 33
+    const cy = 50 + Math.sin(a) * 33
+    const k = (i * 37) % 5
+    const d = [`M-2.5 -3 L0 3 L2.5 -3`, `M-2.5 3 L-2.5 -3 L2.5 0`, `M-3 0 L0 -3 L3 0 L0 3 Z`, `M-2.5 -3 L2.5 -3 M0 -3 L0 3`, `M-3 3 L0 -3 L3 3 M-1.5 0 L1.5 0`][k]
+    parts.push(`<path d="${d}" transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${((a * 180) / Math.PI + 90).toFixed(1)})" stroke-width="0.8"/>`)
+  }
+  // Inner triangle with a small ring on each corner and a core ring.
+  const corners = [0, 1, 2].map((j) => {
+    const a = -Math.PI / 2 + (j / 3) * Math.PI * 2
+    return [50 + Math.cos(a) * 21, 50 + Math.sin(a) * 21]
+  })
+  parts.push(`<polygon points="${corners.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')}" stroke-width="0.7"/>`)
+  for (const [x, y] of corners) parts.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="2.4" stroke-width="0.7"/>`)
+  parts.push('<circle cx="50" cy="50" r="6" stroke-width="0.6"/>')
+  return `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${parts.join('')}</svg>`
+}
+
+let spellEl: HTMLDivElement | null = null
+
+/** Show a spell's name with a turning rune circle for a moment (the combo bigger). */
+export function showSpell(name: string, combo = false): void {
+  if (!spellEl) {
+    spellEl = document.createElement('div')
+    spellEl.className = 'tj-spell'
+    spellEl.setAttribute('aria-live', 'polite')
+    spellEl.innerHTML = `${runeCircleSvg()}<b></b>`
+    ensureRoot().appendChild(spellEl)
+  }
+  spellEl.querySelector('b')!.textContent = name
+  spellEl.classList.toggle('combo', combo)
+  spellEl.classList.remove('go')
+  void spellEl.offsetWidth
+  spellEl.classList.add('go')
 }

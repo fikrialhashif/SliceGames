@@ -46,6 +46,7 @@ import { loadRiggedHand } from './hand/riggedHand'
 import { escapeAction, PauseMenu } from './ui/pauseMenu'
 import { GRAB_RANGE, Telekinesis } from './combat/lift'
 import { LiftCombo } from './combat/liftCombo'
+import { SpellAnnouncer, type SpellId } from './ui/spellText'
 import { shockwave } from './combat/shockwave'
 import { ShockwaveFx } from './combat/shockwaveFx'
 import { PinchHold, type HoldState } from './tracking/pinch'
@@ -253,6 +254,7 @@ export async function startGame(
       }
       if (key === 'skillMeter' && !on) overlay.setSkillMeters({})
       if (key === 'music') music?.setEnabled(on)
+      if (key === 'spellText') spells.enabled = on
     },
     onPhoto: () => setPhoto(true),
     onReplayTutorial: () => {
@@ -322,6 +324,13 @@ export async function startGame(
   const tk = new Telekinesis(world)
   // Alzar Lumen + Golpe Ventis: push a thing right after letting go of it to launch it.
   const liftCombo = new LiftCombo()
+  // Spell names shown as skills are cast.
+  const spells = new SpellAnnouncer()
+  spells.enabled = features.spellText
+  const castSpell = (id: SpellId, t: number) => {
+    const name = spells.cast(id, t)
+    if (name) overlay.showSpell(name, id === 'combo')
+  }
   let liftAim: Vec2 | null = null
   const palmPush = new PalmPush()
   const shockFx = new ShockwaveFx(scene)
@@ -495,6 +504,7 @@ export async function startGame(
       ? hit.point.clone()
       : new THREE.Vector3(aim.x, aim.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(GUN_RANGE).add(camera.position)
     sound?.shot()
+    castSpell('gun', performance.now() / 1000)
     tutEvent('gun')
     bolts.muzzle(muzzleAt)
     gunFx.muzzle(muzzleAt, to.clone().sub(muzzleAt).normalize(), camera)
@@ -532,6 +542,7 @@ export async function startGame(
     const shoved = shockwave(world, camera.position, fwd, strength, t)
     shockFx.spawn(camera.position, fwd.setY(0).normalize(), strength)
     uses.push++
+    castSpell('push', t)
     tutEvent('push')
     const tallest = shoved.filter((h) => h.torn).reduce((a, h) => (h.size > (a?.size ?? 0) ? h : a), null as (typeof shoved)[number] | null)
     if (tallest) bigFall(tallest.point, tallest.size, t)
@@ -559,7 +570,7 @@ export async function startGame(
     const obj = liftCombo.launch(world, fwd, strength, t)
     if (!obj) return
     uses.push++
-    overlay.showBanner('Mantra Ganda!', undefined, 1400)
+    castSpell('combo', t)
     shockFx.spawn(camera.position, fwd.setY(0).normalize(), 0.5 * strength)
     shake.kick(0.5 + 0.5 * strength)
     overlay.flashScreen(0.35 + 0.25 * strength)
@@ -646,6 +657,7 @@ export async function startGame(
         slowmo.burst()
         holeFovKick = 8
         uses.hole++
+        castSpell('hole', t)
         tutEvent('hole-open')
       }
       if (hole.event === 'collapse') {
@@ -693,6 +705,7 @@ export async function startGame(
         const got = hit ? tk.grab(hit.target, hit.point, camera.position) : null
         if (hit && got) {
           uses.lift++
+          castSpell('lift', t)
           sound?.ready()
           overlay.pulseCam(0.6)
           if (got.torn) {
@@ -743,6 +756,7 @@ export async function startGame(
         })
         if (cut > 0) {
           uses.slice++
+          castSpell('slice', t)
           tutEvent('slice')
           bigFall(biggestAt, biggest, t)
           cutThisFrame = true
