@@ -48,9 +48,9 @@ const CSS = `
 .tt-logo span+span{margin-left:.55em}
 .tt-logo .tt-logo-tag{font-size:.5em;letter-spacing:.12em;margin-top:.3em;margin-left:.3em}
 .tt-logo::after{content:'';position:absolute;left:-6%;top:49%;width:112%;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,#fff 45%,var(--a) 55%,transparent);box-shadow:0 0 18px var(--a),0 0 40px var(--b);transform:rotate(-8deg) scaleX(0);transform-origin:left;animation:tt-slash 5s 1.2s infinite}
-.tt-sub{margin:16px 0 26px;color:#cfc8e8;font-size:17px;letter-spacing:.04em;animation:tt-in .9s .35s both}
-.tt-menu{display:flex;flex-direction:column;gap:4px;animation:tt-in .9s .5s both}
-.tt-item{position:relative;display:flex;align-items:center;gap:16px;width:100%;padding:9px 18px 9px 26px;border:0;background:transparent;color:#e9e4ff;font:800 26px/1.1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-align:left;cursor:pointer;transition:color .15s,transform .15s,letter-spacing .2s}
+.tt-sub{margin:18px 0 34px;color:#cfc8e8;font-size:17px;letter-spacing:.04em;animation:tt-in .9s .35s both}
+.tt-menu{display:flex;flex-direction:column;gap:6px;animation:tt-in .9s .5s both}
+.tt-item{position:relative;display:flex;align-items:center;gap:16px;width:100%;padding:12px 18px 12px 26px;border:0;background:transparent;color:#e9e4ff;font:800 26px/1.1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-align:left;cursor:pointer;transition:color .15s,transform .15s,letter-spacing .2s}
 .tt-item small{font:600 11px ui-monospace,monospace;letter-spacing:.2em;color:#8c86a8;min-width:22px}
 .tt-item::before{content:'';position:absolute;inset:0;transform:skewX(-14deg) scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--glow),rgba(255,255,255,.04));border-left:4px solid var(--a);transition:transform .2s;z-index:-1}
 .tt-item:hover,.tt-item:focus-visible,.tt-item.on{color:#fff;transform:translateX(10px);letter-spacing:.18em;outline:none}
@@ -233,8 +233,9 @@ const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: te
   </g>
 </svg>`
 
-type Screen = 'main' | 'challenge' | 'maps' | 'style' | 'badges' | 'options' | 'credits'
-type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls'
+type Screen = 'main' | 'challenge' | 'maps' | 'collection' | 'options'
+type ColTab = 'style' | 'badges'
+type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls' | 'credits'
 
 let styled = false
 
@@ -260,10 +261,8 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         <button class="tt-item" data-act="start"><small>01</small>Mulai</button>
         <button class="tt-item" data-act="challenge"><small>02</small>Tantangan Waktu</button>
         <button class="tt-item" data-act="maps"><small>03</small>Pilih Map</button>
-        <button class="tt-item" data-act="style"><small>04</small>Gaya</button>
-        <button class="tt-item" data-act="badges"><small>05</small>Lencana</button>
-        <button class="tt-item" data-act="options"><small>06</small>Opsi</button>
-        <button class="tt-item" data-act="credits"><small>07</small>Kredit</button>
+        <button class="tt-item" data-act="collection"><small>04</small>Koleksi</button>
+        <button class="tt-item" data-act="options"><small>05</small>Opsi</button>
       </nav>
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
@@ -281,6 +280,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   let panel: HTMLElement | null = null
   let screen: Screen = 'main'
   let tab: OptTab = 'audio'
+  let colTab: ColTab = 'style'
   let started = false
 
   const changed = () => {
@@ -319,9 +319,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     root.appendChild(panel)
     if (next === 'maps') renderMaps(panel)
     else if (next === 'challenge') renderChallenge(panel)
-    else if (next === 'badges') renderBadges(panel)
-    else if (next === 'style') renderStyle(panel)
-    else if (next === 'credits') renderCredits(panel)
+    else if (next === 'collection') renderCollection(panel)
     else renderOptions(panel)
   }
 
@@ -346,7 +344,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       { key: 'skin', label: 'Warna kulit', items: SKIN_TONES.map((c) => ({ ...c, css: skinCss(c.hex) })) },
       { key: 'hole', label: 'Vacío Eterno', items: HOLE_COLORS.map((c) => ({ ...c, css: `radial-gradient(circle,#000 34%,${tintHex(0xa64dff, c.shift, c.sat)} 38%,${tintHex(0x5a1fa8, c.shift, c.sat)} 100%)` })) },
     ]
-    p.innerHTML = `<h2>Gaya <span>Warna</span></h2><p class="tt-lead">Pilihan langsung terlihat di pratinjau dan dipakai di semua map.</p>
+    p.innerHTML = `<h2>Kole<span>ksi</span></h2>${colTabsHtml()}<p class="tt-lead">Pilihan langsung terlihat di pratinjau dan dipakai di semua map.</p>
       <div class="tt-style-view"></div>
       ${rows
         .map(
@@ -392,7 +390,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     const view = p.querySelector<HTMLElement>('.tt-style-view')!
     import('./stylePreview')
       .then(({ StylePreview }) => {
-        if (panel !== p) return
+        if (panel !== p || !view.isConnected) return
         preview ??= new StylePreview(s.style)
         preview.setStyle(s.style)
         view.appendChild(preview.canvas)
@@ -401,16 +399,36 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       .catch((e) => console.warn('Pratinjau gaya tidak tersedia:', e))
   }
 
-  const renderCredits = (p: HTMLElement) => {
-    p.innerHTML = `<h2>Kre<span>dit</span></h2>${creditsHtml()}<button class="tt-back">← Kembali</button>`
-    p.querySelector('.tt-back')!.addEventListener('click', back)
+  /** Koleksi: Gaya and Lencana as two tabs of one panel. */
+  const colTabsHtml = () =>
+    `<div class="tt-tabs" role="tablist">${(
+      [
+        ['style', 'Gaya'],
+        ['badges', 'Lencana'],
+      ] as [ColTab, string][]
+    )
+      .map(([id, l]) => `<button class="tt-tab${id === colTab ? ' on' : ''}" data-col="${id}" role="tab">${l}</button>`)
+      .join('')}</div>`
+  const renderCollection = (p: HTMLElement) => {
+    preview?.stop()
+    if (colTab === 'style') renderStyle(p)
+    else renderBadges(p)
+    for (const t of p.querySelectorAll<HTMLButtonElement>('.tt-tab[data-col]')) {
+      t.addEventListener('click', () => {
+        if (t.dataset.col === colTab) return
+        colTab = t.dataset.col as ColTab
+        opts.onSound('move')
+        renderCollection(p)
+        p.querySelector<HTMLButtonElement>(`.tt-tab[data-col="${colTab}"]`)?.focus()
+      })
+    }
   }
 
   const renderBadges = (p: HTMLElement) => {
     p.classList.add('wide')
     const list = opts.badges()
     const got = list.filter((b) => b.earned).length
-    p.innerHTML = `<h2>Lencana <span>${got}/${list.length}</span></h2><p class="tt-lead">Prestasi dari semua map dan semua permainan.</p>
+    p.innerHTML = `<h2>Kole<span>ksi</span></h2>${colTabsHtml()}<p class="tt-lead">Lencana <b style="color:var(--a)">${got}/${list.length}</b> · prestasi dari semua map dan semua permainan.</p>
       <div class="tt-badges">${list
         .map(
           (b) => `<div class="tt-badge${b.earned ? ' on' : ''} ${b.tier}" tabindex="0" title="${TIER_NAME[b.tier]} · ${b.text}">${badgeSvg(b.tier, b.icon, b.earned)}
@@ -482,9 +500,12 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       ['gesture', 'Gestur'],
       ['features', 'Fitur'],
       ['controls', 'Kontrol'],
+      ['credits', 'Kredit'],
     ]
     let body = ''
-    if (tab === 'audio') {
+    if (tab === 'credits') {
+      body = creditsHtml()
+    } else if (tab === 'audio') {
       body = `<div class="tt-row"><label for="tt-vol">Volume suara <output>${Math.round(s.volume * 100)}%</output></label>
         <input id="tt-vol" class="tt-range" type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}">
         <p>0% = tanpa suara. Di dalam game, tombol M membisukan/menyalakan suara.</p></div>`
