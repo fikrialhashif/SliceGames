@@ -158,6 +158,18 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.tj-spell svg{animation:none;opacity:.6}}
 @keyframes tj-rise-l{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
 .tj-hud.tj-hud-off>*{visibility:hidden!important}
+.tj-timer{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:6px 18px 6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink);pointer-events:none}
+.tj-timer svg{width:20px;height:20px;fill:none;stroke:var(--a);stroke-width:2.2;stroke-linecap:round}
+.tj-timer b{font:900 26px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.tj-timer.warn{border-color:var(--bad);background:rgba(90,10,24,.78);animation:tj-timer-warn .5s steps(1) infinite}
+.tj-timer.warn svg{stroke:#ffb3bb}
+.tj-timer.warn b{color:#ffd6db}
+@keyframes tj-timer-warn{50%{background:rgba(255,77,94,.55);box-shadow:0 0 24px rgba(255,77,94,.7)}}
+.tj-hud.tj-timed .tj-banner{top:64px}
+.tj-count{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;font:900 italic 150px/1 system-ui,'Arial Black',sans-serif;color:transparent;background-image:linear-gradient(100deg,#fff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 6px 0 rgba(0,0,0,.45)) drop-shadow(0 0 26px var(--b));animation:tj-count-pop .9s cubic-bezier(.2,.9,.3,1.2) both}
+.tj-count.go{font-size:110px}
+@keyframes tj-count-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
+@media (prefers-reduced-motion:reduce){.tj-timer.warn{animation:none}.tj-count{animation:none}}
 @media (max-width:760px){.tj-cam{width:200px;height:150px}.tj-cam.small{width:136px;height:102px}.tj-help{display:none}.tj-debug{bottom:240px}}
 @media (prefers-reduced-motion:reduce){.tj-cam-edge::before,.tj-cam-scan,.tj-cam i,.tj-cam-tag b,.tj-card p:first-child::before{animation:none!important}}
 `
@@ -741,6 +753,42 @@ export function showTutorial(step: { title: string; text: string } | null, index
 <div class="tj-tut-dots">${Array.from({ length: total }, (_, i) => `<i class="${i < index || (ok && i === index) ? 'on' : ''}"></i>`).join('')}</div>
 <button type="button">Lewati tutorial</button>`
   tutBox.querySelector('button')!.addEventListener('click', () => onSkip?.())
+}
+
+let timerBox: HTMLDivElement | null = null
+
+/** Challenge timer at the top centre (null hides it); `warn` flashes it red. */
+export function setTimer(text: string | null, warn = false): void {
+  const r = ensureRoot()
+  if (text === null) {
+    timerBox?.remove()
+    timerBox = null
+    r.classList.remove('tj-timed')
+    return
+  }
+  if (!timerBox) {
+    timerBox = document.createElement('div')
+    timerBox.className = 'tj-timer'
+    timerBox.setAttribute('role', 'timer')
+    timerBox.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg><b></b>'
+    r.appendChild(timerBox)
+    r.classList.add('tj-timed')
+  }
+  const b = timerBox.querySelector('b')!
+  if (b.textContent !== text) b.textContent = text
+  timerBox.classList.toggle('warn', warn)
+}
+
+let countEl: HTMLDivElement | null = null
+
+/** Big "3", "2", "1", "Mulai!" in the middle of the screen, each popping in and fading. */
+export function showCountdown(text: string): void {
+  countEl?.remove()
+  countEl = document.createElement('div')
+  countEl.className = `tj-count${text.length > 1 ? ' go' : ''}`
+  countEl.setAttribute('aria-live', 'assertive')
+  countEl.textContent = text
+  ensureRoot().appendChild(countEl)
 }
 
 /** Hide the whole HUD (photo mode) or show it again. */

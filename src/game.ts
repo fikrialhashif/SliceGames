@@ -61,6 +61,7 @@ import { MusicPlayer, SONGS } from './audio/music'
 import { PhotoBar, photoFileName } from './ui/photoMode'
 import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type TutorialEvent } from './ui/tutorial'
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
+import { ChallengeClock, formatTimer, type GameMode, loadChallengeBest, runFeatures, saveChallengeBest } from './world/challenge'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
 export interface GameMenuHooks {
@@ -87,6 +88,7 @@ export async function startGame(
   tracker: HandTracker,
   sound: SlashSound | null,
   settings: Settings,
+  mode: GameMode,
   hooks: GameMenuHooks,
 ): Promise<void> {
   const quality = QUALITY[settings.quality]
@@ -265,7 +267,12 @@ export async function startGame(
 
   // In-game settings (gear button or Esc): pauses everything while open.
   let paused = false
-  const features = settings.features
+  // A timed challenge runs without tutorial, photo mode and cinematic (the saved choice stays).
+  const features = runFeatures(settings.features, mode)
+  const clock = mode.kind === 'timed' ? new ChallengeClock(mode.seconds) : null
+  /** Best score for this map (and, in a challenge, this duration). */
+  const loadRunBest = () => (mode.kind === 'timed' ? loadChallengeBest(store, settings.map, mode.seconds) : loadBest(store, settings.map))
+  const saveRunBest = (v: number) => (mode.kind === 'timed' ? saveChallengeBest(store, settings.map, mode.seconds, v) : saveBest(store, settings.map, v))
   /** Stop time and sound, and drop anything half-done so it cannot fire the moment play resumes. */
   const freeze = () => {
     sound?.setPaused(true)
@@ -298,14 +305,15 @@ export async function startGame(
   function showResults(auto: boolean): void {
     if (score > best) {
       best = score
-      saveBest(store, settings.map, score)
+      saveRunBest(score)
     }
-    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto })
+    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds })
   }
   const menu = new PauseMenu(overlay.addToHud, {
     volume: settings.volume,
     sensitivity: settings.sensitivity,
     features,
+    challenge: clock?.seconds,
     onOpen: () => {
       paused = true
       freeze()
@@ -315,6 +323,7 @@ export async function startGame(
       unfreeze()
     },
     onFeature: (key, on) => {
+      settings.features[key] = on
       hooks.saveSettings(settings)
       if (key === 'tutorial' && !on) {
         tutorial = null
@@ -469,7 +478,7 @@ export async function startGame(
     0.75: 'Kota porak-poranda! 75% hancur',
   }
   let score = 0
-  let best = loadBest(store, settings.map)
+  let best = loadRunBest()
   // Results: what happened in this city, shown at RESULTS_AT or from the pause menu.
   const prevBest = best
   const runStats = new RunStats()
@@ -478,6 +487,7 @@ export async function startGame(
   let comboShown = false
   let nextMeasure = 0
   overlay.setScore(0, 0, best)
+  if (clock) overlay.setTimer(formatTimer(clock.seconds))
 
   // First-game tutorial: one step per skill, ticked off as the player pulls each one off.
   let tutorial: Tutorial | null = features.tutorial && !loadTutorialDone(store) ? new Tutorial() : null
@@ -699,6 +709,23 @@ export async function startGame(
     const t = now / 1000
     runStats.tick(dt)
     let cutThisFrame = false
+    // Timed challenge: 3-2-1, then the clock runs (held while calibrating); time up ends the run.
+    if (clock && !calibrator) {
+      const ev = clock.update(dt)
+      if (ev.say) {
+        overlay.showCountdown(ev.say)
+        sound?.ready()
+      }
+      overlay.setTimer(formatTimer(clock.remaining), clock.warning)
+      if (ev.ended) {
+        overlay.showBanner(null)
+        sound?.ready()
+        showResults(true)
+        return
+      }
+    }
+    /** Skills are off while calibrating and outside a challenge's running time. */
+    const blocked = calibrator !== null || (clock !== null && !clock.live)
 
     player = updatePlayer(player, keys, dt)
     player = { ...player, ...collide(player, PLAYER_RADIUS, obstacles) }
@@ -720,7 +747,7 @@ export async function startGame(
       }
       // Slice: join thumb + index (right hand) to draw a line, let go to cut along it.
       let stroke = null as ReturnType<PinchCut['push']> | null
-      if (skill !== 'slice' || calibrator || (result && !acceptsHand(result.handedness, playHand))) pinch.cancel()
+      if (skill !== 'slice' || blocked || (result && !acceptsHand(result.handedness, playHand))) pinch.cancel()
       else stroke = pinch.push(result && smoothed ? pinchRatio(smoothed) : null, result && smoothed ? pinchPoint(smoothed) : null, t)
       if (skill === 'slice') {
         if (stroke?.drawing && !signActive) sound?.ready()
@@ -728,7 +755,7 @@ export async function startGame(
       }
       // Black hole gesture: charge with an open palm (skill 3), collapse with a fist (any skill).
       const pose = result && smoothed ? handPose(smoothed, gestureLabel(result.handedness, playHand), thresholds) : null
-      hole = caster.push(pose, t, skill === 'hole' && !calibrator)
+      hole = caster.push(pose, t, skill === 'hole' && !blocked)
       if (skill === 'hole') signActive = hole.phase === 'charging'
       if (hole.event === 'spawn') {
         const at = holeSpot(camera, smoothed ? toScreen(smoothed[9]) : { x: 0, y: 0 })
@@ -782,7 +809,7 @@ export async function startGame(
       }
       // Angkat: pinch over a thing to hold it; let go to throw (a brief dropout keeps holding).
       let g: HoldState | null = null
-      if (skill !== 'lift' || calibrator || hold.lost() || (result && !acceptsHand(result.handedness, playHand))) g = grip.push(null, null, t)
+      if (skill !== 'lift' || blocked || hold.lost() || (result && !acceptsHand(result.handedness, playHand))) g = grip.push(null, null, t)
       else if (result && smoothed) g = grip.push(pinchRatio(smoothed), pinchPoint(smoothed), t)
       if (g?.grabbed && g.at) {
         const hit = findHit(camera, g.at, world.objects, GRAB_RANGE)
@@ -814,15 +841,15 @@ export async function startGame(
       // Hentak: an open palm pushed quickly toward the webcam.
       // In Alzar Lumen a push only counts just after letting go: the Mantra Ganda combo.
       const pushing = skill === 'push' || (skill === 'lift' && liftCombo.ready(t))
-      const pushed = pushing && !calibrator && result && smoothed ? palmPush.push(pose, handScale(smoothed), t) : palmPush.push(null, 0, t)
-      if (skill === 'push') signActive = pose === 'open' && !calibrator
+      const pushed = pushing && !blocked && result && smoothed ? palmPush.push(pose, handScale(smoothed), t) : palmPush.push(null, 0, t)
+      if (skill === 'push') signActive = pose === 'open' && !blocked
       if (pushed && skill === 'lift') mantraGanda(pushed.strength, t)
       else if (pushed) hentak(pushed.strength, t)
       const tip = result && smoothed ? toScreen(smoothed[8]) : null
       blade.push(tip, t, false)
       const swipe = stroke?.cut ?? null
       overlay.setCutLine(stroke?.drawing ? stroke.from : null, stroke?.drawing ? stroke.to : null)
-      const shot = gun.push(tip, t, skill === 'gun' && !!result && signActive)
+      const shot = gun.push(tip, t, skill === 'gun' && !blocked && !!result && signActive)
       if (shot) fire(shot.aim)
       if (swipe) {
         sound?.whoosh(swipe.speed)
@@ -1019,7 +1046,7 @@ export async function startGame(
     comboHits(t)
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.
-    music?.setIntensity(Math.max(0.15, Math.min(1, combo.current(t) / 10), field.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
+    music?.setIntensity(Math.max(clock?.warning ? 0.75 : 0.15, Math.min(1, combo.current(t) / 10), field.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
     if (comboShown && combo.current(t) === 0) {
       comboShown = false
       overlay.showCombo(0)
@@ -1035,10 +1062,10 @@ export async function startGame(
       }
       if (score > best) {
         best = score
-        saveBest(store, settings.map, score)
+        saveRunBest(score)
       }
       overlay.setScore(ratio, score, best)
-      if (!resultsShown && ratio >= RESULTS_AT) {
+      if (!clock && !resultsShown && ratio >= RESULTS_AT) {
         resultsShown = true
         showResults(true)
       }

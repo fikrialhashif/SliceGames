@@ -46,3 +46,13 @@ test('beating the old best says so; opened on its own it celebrates the city', (
   expect(text(html)).toContain('Kota Neon')
   expect(text(html)).toMatch(/hancur/i)
 })
+
+test('a timed challenge ends with "Waktu habis!", its length and the record for that length', () => {
+  const t = text(resultsHtml({ map: 'senja', ratio: 0.42, score: 3000, prevBest: 2500, stats: stats(), auto: true, challenge: 90 }))
+  expect(t).toContain('Waktu habis!')
+  expect(t).toContain('Tantangan 90 detik')
+  expect(t).toContain('Kota Senja')
+  expect(t).toContain('Rekor baru')
+  expect(t).toContain('42%')
+  expect(t).toContain('1:30')
+})

@@ -2,6 +2,7 @@ import { FEATURE_INFO, type Features, MAPS, QUALITY, SENSITIVITY_MAX, SENSITIVIT
 import { PINCH_SVG } from './overlay'
 import { HAND_CREDIT } from '../hand/riggedHand'
 import { HOLE_CHARGE_S } from '../tracking/palm'
+import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode } from '../world/challenge'
 
 export type MenuSound = 'move' | 'select' | 'start'
 
@@ -9,7 +10,9 @@ export interface TitleOptions {
   settings: Settings
   /** any setting changed (already applied to `settings`) */
   onChange: (s: Settings) => void
-  onStart: () => void
+  onStart: (mode: GameMode) => void
+  /** Best score of a timed challenge on `map` lasting `seconds` (0 if never played). */
+  challengeBest: (map: MapId, seconds: number) => number
   /** forget the saved hand calibration so the game asks again */
   onRecalibrate: () => void
   onSound: (kind: MenuSound) => void
@@ -73,6 +76,14 @@ const CSS = `
 .tt-act:hover{background:var(--glow)}
 .tt-back{margin-top:6px;padding:10px 18px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:#ddd8f2;font:700 13px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
 .tt-back:hover,.tt-back:focus-visible{background:rgba(255,255,255,.16);outline:none}
+.tt-durs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.tt-dur{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 8px 12px;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#fff;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.tt-dur b{font:900 italic 40px/1 system-ui,sans-serif}
+.tt-dur span{font:700 11px ui-monospace,monospace;letter-spacing:.2em;color:#aaa4c6;text-transform:uppercase}
+.tt-dur em{margin-top:8px;font:700 12px system-ui,sans-serif;font-style:normal;color:var(--a)}
+.tt-dur:hover,.tt-dur:focus-visible{transform:translateY(-3px);border-color:var(--a);box-shadow:0 0 28px -6px var(--a);outline:none}
+.tt-rules{margin:0 0 16px;padding:0 0 0 18px;color:#cfc9e6;font-size:13.5px}
+.tt-rules li{margin:0 0 4px}
 .tt-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
 .tt-card{position:relative;padding:0;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:#111;color:#fff;text-align:left;cursor:pointer;overflow:hidden;transition:transform .15s,border-color .15s}
 .tt-card:hover{transform:translateY(-3px)}
@@ -165,7 +176,7 @@ const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: te
   </g>
 </svg>`
 
-type Screen = 'main' | 'maps' | 'options'
+type Screen = 'main' | 'challenge' | 'maps' | 'options'
 type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls'
 
 let styled = false
@@ -190,8 +201,9 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       <div class="tt-sub">Tebas gedung dan tembakkan energi — cukup dengan jarimu.</div>
       <nav class="tt-menu" aria-label="Menu utama">
         <button class="tt-item" data-act="start"><small>01</small>Mulai</button>
-        <button class="tt-item" data-act="maps"><small>02</small>Pilih Map</button>
-        <button class="tt-item" data-act="options"><small>03</small>Opsi</button>
+        <button class="tt-item" data-act="challenge"><small>02</small>Tantangan Waktu</button>
+        <button class="tt-item" data-act="maps"><small>03</small>Pilih Map</button>
+        <button class="tt-item" data-act="options"><small>04</small>Opsi</button>
       </nav>
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
@@ -241,7 +253,34 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     panel.className = 'tt-panel'
     root.appendChild(panel)
     if (next === 'maps') renderMaps(panel)
+    else if (next === 'challenge') renderChallenge(panel)
     else renderOptions(panel)
+  }
+
+  const begin = (mode: GameMode) => {
+    if (started) return
+    started = true
+    opts.onSound('start')
+    opts.onStart(mode)
+  }
+
+  const renderChallenge = (p: HTMLElement) => {
+    const map = MAPS.find((m) => m.id === s.map)!.name
+    p.innerHTML = `<h2>Tantangan <span>Waktu</span></h2><p class="tt-lead">Hancurkan ${map} sebanyak mungkin sebelum waktu habis.</p>
+      <div class="tt-durs">${CHALLENGE_DURATIONS.map((sec) => {
+        const best = opts.challengeBest(s.map, sec)
+        return `<button class="tt-dur" data-sec="${sec}"><b>${sec}</b><span>detik</span><em>${best > 0 ? `Rekor ${best.toLocaleString('id-ID')}` : 'Belum ada rekor'}</em></button>`
+      }).join('')}</div>
+      <ul class="tt-rules"><li>Hitung mundur 3-2-1 dulu; mantra aktif setelah “Mulai!”.</li>
+        <li>Rekor disimpan terpisah untuk tiap map dan tiap durasi.</li>
+        <li>Menu jeda (Esc) ikut menghentikan waktu.</li></ul>
+      <button class="tt-back">← Kembali</button>`
+    for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-dur')) {
+      b.addEventListener('focus', () => opts.onSound('move'))
+      b.addEventListener('click', () => begin({ kind: 'timed', seconds: Number(b.dataset.sec) as ChallengeSeconds }))
+    }
+    p.querySelector('.tt-back')!.addEventListener('click', back)
+    p.querySelector<HTMLButtonElement>('.tt-dur')?.focus()
   }
 
   const renderMaps = (p: HTMLElement) => {
@@ -395,12 +434,8 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     b.addEventListener('click', () => {
       firstInteraction()
       const act = b.dataset.act as 'start' | Screen
-      if (act === 'start') {
-        if (started) return
-        started = true
-        opts.onSound('start')
-        opts.onStart()
-      } else if (screen === act) back()
+      if (act === 'start') begin(FREE_PLAY)
+      else if (screen === act) back()
       else {
         opts.onSound('select')
         open(act)

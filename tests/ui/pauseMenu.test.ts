@@ -15,10 +15,18 @@ function memory(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
 
 test('restart asks the next page load to skip the title once', () => {
   const s = memory()
-  expect(takeAutostart(s)).toBe(false)
+  expect(takeAutostart(s)).toBe(null)
   requestAutostart(s)
-  expect(takeAutostart(s)).toBe(true)
-  expect(takeAutostart(s)).toBe(false)
+  expect(takeAutostart(s)).toEqual({ kind: 'free' })
+  expect(takeAutostart(s)).toBe(null)
+})
+
+test('"Ulangi tantangan" restarts the same timed challenge', () => {
+  const s = memory()
+  requestAutostart(s, { kind: 'timed', seconds: 90 })
+  expect(takeAutostart(s)).toEqual({ kind: 'timed', seconds: 90 })
+  s.setItem('tebas-jari.autostart', 'timed:45')
+  expect(takeAutostart(s)).toEqual({ kind: 'free' })
 })
 
 test('restart flag survives storage that throws', () => {
@@ -34,7 +42,7 @@ test('restart flag survives storage that throws', () => {
     },
   }
   expect(() => requestAutostart(broken)).not.toThrow()
-  expect(takeAutostart(broken)).toBe(false)
+  expect(takeAutostart(broken)).toBe(null)
 })
 
 test('photos are saved with a sortable, dated file name', async () => {

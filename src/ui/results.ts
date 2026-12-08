@@ -12,6 +12,8 @@ export type ResultsData = {
   stats: RunStats
   /** Opened on its own at RESULTS_AT (rather than from the pause menu). */
   auto: boolean
+  /** Length of the timed challenge that just ended, if it was one. */
+  challenge?: number
 }
 
 const CSS = `
@@ -51,12 +53,16 @@ export function resultsHtml(d: ResultsData): string {
   const spells = SKILLS.map(
     (k) => `<li${k.id === fav ? ' class="fav"' : ''}><b>${k.label}</b><span>${s.casts[k.id]}×</span>${k.id === fav ? '<em>Favorit</em>' : ''}</li>`,
   ).join('')
-  return `<h2 id="tj-res-title">${d.auto ? `${mapName} hancur!` : 'Hasil sementara'}</h2>
-  <p class="sub">${d.auto ? 'Kota sudah porak-poranda. Lanjut menghancurkan sisanya, atau mulai kota baru.' : `${mapName} · game dijeda`}</p>
+  const head = d.challenge
+    ? `<h2 id="tj-res-title">Waktu habis!</h2>
+  <p class="sub">Tantangan ${d.challenge} detik · ${mapName}</p>`
+    : `<h2 id="tj-res-title">${d.auto ? `${mapName} hancur!` : 'Hasil sementara'}</h2>
+  <p class="sub">${d.auto ? 'Kota sudah porak-poranda. Lanjut menghancurkan sisanya, atau mulai kota baru.' : `${mapName} · game dijeda`}</p>`
+  return `${head}
   <div class="tj-res-score"><b>${n(d.score)}</b>${newBest ? '<span class="new">Rekor baru!</span>' : `<span>Rekor ${n(d.prevBest)}</span>`}</div>
   <div class="tj-res-grid">
     <div><small>Kehancuran</small><b>${pct}</b></div>
-    <div><small>Waktu</small><b>${formatDuration(s.playS)}</b></div>
+    <div><small>Waktu</small><b>${formatDuration(d.challenge ?? s.playS)}</b></div>
     <div><small>Combo tertinggi</small><b>${n(s.bestCombo)}</b></div>
     <div><small>Mantra Ganda</small><b>${n(s.mantraGanda)}</b></div>
   </div>
@@ -91,6 +97,9 @@ export class ResultsScreen {
     document.head.appendChild(style)
   }
 
+  /** A challenge's results have no way back into the city (time is up). */
+  private final = false
+
   get isOpen(): boolean {
     return this.panel !== null
   }
@@ -101,25 +110,33 @@ export class ResultsScreen {
     p.className = 'tj-pause tj-res'
     p.innerHTML = `<div class="tj-pause-card" role="dialog" aria-modal="true" aria-labelledby="tj-res-title">
   ${resultsHtml(d)}
-  <button class="tj-btn" data-continue>Lanjut menghancurkan</button>
+  ${
+    d.challenge
+      ? `<div class="tj-res-acts">
+    <button class="tj-pause-act" data-restart>Ulangi tantangan</button>
+    <button class="tj-pause-act quit" data-quit>Menu utama</button>
+  </div>`
+      : `<button class="tj-btn" data-continue>Lanjut menghancurkan</button>
   <div class="tj-res-acts">
     <button class="tj-pause-act" data-restart>Ulangi kota</button>
     <button class="tj-pause-act quit" data-quit>Menu utama</button>
   </div>
-  <p class="tj-pause-foot"><kbd>Esc</kbd> untuk lanjut</p>
+  <p class="tj-pause-foot"><kbd>Esc</kbd> untuk lanjut</p>`
+  }
 </div>`
-    p.querySelector('[data-continue]')!.addEventListener('click', () => this.close())
+    this.final = !!d.challenge
+    p.querySelector('[data-continue]')?.addEventListener('click', () => this.close())
     p.querySelector('[data-restart]')!.addEventListener('click', () => this.opts.onRestart())
     p.querySelector('[data-quit]')!.addEventListener('click', () => this.opts.onQuit())
     this.panel = p
     this.mount(p)
     this.opts.onOpen()
-    queueMicrotask(() => p.querySelector<HTMLButtonElement>('[data-continue]')?.focus())
+    queueMicrotask(() => p.querySelector<HTMLButtonElement>('[data-continue],[data-restart]')?.focus())
   }
 
   /** Back to the game. */
   close(): void {
-    if (!this.panel) return
+    if (!this.panel || this.final) return
     this.panel.remove()
     this.panel = null
     this.opts.onContinue()

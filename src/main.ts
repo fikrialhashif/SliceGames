@@ -6,6 +6,7 @@ import type { HandTracker } from './tracking/handTracker'
 import * as overlay from './ui/overlay'
 import { requestAutostart, takeAutostart } from './ui/pauseMenu'
 import { showTitle } from './ui/title'
+import { FREE_PLAY, type GameMode, loadChallengeBest } from './world/challenge'
 import type { TitleBackdrop } from './ui/titleScene'
 
 let sound: SlashSound | null = null
@@ -47,12 +48,12 @@ function ensureSound(): void {
   }
 }
 
-async function start(): Promise<void> {
+async function start(mode: GameMode = FREE_PLAY): Promise<void> {
   ensureSound()
   overlay.showLoading('Membuka kamera…')
   const cam = await startWebcam()
   if (!cam.ok) {
-    overlay.showError(cam.reason, start)
+    overlay.showError(cam.reason, () => start(mode))
     return
   }
   overlay.attachPreview(cam.video)
@@ -71,12 +72,12 @@ async function start(): Promise<void> {
   }
   try {
     const { startGame } = await gameModule
-    await startGame(cam.video, tracker, sound, settings, {
+    await startGame(cam.video, tracker, sound, settings, mode, {
       saveSettings: (s) => saveSettings(storage, s),
       // A fresh page is the cleanest reset of the 3D world, physics and tracker.
       toTitle: () => location.reload(),
       restart: () => {
-        requestAutostart(session)
+        requestAutostart(session, mode)
         location.reload()
       },
     })
@@ -89,7 +90,7 @@ async function start(): Promise<void> {
 }
 
 function showMenu(): void {
-    const title = showTitle({
+  const title = showTitle({
     settings,
     onChange: (s) => {
       saveSettings(storage, s)
@@ -108,12 +109,13 @@ function showMenu(): void {
       ensureSound()
       sound?.startAmbience()
     },
-    onStart: async () => {
+    challengeBest: (map, sec) => loadChallengeBest(storage, map, sec),
+    onStart: async (mode) => {
       sound?.stopAmbience()
       await title.close()
       backdrop?.dispose()
       backdrop = null
-      void start()
+      void start(mode)
     },
   })
 
@@ -126,5 +128,6 @@ function showMenu(): void {
 }
 
 // "Ulangi" from the in-game menu reloads straight into a new game.
-if (takeAutostart(session)) void start()
+const autostart = takeAutostart(session)
+if (autostart) void start(autostart)
 else showMenu()

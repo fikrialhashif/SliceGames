@@ -1,3 +1,4 @@
+import { CHALLENGE_OFF, FREE_PLAY, type GameMode, isChallengeSeconds } from '../world/challenge'
 import { FEATURE_INFO, type Features, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../settings'
 
 /** What Esc does in game: close the menu, skip a running calibration, or open the menu. */
@@ -9,23 +10,25 @@ export function escapeAction(paused: boolean, calibrating: boolean): 'resume' | 
 type FlagStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const AUTOSTART_KEY = 'tebas-jari.autostart'
 
-/** "Ulangi": the next page load goes straight into a fresh game, skipping the title once. */
-export function requestAutostart(s: FlagStore): void {
+/** "Ulangi": the next page load goes straight into a fresh game in `mode`, skipping the title once. */
+export function requestAutostart(s: FlagStore, mode: GameMode = FREE_PLAY): void {
   try {
-    s.setItem(AUTOSTART_KEY, '1')
+    s.setItem(AUTOSTART_KEY, mode.kind === 'timed' ? `timed:${mode.seconds}` : '1')
   } catch {
     /* storage unavailable: the reload shows the title instead */
   }
 }
 
-/** True once after requestAutostart (and clears the request). */
-export function takeAutostart(s: FlagStore): boolean {
+/** The mode to start in, once after requestAutostart (and clears the request); null for the title. */
+export function takeAutostart(s: FlagStore): GameMode | null {
   try {
-    const on = s.getItem(AUTOSTART_KEY) === '1'
-    if (on) s.removeItem(AUTOSTART_KEY)
-    return on
+    const v = s.getItem(AUTOSTART_KEY)
+    if (v === null) return null
+    s.removeItem(AUTOSTART_KEY)
+    const secs = Number(v.startsWith('timed:') ? v.slice(6) : NaN)
+    return isChallengeSeconds(secs) ? { kind: 'timed', seconds: secs } : FREE_PLAY
   } catch {
-    return false
+    return null
   }
 }
 
@@ -65,6 +68,7 @@ const CSS = `
 .tj-pause-act.quit{grid-column:1/-1;border-color:rgba(255,77,94,.45);color:#ffb3bb}
 .tj-pause-act.quit:hover{border-color:var(--bad);background:rgba(255,77,94,.14)}
 .tj-pause-act.sure{border-color:var(--bad);background:rgba(255,77,94,.22);color:#fff}
+.tj-pause-note{color:var(--mute);font-size:12px}
 .tj-pause-foot{margin:0;text-align:center;color:var(--mute);font-size:12px}
 .tj-pause-foot kbd{display:inline-grid;place-items:center;min-width:26px;height:18px;padding:0 4px;border-radius:5px;background:rgba(255,255,255,.12);color:var(--ink);font:700 10.5px system-ui,sans-serif}
 @keyframes tj-fade{from{opacity:0}to{opacity:1}}
@@ -90,6 +94,8 @@ export interface PauseMenuOptions {
   onPhoto: () => void
   onReplayTutorial: () => void
   onResults: () => void
+  /** Length of the running timed challenge: no results button, photo mode, tutorial or cinematic. */
+  challenge?: number
 }
 
 /** In-game settings: a gear button (top right) that pauses the game and opens a small menu. */
@@ -127,13 +133,14 @@ export class PauseMenu {
     if (this.panel) return
     const vol = Math.round(this.volume * 100)
     const sens = Math.round(this.sensitivity * 100)
+    const ch = this.opts.challenge
     const p = document.createElement('div')
     p.className = 'tj-pause'
     p.innerHTML = `<div class="tj-pause-card" role="dialog" aria-modal="true" aria-labelledby="tj-pause-title">
   <h2 id="tj-pause-title">Jeda</h2>
-  <p class="sub">Game berhenti sementara.</p>
+  <p class="sub">${ch ? `Tantangan ${ch} detik · waktu ikut berhenti.` : 'Game berhenti sementara.'}</p>
   <button class="tj-btn" data-resume>Lanjutkan</button>
-  <button class="tj-pause-act tj-pause-results" data-results>Lihat hasil</button>
+  ${ch ? '' : '<button class="tj-pause-act tj-pause-results" data-results>Lihat hasil</button>'}
   <div class="tj-pause-cols"><div>
   <p class="tj-pause-sec">Pengaturan</p>
   <div class="tj-pause-row"><label for="tj-p-vol">Volume suara <output>${vol}%</output></label>
@@ -143,18 +150,22 @@ export class PauseMenu {
     <p>Lebih tinggi = hentakan tembak kecil sudah terhitung.</p></div>
   <div class="tj-pause-acts">
     <button class="tj-pause-act" data-recal>Kalibrasi ulang</button>
-    <button class="tj-pause-act" data-restart>Ulangi kota</button>
+    <button class="tj-pause-act" data-restart>${ch ? 'Ulangi tantangan' : 'Ulangi kota'}</button>
     <button class="tj-pause-act quit" data-quit>Kembali ke Menu Utama</button>
   </div>
   </div><div>
   <p class="tj-pause-sec">Fitur</p>
-  ${FEATURE_INFO.map(
+  ${FEATURE_INFO.filter((f) => !ch || !CHALLENGE_OFF.includes(f.key)).map(
     (f) => `<label class="tj-switch"><input type="checkbox" data-feature="${f.key}"${this.opts.features[f.key] ? ' checked' : ''}><span><b>${f.label}</b><small>${f.note}</small></span></label>`,
   ).join('')}
-  <div class="tj-pause-acts">
+  ${
+    ch
+      ? '<p class="tj-pause-row"><small class="tj-pause-note">Tutorial, mode foto dan replay sinematik mati selama tantangan.</small></p>'
+      : `<div class="tj-pause-acts">
     <button class="tj-pause-act" data-photo${this.opts.features.photoMode ? '' : ' disabled'}>Mode foto (P)</button>
     <button class="tj-pause-act" data-tutorial>Ulangi tutorial</button>
-  </div>
+  </div>`
+  }
   </div></div>
   <p class="tj-pause-foot"><kbd>Esc</kbd> untuk lanjut</p>
 </div>`
@@ -170,25 +181,25 @@ export class PauseMenu {
       sensIn.previousElementSibling!.querySelector('output')!.textContent = `${sensIn.value}%`
       this.opts.onSensitivity(this.sensitivity)
     })
-    const photoBtn = p.querySelector<HTMLButtonElement>('[data-photo]')!
+    const photoBtn = p.querySelector<HTMLButtonElement>('[data-photo]')
     for (const box of p.querySelectorAll<HTMLInputElement>('[data-feature]')) {
       box.addEventListener('change', () => {
         const key = box.dataset.feature as keyof Features
         this.opts.features[key] = box.checked
-        if (key === 'photoMode') photoBtn.disabled = !box.checked
+        if (key === 'photoMode' && photoBtn) photoBtn.disabled = !box.checked
         this.opts.onFeature(key, box.checked)
       })
     }
-    photoBtn.addEventListener('click', () => {
+    photoBtn?.addEventListener('click', () => {
       this.close()
       this.opts.onPhoto()
     })
-    p.querySelector('[data-tutorial]')!.addEventListener('click', () => {
+    p.querySelector('[data-tutorial]')?.addEventListener('click', () => {
       this.close()
       this.opts.onReplayTutorial()
     })
     p.querySelector('[data-resume]')!.addEventListener('click', () => this.close())
-    p.querySelector('[data-results]')!.addEventListener('click', () => {
+    p.querySelector('[data-results]')?.addEventListener('click', () => {
       this.close()
       this.opts.onResults()
     })
@@ -196,7 +207,7 @@ export class PauseMenu {
       this.close()
       this.opts.onRecalibrate()
     })
-    confirmTwice(p.querySelector('[data-restart]')!, 'Yakin? Kota diulang', () => this.opts.onRestart())
+    confirmTwice(p.querySelector('[data-restart]')!, ch ? 'Yakin? Tantangan diulang' : 'Yakin? Kota diulang', () => this.opts.onRestart())
     confirmTwice(p.querySelector('[data-quit]')!, 'Yakin? Klik lagi untuk keluar', () => this.opts.onQuit())
     // Clicking the dimmed backdrop also resumes.
     p.addEventListener('click', (e) => {
