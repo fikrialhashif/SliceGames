@@ -1,4 +1,5 @@
 import type { Features, MapId } from '../settings'
+import { t } from '../i18n'
 
 /** Lengths the player can pick for a "Tantangan Waktu" run, in seconds. */
 export const CHALLENGE_DURATIONS = [60, 90, 120] as const
@@ -48,7 +49,7 @@ export class ChallengeClock {
   /** The big countdown text to show now, or null. */
   get banner(): string | null {
     if (this.t < COUNTDOWN_S) return String(Math.ceil(COUNTDOWN_S - this.t))
-    if (this.t < COUNTDOWN_S + GO_SHOWN_S) return 'Mulai!'
+    if (this.t < COUNTDOWN_S + GO_SHOWN_S) return t('Mulai!', 'Go!')
     return null
   }
 

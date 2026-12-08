@@ -1,5 +1,6 @@
 import { CHALLENGE_OFF, FREE_PLAY, TRAINING, type GameMode, isChallengeSeconds } from '../world/challenge'
 import { FEATURE_INFO, type Features, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../settings'
+import { t } from '../i18n'
 
 /** What Esc does in game: close the menu, skip a running calibration, or open the menu. */
 export function escapeAction(paused: boolean, calibrating: boolean): 'resume' | 'skip-calibration' | 'pause' {
@@ -122,8 +123,8 @@ export class PauseMenu {
     this.gear = document.createElement('button')
     this.gear.className = 'tj-gear'
     this.gear.innerHTML = GEAR
-    this.gear.setAttribute('aria-label', 'Pengaturan (Esc)')
-    this.gear.title = 'Pengaturan (Esc)'
+    this.gear.setAttribute('aria-label', t('Pengaturan (Esc)', 'Settings (Esc)'))
+    this.gear.title = t('Pengaturan (Esc)', 'Settings (Esc)')
     this.gear.addEventListener('click', () => this.open())
     mount(this.gear)
   }
@@ -142,37 +143,37 @@ export class PauseMenu {
     const p = document.createElement('div')
     p.className = 'tj-pause'
     p.innerHTML = `<div class="tj-pause-card" role="dialog" aria-modal="true" aria-labelledby="tj-pause-title">
-  <h2 id="tj-pause-title">Jeda</h2>
-  <p class="sub">${ch ? `Tantangan ${ch} detik · waktu ikut berhenti.` : tr ? 'Ruang Latihan · berhenti sementara.' : 'Game berhenti sementara.'}</p>
-  <button class="tj-btn" data-resume>Lanjutkan</button>
-  ${off ? '' : '<button class="tj-pause-act tj-pause-results" data-results>Lihat hasil</button>'}
+  <h2 id="tj-pause-title">${t('Jeda', 'Paused')}</h2>
+  <p class="sub">${ch ? t(`Tantangan ${ch} detik · waktu ikut berhenti.`, `${ch}-second challenge · the clock is stopped too.`) : tr ? t('Ruang Latihan · berhenti sementara.', 'Training Room · paused.') : t('Game berhenti sementara.', 'The game is paused.')}</p>
+  <button class="tj-btn" data-resume>${t('Lanjutkan', 'Resume')}</button>
+  ${off ? '' : `<button class="tj-pause-act tj-pause-results" data-results>${t('Lihat hasil', 'See results')}</button>`}
   <div class="tj-pause-cols"><div>
-  <p class="tj-pause-sec">Pengaturan</p>
-  <div class="tj-pause-row"><label for="tj-p-vol">Volume suara <output>${vol}%</output></label>
+  <p class="tj-pause-sec">${t('Pengaturan', 'Settings')}</p>
+  <div class="tj-pause-row"><label for="tj-p-vol">${t('Volume suara', 'Sound volume')} <output>${vol}%</output></label>
     <input id="tj-p-vol" type="range" min="0" max="100" step="5" value="${vol}"></div>
-  <div class="tj-pause-row"><label for="tj-p-sens">Sensitivitas gestur <output>${sens}%</output></label>
+  <div class="tj-pause-row"><label for="tj-p-sens">${t('Sensitivitas gestur', 'Gesture sensitivity')} <output>${sens}%</output></label>
     <input id="tj-p-sens" type="range" min="${SENSITIVITY_MIN * 100}" max="${SENSITIVITY_MAX * 100}" step="10" value="${sens}">
-    <p>Lebih tinggi = hentakan tembak kecil sudah terhitung.</p></div>
+    <p>${t('Lebih tinggi = hentakan tembak kecil sudah terhitung.', 'Higher = small shooting flicks already count.')}</p></div>
   <div class="tj-pause-acts">
-    <button class="tj-pause-act" data-recal>Kalibrasi ulang</button>
-    <button class="tj-pause-act" data-restart>${ch ? 'Ulangi tantangan' : tr ? 'Ulangi latihan' : 'Ulangi kota'}</button>
-    <button class="tj-pause-act quit" data-quit>Kembali ke Menu Utama</button>
+    <button class="tj-pause-act" data-recal>${t('Kalibrasi ulang', 'Recalibrate')}</button>
+    <button class="tj-pause-act" data-restart>${ch ? t('Ulangi tantangan', 'Retry challenge') : tr ? t('Ulangi latihan', 'Restart training') : t('Ulangi kota', 'New city')}</button>
+    <button class="tj-pause-act quit" data-quit>${t('Kembali ke Menu Utama', 'Back to Main Menu')}</button>
   </div>
   </div><div>
-  <p class="tj-pause-sec">Fitur</p>
+  <p class="tj-pause-sec">${t('Fitur', 'Features')}</p>
   ${FEATURE_INFO.filter((f) => !off || !CHALLENGE_OFF.includes(f.key)).map(
     (f) => `<label class="tj-switch"><input type="checkbox" data-feature="${f.key}"${this.opts.features[f.key] ? ' checked' : ''}><span><b>${f.label}</b><small>${f.note}</small></span></label>`,
   ).join('')}
   ${
     off
-      ? `<p class="tj-pause-row"><small class="tj-pause-note">Tutorial, mode foto dan replay sinematik mati selama ${tr ? 'latihan' : 'tantangan'}.</small></p>`
+      ? `<p class="tj-pause-row"><small class="tj-pause-note">${tr ? t('Tutorial, mode foto dan replay sinematik mati selama latihan.', 'Tutorial, photo mode and cinematic replay are off during training.') : t('Tutorial, mode foto dan replay sinematik mati selama tantangan.', 'Tutorial, photo mode and cinematic replay are off during a challenge.')}</small></p>`
       : `<div class="tj-pause-acts">
-    <button class="tj-pause-act" data-photo${this.opts.features.photoMode ? '' : ' disabled'}>Mode foto (P)</button>
-    <button class="tj-pause-act" data-tutorial>Ulangi tutorial</button>
+    <button class="tj-pause-act" data-photo${this.opts.features.photoMode ? '' : ' disabled'}>${t('Mode foto (P)', 'Photo mode (P)')}</button>
+    <button class="tj-pause-act" data-tutorial>${t('Ulangi tutorial', 'Replay tutorial')}</button>
   </div>`
   }
   </div></div>
-  <p class="tj-pause-foot"><kbd>Esc</kbd> untuk lanjut</p>
+  <p class="tj-pause-foot"><kbd>Esc</kbd> ${t('untuk lanjut', 'to continue')}</p>
 </div>`
     const volIn = p.querySelector<HTMLInputElement>('#tj-p-vol')!
     volIn.addEventListener('input', () => {
@@ -212,8 +213,8 @@ export class PauseMenu {
       this.close()
       this.opts.onRecalibrate()
     })
-    confirmTwice(p.querySelector('[data-restart]')!, ch ? 'Yakin? Tantangan diulang' : tr ? 'Yakin? Latihan diulang' : 'Yakin? Kota diulang', () => this.opts.onRestart())
-    confirmTwice(p.querySelector('[data-quit]')!, 'Yakin? Klik lagi untuk keluar', () => this.opts.onQuit())
+    confirmTwice(p.querySelector('[data-restart]')!, ch ? t('Yakin? Tantangan diulang', 'Sure? The challenge restarts') : tr ? t('Yakin? Latihan diulang', 'Sure? Training restarts') : t('Yakin? Kota diulang', 'Sure? The city restarts'), () => this.opts.onRestart())
+    confirmTwice(p.querySelector('[data-quit]')!, t('Yakin? Klik lagi untuk keluar', 'Sure? Click again to leave'), () => this.opts.onQuit())
     // Clicking the dimmed backdrop also resumes.
     p.addEventListener('click', (e) => {
       if (e.target === p) this.close()

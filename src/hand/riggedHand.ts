@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { bindToFrames, boneFrames, type HandSkin, tipGlow } from './handMesh'
+import { t } from '../i18n'
 
 /**
  * The realistic hand model ("Hand Rigged Done" by Tboneapple, CC BY 4.0),
@@ -13,8 +14,10 @@ export const HAND_CREDIT = {
   source: 'https://sketchfab.com/3d-models/hand-rigged-done-c103842c683148458f9330c69ab1768d',
   license: 'CC BY 4.0',
   licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-  changes: 'dicerminkan, diskalakan, rig disesuaikan',
-} as const
+  get changes() {
+    return t('dicerminkan, diskalakan, rig disesuaikan', 'mirrored, scaled, rig adjusted')
+  },
+}
 
 export interface RiggedHandMeta {
   vertices: number

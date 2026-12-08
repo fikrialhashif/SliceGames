@@ -1,5 +1,6 @@
 import type { SkillId } from '../skills'
 import { HOLE_CHARGE_S } from '../tracking/palm'
+import { t } from '../i18n'
 
 /** Things the player pulled off, fed to the tutorial. */
 export type TutorialEvent = 'slice' | 'gun' | 'hole-open' | 'hole-blast' | 'lift-grab' | 'lift-throw' | 'push'
@@ -8,12 +9,12 @@ export type TutorialStep = { skill: SkillId; title: string; text: string; until:
 
 /** First-game walkthrough: one step per skill, each finished by doing it once. */
 export const TUTORIAL_STEPS: TutorialStep[] = [
-  { skill: 'slice', title: 'Corte Arcano', until: 'slice', text: 'Satukan ujung jempol + telunjuk, tarik garis melintasi gedung, lalu lepaskan jarinya.' },
-  { skill: 'gun', title: 'Bala Ígnea', until: 'gun', text: 'Tekan 2. Buat pistol (telunjuk lurus, jempol tegak), lalu hentakkan tangan sedikit ke atas.' },
-  { skill: 'hole', title: 'Vacío Eterno', until: 'hole-open', text: `Tekan 3. Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik sampai Vacío Eterno muncul.` },
-  { skill: 'hole', title: 'Ledakkan', until: 'hole-blast', text: 'Kepalkan tangan untuk meledakkan Vacío Eterno dan menghempas semua yang tertarik.' },
-  { skill: 'lift', title: 'Alzar Lumen', until: 'lift-throw', text: 'Tekan 4. Arahkan ke benda yang tersorot, jepit untuk mengangkat, ayunkan, lalu lepas untuk melempar.' },
-  { skill: 'push', title: 'Golpe Ventis', until: 'push', text: 'Tekan 5. Buka telapak ke arah kamera, lalu dorong cepat ke depan.' },
+  { skill: 'slice', title: 'Corte Arcano', until: 'slice', get text() { return t('Satukan ujung jempol + telunjuk, tarik garis melintasi gedung, lalu lepaskan jarinya.', 'Touch your thumb and index tips together, draw a line across a building, then let go.') } },
+  { skill: 'gun', title: 'Bala Ígnea', until: 'gun', get text() { return t('Tekan 2. Buat pistol (telunjuk lurus, jempol tegak), lalu hentakkan tangan sedikit ke atas.', 'Press 2. Make a pistol (index straight, thumb up), then flick your hand up a little.') } },
+  { skill: 'hole', title: 'Vacío Eterno', until: 'hole-open', get text() { return t(`Tekan 3. Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik sampai Vacío Eterno muncul.`, `Press 3. Open your palm, all five fingers spread, and hold ${HOLE_CHARGE_S} seconds until the Vacío Eterno appears.`) } },
+  { skill: 'hole', get title() { return t('Ledakkan', 'Blast') }, until: 'hole-blast', get text() { return t('Kepalkan tangan untuk meledakkan Vacío Eterno dan menghempas semua yang tertarik.', 'Make a fist to blast the Vacío Eterno and fling everything it pulled in.') } },
+  { skill: 'lift', title: 'Alzar Lumen', until: 'lift-throw', get text() { return t('Tekan 4. Arahkan ke benda yang tersorot, jepit untuk mengangkat, ayunkan, lalu lepas untuk melempar.', 'Press 4. Aim at the highlighted object, pinch to lift it, swing, then let go to throw.') } },
+  { skill: 'push', title: 'Golpe Ventis', until: 'push', get text() { return t('Tekan 5. Buka telapak ke arah kamera, lalu dorong cepat ke depan.', 'Press 5. Open your palm toward the camera, then push forward quickly.') } },
 ]
 
 export class Tutorial {

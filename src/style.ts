@@ -1,52 +1,59 @@
+import { t } from './i18n'
 /** How a colour is opened: from the start, with mission stars (all maps), or with a badge. */
 export type Unlock = { kind: 'free' } | { kind: 'stars'; n: number } | { kind: 'badge'; id: string; name: string }
 export type StyleProgress = { stars: number; badges: ReadonlySet<string> }
 
 const FREE: Unlock = { kind: 'free' }
 const stars = (n: number): Unlock => ({ kind: 'stars', n })
-const badge = (id: string, name: string): Unlock => ({ kind: 'badge', id, name })
+const badge = (id: string, name: string, en: string): Unlock => ({
+  kind: 'badge',
+  id,
+  get name() {
+    return t(name, en)
+  },
+})
 
 /** Energy colours recolour the amber spell effects: a hue shift (deg) and saturation; `cycle` keeps turning. */
 export type EnergyColor = { id: string; name: string; shift: number; sat: number; cycle?: boolean; unlock: Unlock }
 export const ENERGY_COLORS: EnergyColor[] = [
   { id: 'amber', name: 'Amber', shift: 0, sat: 1, unlock: FREE },
-  { id: 'ice', name: 'Biru Es', shift: 178, sat: 1, unlock: FREE },
-  { id: 'jade', name: 'Hijau Giok', shift: 105, sat: 1, unlock: FREE },
-  { id: 'violet', name: 'Ungu', shift: 250, sat: 1.1, unlock: FREE },
-  { id: 'blood', name: 'Merah Darah', shift: -24, sat: 1.25, unlock: stars(6) },
-  { id: 'moon', name: 'Putih Bulan', shift: 190, sat: 0.18, unlock: badge('combo-20', 'Rantai Dua Puluh') },
-  { id: 'gold', name: 'Emas', shift: 14, sat: 0.9, unlock: badge('buildings-250', 'Peruntuh Kota') },
-  { id: 'rainbow', name: 'Pelangi', shift: 0, sat: 1.1, cycle: true, unlock: stars(18) },
+  { id: 'ice', get name() { return t('Biru Es', 'Ice Blue') }, shift: 178, sat: 1, unlock: FREE },
+  { id: 'jade', get name() { return t('Hijau Giok', 'Jade Green') }, shift: 105, sat: 1, unlock: FREE },
+  { id: 'violet', get name() { return t('Ungu', 'Violet') }, shift: 250, sat: 1.1, unlock: FREE },
+  { id: 'blood', get name() { return t('Merah Darah', 'Blood Red') }, shift: -24, sat: 1.25, unlock: stars(6) },
+  { id: 'moon', get name() { return t('Putih Bulan', 'Moon White') }, shift: 190, sat: 0.18, unlock: badge('combo-20', 'Rantai Dua Puluh', 'Chain of Twenty') },
+  { id: 'gold', get name() { return t('Emas', 'Gold') }, shift: 14, sat: 0.9, unlock: badge('buildings-250', 'Peruntuh Kota', 'City Wrecker') },
+  { id: 'rainbow', get name() { return t('Pelangi', 'Rainbow') }, shift: 0, sat: 1.1, cycle: true, unlock: stars(18) },
 ]
 
 /** Vacío Eterno colours: a hue shift of its violet light. */
 export type HoleColor = { id: string; name: string; shift: number; sat: number; unlock: Unlock }
 export const HOLE_COLORS: HoleColor[] = [
-  { id: 'violet', name: 'Ungu', shift: 0, sat: 1, unlock: FREE },
-  { id: 'blue', name: 'Biru Samudra', shift: -55, sat: 1, unlock: FREE },
-  { id: 'green', name: 'Hijau Racun', shift: -150, sat: 1, unlock: stars(9) },
-  { id: 'red', name: 'Merah Bara', shift: 95, sat: 1.1, unlock: badge('hole-50', 'Penguasa Vacío') },
-  { id: 'gold', name: 'Emas Surya', shift: 150, sat: 0.95, unlock: badge('hole-6', 'Lubang Rakus') },
+  { id: 'violet', get name() { return t('Ungu', 'Violet') }, shift: 0, sat: 1, unlock: FREE },
+  { id: 'blue', get name() { return t('Biru Samudra', 'Ocean Blue') }, shift: -55, sat: 1, unlock: FREE },
+  { id: 'green', get name() { return t('Hijau Racun', 'Toxic Green') }, shift: -150, sat: 1, unlock: stars(9) },
+  { id: 'red', get name() { return t('Merah Bara', 'Ember Red') }, shift: 95, sat: 1.1, unlock: badge('hole-50', 'Penguasa Vacío', 'Vacío Master') },
+  { id: 'gold', get name() { return t('Emas Surya', 'Sun Gold') }, shift: 150, sat: 0.95, unlock: badge('hole-6', 'Lubang Rakus', 'Greedy Hole') },
 ]
 
 export type Swatch = { id: string; name: string; hex: number; unlock: Unlock }
 export const SLEEVE_COLORS: Swatch[] = [
-  { id: 'black', name: 'Hitam', hex: 0x1d1e21, unlock: FREE },
-  { id: 'grey', name: 'Abu Arang', hex: 0x4a4d55, unlock: FREE },
-  { id: 'navy', name: 'Biru Laut', hex: 0x1f2f52, unlock: FREE },
-  { id: 'maroon', name: 'Marun', hex: 0x5a1a22, unlock: stars(3) },
-  { id: 'moss', name: 'Hijau Lumut', hex: 0x34442a, unlock: badge('trees-100', 'Penebang Taman') },
-  { id: 'night', name: 'Ungu Malam', hex: 0x2d1f4a, unlock: stars(12) },
-  { id: 'white', name: 'Putih', hex: 0xd8d6d0, unlock: badge('all-skills', 'Serba Bisa') },
+  { id: 'black', get name() { return t('Hitam', 'Black') }, hex: 0x1d1e21, unlock: FREE },
+  { id: 'grey', get name() { return t('Abu Arang', 'Charcoal') }, hex: 0x4a4d55, unlock: FREE },
+  { id: 'navy', get name() { return t('Biru Laut', 'Navy') }, hex: 0x1f2f52, unlock: FREE },
+  { id: 'maroon', get name() { return t('Marun', 'Maroon') }, hex: 0x5a1a22, unlock: stars(3) },
+  { id: 'moss', get name() { return t('Hijau Lumut', 'Moss Green') }, hex: 0x34442a, unlock: badge('trees-100', 'Penebang Taman', 'Park Feller') },
+  { id: 'night', get name() { return t('Ungu Malam', 'Night Purple') }, hex: 0x2d1f4a, unlock: stars(12) },
+  { id: 'white', get name() { return t('Putih', 'White') }, hex: 0xd8d6d0, unlock: badge('all-skills', 'Serba Bisa', 'Jack of All Spells') },
 ]
 
 /** Skin tones multiply the hand's skin texture (white = as modelled). All are open to everyone. */
 export const SKIN_TONES: Swatch[] = [
-  { id: 'default', name: 'Bawaan', hex: 0xffffff, unlock: FREE },
-  { id: 'light', name: 'Terang', hex: 0xfff2ec, unlock: FREE },
-  { id: 'tan', name: 'Sawo Matang', hex: 0xd9ab8a, unlock: FREE },
-  { id: 'brown', name: 'Cokelat', hex: 0xae7c5c, unlock: FREE },
-  { id: 'deep', name: 'Gelap', hex: 0x7a5440, unlock: FREE },
+  { id: 'default', get name() { return t('Bawaan', 'Default') }, hex: 0xffffff, unlock: FREE },
+  { id: 'light', get name() { return t('Terang', 'Light') }, hex: 0xfff2ec, unlock: FREE },
+  { id: 'tan', get name() { return t('Sawo Matang', 'Tan') }, hex: 0xd9ab8a, unlock: FREE },
+  { id: 'brown', get name() { return t('Cokelat', 'Brown') }, hex: 0xae7c5c, unlock: FREE },
+  { id: 'deep', get name() { return t('Gelap', 'Deep') }, hex: 0x7a5440, unlock: FREE },
 ]
 
 export type Style = { energy: string; sleeve: string; skin: string; hole: string }
@@ -62,8 +69,8 @@ export function isUnlocked(u: Unlock, p: StyleProgress): boolean {
 
 export function unlockText(u: Unlock): string {
   if (u.kind === 'free') return ''
-  if (u.kind === 'stars') return `Kumpulkan ${u.n} ★ misi`
-  return `Lencana “${u.name}”`
+  if (u.kind === 'stars') return t(`Kumpulkan ${u.n} ★ misi`, `Collect ${u.n} mission ★`)
+  return t(`Lencana “${u.name}”`, `Badge “${u.name}”`)
 }
 
 /** A saved style with unknown ids replaced by the defaults. */

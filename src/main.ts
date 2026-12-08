@@ -1,6 +1,7 @@
 import { SlashSound } from './audio/sound'
 import { startWebcam } from './camera/webcam'
 import { loadSettings, saveSettings, type Settings } from './settings'
+import { detectLang, setLang, t } from './i18n'
 import { CALIBRATION_KEY } from './tracking/calibration'
 import type { HandTracker } from './tracking/handTracker'
 import * as overlay from './ui/overlay'
@@ -21,7 +22,15 @@ const storage: Pick<Storage, 'getItem' | 'setItem'> = (() => {
     return { getItem: () => null, setItem: () => {} }
   }
 })()
-const settings: Settings = loadSettings(storage)
+const browserLangs = (() => {
+  try {
+    return navigator.languages?.length ? navigator.languages : [navigator.language]
+  } catch {
+    return []
+  }
+})()
+const settings: Settings = loadSettings(storage, detectLang(browserLangs))
+setLang(settings.lang)
 const session: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = (() => {
   try {
     return sessionStorage
@@ -53,14 +62,14 @@ function ensureSound(): void {
 
 async function start(mode: GameMode = FREE_PLAY): Promise<void> {
   ensureSound()
-  overlay.showLoading('Membuka kamera…')
+  overlay.showLoading(t('Membuka kamera…', 'Opening the camera…'))
   const cam = await startWebcam()
   if (!cam.ok) {
     overlay.showError(cam.reason, () => start(mode))
     return
   }
   overlay.attachPreview(cam.video)
-  overlay.showLoading('Memuat pelacak tangan dan kota…')
+  overlay.showLoading(t('Memuat pelacak tangan dan kota…', 'Loading the hand tracker and the city…'))
   // Heavy modules (MediaPipe, physics) load only after Mulai, in parallel.
   const gameModule = import('./game')
   gameModule.catch(() => {}) // awaited (and reported) below
@@ -70,7 +79,7 @@ async function start(mode: GameMode = FREE_PLAY): Promise<void> {
     tracker = await HandTracker.create()
   } catch (e) {
     console.error(e)
-    overlay.showLoading('Pelacak tangan gagal dimuat. Muat ulang halaman untuk mencoba lagi.')
+    overlay.showLoading(t('Pelacak tangan gagal dimuat. Muat ulang halaman untuk mencoba lagi.', 'The hand tracker failed to load. Reload the page to try again.'))
     return
   }
   try {
@@ -86,15 +95,25 @@ async function start(mode: GameMode = FREE_PLAY): Promise<void> {
     })
   } catch (e) {
     console.error(e)
-    overlay.showLoading('Game gagal dimuat (grafis 3D atau physics tidak didukung). Coba Chrome/Edge terbaru lalu muat ulang halaman.')
+    overlay.showLoading(t('Game gagal dimuat (grafis 3D atau physics tidak didukung). Coba Chrome/Edge terbaru lalu muat ulang halaman.', 'The game failed to load (3D graphics or physics not supported). Try the latest Chrome/Edge and reload the page.'))
     return
   }
   overlay.hide()
 }
 
-function showMenu(): void {
+let menuTouched = false
+let backdropAsked = false
+
+function showMenu(startOn?: 'options'): void {
   const title = showTitle({
     settings,
+    startOn,
+    onLang: (l, reopen) => {
+      setLang(l)
+      saveSettings(storage, settings)
+      title.dispose()
+      showMenu(reopen ?? undefined)
+    },
     onChange: (s) => {
       saveSettings(storage, s)
       sound?.setVolume(s.volume)
@@ -110,6 +129,8 @@ function showMenu(): void {
     },
     onSound: (k) => sound?.menu(k),
     onFirstInteraction: () => {
+      if (menuTouched) return
+      menuTouched = true
       ensureSound()
       sound?.startAmbience()
     },
@@ -133,7 +154,11 @@ function showMenu(): void {
     },
   })
 
+  // Rebuilt after a language change: sound is already on, so no "click to enable sound" prompt.
+  if (menuTouched) title.root.querySelector('.tt-tap')?.remove()
   // The live city behind the menu (three.js); the menu works without it if WebGL fails.
+  if (backdropAsked) return
+  backdropAsked = true
   import('./ui/titleScene')
     .then(({ TitleBackdrop }) => {
       backdrop = new TitleBackdrop(document.body, settings.map, settings.quality, settings.weather)

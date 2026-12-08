@@ -1,6 +1,7 @@
 import { MAPS, type MapId } from '../settings'
 import { SKILLS } from '../skills'
 import { favoriteSkill, formatDuration, type RunStats } from '../world/runStats'
+import { fmt, t } from '../i18n'
 
 export type ResultsData = {
   map: MapId
@@ -45,7 +46,7 @@ const CSS = `
 @media (max-width:640px){.tj-res-grid{grid-template-columns:repeat(2,1fr)}.tj-res-cols{grid-template-columns:1fr}}
 `
 
-const n = (v: number) => v.toLocaleString('id-ID')
+const n = (v: number) => fmt(v)
 
 /** The results card's content (title, stats, spells, what fell). */
 export function resultsHtml(d: ResultsData): string {
@@ -55,28 +56,28 @@ export function resultsHtml(d: ResultsData): string {
   const fav = favoriteSkill(s.casts)
   const newBest = d.score > d.prevBest
   const spells = SKILLS.map(
-    (k) => `<li${k.id === fav ? ' class="fav"' : ''}><b>${k.label}</b><span>${s.casts[k.id]}×</span>${k.id === fav ? '<em>Favorit</em>' : ''}</li>`,
+    (k) => `<li${k.id === fav ? ' class="fav"' : ''}><b>${k.label}</b><span>${s.casts[k.id]}×</span>${k.id === fav ? `<em>${t('Favorit', 'Favorite')}</em>` : ''}</li>`,
   ).join('')
   const head = d.challenge
-    ? `<h2 id="tj-res-title">Waktu habis!</h2>
-  <p class="sub">Tantangan ${d.challenge} detik · ${mapName}</p>`
-    : `<h2 id="tj-res-title">${d.auto ? `${mapName} hancur!` : 'Hasil sementara'}</h2>
-  <p class="sub">${d.auto ? 'Kota sudah porak-poranda. Lanjut menghancurkan sisanya, atau mulai kota baru.' : `${mapName} · game dijeda`}</p>`
+    ? `<h2 id="tj-res-title">${t('Waktu habis!', 'Time\'s up!')}</h2>
+  <p class="sub">${t(`Tantangan ${d.challenge} detik`, `${d.challenge}-second challenge`)} · ${mapName}</p>`
+    : `<h2 id="tj-res-title">${d.auto ? t(`${mapName} hancur!`, `${mapName} destroyed!`) : t('Hasil sementara', 'Results so far')}</h2>
+  <p class="sub">${d.auto ? t('Kota sudah porak-poranda. Lanjut menghancurkan sisanya, atau mulai kota baru.', 'The city is in ruins. Keep wrecking what is left, or start a new city.') : `${mapName} · ${t('game dijeda', 'game paused')}`}</p>`
   return `${head}
-  <div class="tj-res-score"><b>${n(d.score)}</b>${newBest ? '<span class="new">Rekor baru!</span>' : `<span>Rekor ${n(d.prevBest)}</span>`}</div>
+  <div class="tj-res-score"><b>${n(d.score)}</b>${newBest ? `<span class="new">${t('Rekor baru!', 'New record!')}</span>` : `<span>${t('Rekor', 'Best')} ${n(d.prevBest)}</span>`}</div>
   <div class="tj-res-grid">
-    <div><small>Kehancuran</small><b>${pct}</b></div>
-    <div><small>Waktu</small><b>${formatDuration(d.challenge ?? s.playS)}</b></div>
-    <div><small>Combo tertinggi</small><b>${n(s.bestCombo)}</b></div>
+    <div><small>${t('Kehancuran', 'Destruction')}</small><b>${pct}</b></div>
+    <div><small>${t('Waktu', 'Time')}</small><b>${formatDuration(d.challenge ?? s.playS)}</b></div>
+    <div><small>${t('Combo tertinggi', 'Best combo')}</small><b>${n(s.bestCombo)}</b></div>
     <div><small>Mantra Ganda</small><b>${n(s.mantraGanda)}</b></div>
   </div>
-  ${d.missions ? `<p class="tj-res-miss"><span>Misi selesai <b>${d.missions.finished}</b></span><span class="star">★ ${d.missions.stars}/${d.missions.total}</span></p>` : ''}
+  ${d.missions ? `<p class="tj-res-miss"><span>${t('Misi selesai', 'Missions done')} <b>${d.missions.finished}</b></span><span class="star">★ ${d.missions.stars}/${d.missions.total}</span></p>` : ''}
   <div class="tj-res-cols">
-    <div><p class="tj-pause-sec">Mantra dipakai</p><ul>${spells}</ul></div>
-    <div><p class="tj-pause-sec">Yang roboh</p><ul>
-      <li><b>Gedung</b><span>${n(s.knocked.building)}</span></li>
-      <li><b>Pohon</b><span>${n(s.knocked.tree)}</span></li>
-      <li><b>Lainnya</b><span>${n(s.knocked.other)}</span></li>
+    <div><p class="tj-pause-sec">${t('Mantra dipakai', 'Spells cast')}</p><ul>${spells}</ul></div>
+    <div><p class="tj-pause-sec">${t('Yang roboh', 'Knocked down')}</p><ul>
+      <li><b>${t('Gedung', 'Buildings')}</b><span>${n(s.knocked.building)}</span></li>
+      <li><b>${t('Pohon', 'Trees')}</b><span>${n(s.knocked.tree)}</span></li>
+      <li><b>${t('Lainnya', 'Other')}</b><span>${n(s.knocked.other)}</span></li>
     </ul></div>
   </div>`
 }
@@ -118,15 +119,15 @@ export class ResultsScreen {
   ${
     d.challenge
       ? `<div class="tj-res-acts">
-    <button class="tj-pause-act" data-restart>Ulangi tantangan</button>
-    <button class="tj-pause-act quit" data-quit>Menu utama</button>
+    <button class="tj-pause-act" data-restart>${t('Ulangi tantangan', 'Retry challenge')}</button>
+    <button class="tj-pause-act quit" data-quit>${t('Menu utama', 'Main menu')}</button>
   </div>`
-      : `<button class="tj-btn" data-continue>Lanjut menghancurkan</button>
+      : `<button class="tj-btn" data-continue>${t('Lanjut menghancurkan', 'Keep wrecking')}</button>
   <div class="tj-res-acts">
-    <button class="tj-pause-act" data-restart>Ulangi kota</button>
-    <button class="tj-pause-act quit" data-quit>Menu utama</button>
+    <button class="tj-pause-act" data-restart>${t('Ulangi kota', 'New city')}</button>
+    <button class="tj-pause-act quit" data-quit>${t('Menu utama', 'Main menu')}</button>
   </div>
-  <p class="tj-pause-foot"><kbd>Esc</kbd> untuk lanjut</p>`
+  <p class="tj-pause-foot"><kbd>Esc</kbd> ${t('untuk lanjut', 'to continue')}</p>`
   }
 </div>`
     this.final = !!d.challenge

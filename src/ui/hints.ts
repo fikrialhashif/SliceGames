@@ -1,6 +1,7 @@
 import type { SkillId } from '../skills'
 import { HOLE_CHARGE_S } from '../tracking/palm'
 import { handWord, type PlayHand } from '../tracking/playHand'
+import { t } from '../i18n'
 
 /** After this many successful cuts the pinch/drag hints are no longer needed. */
 export const HINT_CUTS = 3
@@ -27,34 +28,34 @@ export type HintState = {
 /** Short on-screen instruction for what the player should do next, or null. */
 export function hintFor(s: HintState): string | null {
   if (s.calibrating) return null
-  if (typeof s.astral === 'number') return 'Tahan kedua telapak terbuka… Lluvia Astral!'
+  if (typeof s.astral === 'number') return t('Tahan kedua telapak terbuka… Lluvia Astral!', 'Hold both palms open… Lluvia Astral!')
   if (s.astral === 'ready' && s.hole?.phase !== 'active') {
-    const seen = s.handsSeen === undefined ? '' : ` · terlihat ${Math.min(2, s.handsSeen)}/2 tangan`
-    return `Lluvia Astral siap! Angkat kedua telapak tangan terbuka${seen}`
+    const seen = s.handsSeen === undefined ? '' : t(` · terlihat ${Math.min(2, s.handsSeen)}/2 tangan`, ` · ${Math.min(2, s.handsSeen)}/2 hands seen`)
+    return t(`Lluvia Astral siap! Angkat kedua telapak tangan terbuka${seen}`, `Lluvia Astral ready! Raise both open palms${seen}`)
   }
   const play = s.playHand ?? 'right'
   const wrong = s.hand !== 'none' && s.hand !== play
-  if (s.hand === 'none') return `Angkat tangan ${handWord(play)} ke depan kamera`
-  if (s.hole?.phase === 'active') return 'Genggam tangan untuk meledakkan Vacío Eterno'
+  if (s.hand === 'none') return t(`Angkat tangan ${handWord(play)} ke depan kamera`, `Raise your ${handWord(play)} hand in front of the camera`)
+  if (s.hole?.phase === 'active') return t('Genggam tangan untuk meledakkan Vacío Eterno', 'Close your hand to blast the Vacío Eterno')
   if (s.skill === 'hole') {
-    if (wrong) return `Pakai tangan ${handWord(play)}`
-    if (s.hole?.phase === 'charging') return `Tahan telapak terbuka… ${Math.max(1, Math.ceil(HOLE_CHARGE_S * (1 - s.hole.progress)))} detik lagi`
-    return `Buka telapak tangan, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik`
+    if (wrong) return t(`Pakai tangan ${handWord(play)}`, `Use your ${handWord(play)} hand`)
+    if (s.hole?.phase === 'charging') return t(`Tahan telapak terbuka… ${Math.max(1, Math.ceil(HOLE_CHARGE_S * (1 - s.hole.progress)))} detik lagi`, `Keep your palm open… ${Math.max(1, Math.ceil(HOLE_CHARGE_S * (1 - s.hole.progress)))} s left`)
+    return t(`Buka telapak tangan, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik`, `Open your palm, all five fingers spread, hold ${HOLE_CHARGE_S} seconds`)
   }
   if (s.cuts >= HINT_CUTS) return null
-  if (wrong) return `Pakai tangan ${handWord(play)}`
+  if (wrong) return t(`Pakai tangan ${handWord(play)}`, `Use your ${handWord(play)} hand`)
   if (s.skill === 'lift') {
-    if (!s.sign) return 'Arahkan ke benda, lalu jepit jempol + telunjuk untuk mengangkatnya'
-    return 'Gerakkan tangan, lalu lepas jepitan untuk melempar!'
+    if (!s.sign) return t('Arahkan ke benda, lalu jepit jempol + telunjuk untuk mengangkatnya', 'Aim at an object, then pinch thumb + index to lift it')
+    return t('Gerakkan tangan, lalu lepas jepitan untuk melempar!', 'Move your hand, then release the pinch to throw!')
   }
   if (s.skill === 'push') {
-    if (!s.sign) return 'Buka telapak tangan ke arah kamera'
-    return 'Dorong telapak cepat ke arah kamera!'
+    if (!s.sign) return t('Buka telapak tangan ke arah kamera', 'Open your palm toward the camera')
+    return t('Dorong telapak cepat ke arah kamera!', 'Push your palm quickly toward the camera!')
   }
   if (s.skill === 'gun') {
-    if (!s.sign) return 'Buat pistol: telunjuk lurus + jempol tegak, jari lain ditekuk'
-    return 'Hentakkan tangan sedikit ke atas untuk menembak!'
+    if (!s.sign) return t('Buat pistol: telunjuk lurus + jempol tegak, jari lain ditekuk', 'Make a pistol: index straight + thumb up, other fingers curled')
+    return t('Hentakkan tangan sedikit ke atas untuk menembak!', 'Flick your hand up a little to shoot!')
   }
-  if (!s.sign) return 'Satukan jempol dan telunjuk'
-  return 'Tarik garis, lalu lepas jarinya untuk memotong'
+  if (!s.sign) return t('Satukan jempol dan telunjuk', 'Touch your thumb and index finger together')
+  return t('Tarik garis, lalu lepas jarinya untuk memotong', 'Draw a line, then let go to cut')
 }

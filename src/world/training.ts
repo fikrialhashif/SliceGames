@@ -1,4 +1,5 @@
 import type { SkillId } from '../skills'
+import { t } from '../i18n'
 
 /** Lesson ids: one per skill plus the two-hand Lluvia Astral. */
 export type LessonId = SkillId | 'astral'
@@ -14,12 +15,12 @@ export interface Lesson {
 }
 
 export const LESSONS: Lesson[] = [
-  { id: 'slice', title: 'Corte Arcano', event: 'slice', goal: 3, text: 'Jepit ibu jari dan telunjuk, lalu sapukan tangan untuk menebas. Tebas 3 kali.' },
-  { id: 'gun', title: 'Bala Ígnea', event: 'gun', goal: 5, text: 'Telunjuk lurus, jempol keluar, tiga jari lain ditekuk, lalu hentakkan ke atas. Tembak 5 kali.' },
-  { id: 'hole', title: 'Vacío Eterno', event: 'hole-blast', goal: 2, text: 'Buka telapak tangan dan tahan sampai penuh, lalu kepalkan untuk meledakkan. Ledakkan 2 kali.' },
-  { id: 'lift', title: 'Alzar Lumen', event: 'lift-throw', goal: 3, text: 'Arahkan ke benda yang menyala, jepit untuk mengangkat, lalu lepas untuk melempar. Lempar 3 kali.' },
-  { id: 'push', title: 'Golpe Ventis', event: 'push', goal: 3, text: 'Buka telapak tangan menghadap kamera, lalu dorong cepat ke depan. Dorong 3 kali.' },
-  { id: 'astral', title: 'Lluvia Astral', event: 'astral', goal: 1, text: 'Angkat kedua tangan dengan telapak terbuka sampai rune muncul. Panggil hujan meteor 1 kali.' },
+  { id: 'slice', title: 'Corte Arcano', event: 'slice', goal: 3, get text() { return t('Jepit ibu jari dan telunjuk, lalu sapukan tangan untuk menebas. Tebas 3 kali.', 'Pinch your thumb and index finger, then sweep your hand to cut. Cut 3 times.') } },
+  { id: 'gun', title: 'Bala Ígnea', event: 'gun', goal: 5, get text() { return t('Telunjuk lurus, jempol keluar, tiga jari lain ditekuk, lalu hentakkan ke atas. Tembak 5 kali.', 'Index straight, thumb out, the other three fingers curled, then flick up. Shoot 5 times.') } },
+  { id: 'hole', title: 'Vacío Eterno', event: 'hole-blast', goal: 2, get text() { return t('Buka telapak tangan dan tahan sampai penuh, lalu kepalkan untuk meledakkan. Ledakkan 2 kali.', 'Open your palm and hold until it is full, then make a fist to blast. Blast 2 times.') } },
+  { id: 'lift', title: 'Alzar Lumen', event: 'lift-throw', goal: 3, get text() { return t('Arahkan ke benda yang menyala, jepit untuk mengangkat, lalu lepas untuk melempar. Lempar 3 kali.', 'Aim at the glowing object, pinch to lift, then let go to throw. Throw 3 times.') } },
+  { id: 'push', title: 'Golpe Ventis', event: 'push', goal: 3, get text() { return t('Buka telapak tangan menghadap kamera, lalu dorong cepat ke depan. Dorong 3 kali.', 'Open your palm toward the camera, then push forward quickly. Push 3 times.') } },
+  { id: 'astral', title: 'Lluvia Astral', event: 'astral', goal: 1, get text() { return t('Angkat kedua tangan dengan telapak terbuka sampai rune muncul. Panggil hujan meteor 1 kali.', 'Raise both hands with open palms until the runes appear. Call the meteor rain once.') } },
 ]
 
 export interface LessonProgress {

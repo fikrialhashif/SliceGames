@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /** File name for a saved photo: gestura-YYYYMMDD-HHMMSS.png (local time). */
 export function photoFileName(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
@@ -47,11 +48,11 @@ export class PhotoBar {
     const el = document.createElement('div')
     el.className = 'tj-photo'
     el.setAttribute('role', 'toolbar')
-    el.setAttribute('aria-label', 'Mode foto')
-    el.innerHTML = `<button class="main" data-save><kbd>Enter</kbd> Simpan foto</button>
+    el.setAttribute('aria-label', t('Mode foto', 'Photo mode'))
+    el.innerHTML = `<button class="main" data-save><kbd>Enter</kbd> ${t('Simpan foto', 'Save photo')}</button>
 <button data-hand><kbd>T</kbd> <b></b></button>
-<span>A/D putar · W/S jalan · Q/E geser · Z jongkok</span>
-<button data-exit><kbd>P</kbd> Keluar</button>`
+<span>${t('A/D putar · W/S jalan · Q/E geser · Z jongkok', 'A/D turn · W/S walk · Q/E strafe · Z crouch')}</span>
+<button data-exit><kbd>P</kbd> ${t('Keluar', 'Exit')}</button>`
     el.querySelector('[data-save]')!.addEventListener('click', () => this.opts.onSave())
     el.querySelector('[data-hand]')!.addEventListener('click', () => this.opts.onToggleHand())
     el.querySelector('[data-exit]')!.addEventListener('click', () => this.opts.onExit())
@@ -62,7 +63,7 @@ export class PhotoBar {
 
   setHand(shown: boolean): void {
     const b = this.el?.querySelector('[data-hand] b')
-    if (b) b.textContent = shown ? 'Sembunyikan tangan' : 'Tampilkan tangan'
+    if (b) b.textContent = shown ? t('Sembunyikan tangan', 'Hide hand') : t('Tampilkan tangan', 'Show hand')
   }
 
   /** White camera flash after a save. */

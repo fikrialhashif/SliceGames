@@ -1,5 +1,7 @@
 import { DEFAULT_STYLE, parseStyle, type Style } from './style'
 import { isWeatherId, type WeatherId } from './world/weather'
+import { isLang, type Lang } from './i18n'
+import { t } from './i18n'
 /** Player options chosen on the title screen; saved in localStorage. */
 
 export type Quality = 'low' | 'medium' | 'high'
@@ -23,12 +25,12 @@ export interface Features {
 
 /** Names and short notes of the features, for Opsi and the pause menu. */
 export const FEATURE_INFO: { key: keyof Features; label: string; note: string }[] = [
-  { key: 'skillMeter', label: 'Indikator skill', note: 'Cincin di tombol skill: jeda Bala Ígnea/Golpe Ventis, isian Vacío Eterno, benda yang diangkat Alzar Lumen.' },
-  { key: 'tutorial', label: 'Tutorial', note: 'Panduan langkah demi langkah tiap skill saat pertama main.' },
-  { key: 'photoMode', label: 'Mode foto', note: 'Tombol P membekukan layar tanpa HUD untuk menyimpan foto kehancuran.' },
-  { key: 'cinematic', label: 'Replay sinematik', note: 'Saat gedung besar runtuh, waktu melambat dan kamera bergeser sejenak.' },
-  { key: 'spellText', label: 'Tulisan mantra', note: 'Nama mantra muncul sebentar dengan lingkaran rune saat skill dipakai.' },
-  { key: 'music', label: 'Musik latar', note: 'Musik tiap map yang makin ramai saat combo tinggi atau Vacío Eterno terbuka.' },
+  { key: 'skillMeter', get label() { return t('Indikator skill', 'Skill indicator') }, get note() { return t('Cincin di tombol skill: jeda Bala Ígnea/Golpe Ventis, isian Vacío Eterno, benda yang diangkat Alzar Lumen.', 'Rings on the skill buttons: Bala Ígnea/Golpe Ventis cooldown, Vacío Eterno charge, the object Alzar Lumen holds.') } },
+  { key: 'tutorial', get label() { return t('Tutorial', 'Tutorial') }, get note() { return t('Panduan langkah demi langkah tiap skill saat pertama main.', 'Step-by-step guide to each skill on your first game.') } },
+  { key: 'photoMode', get label() { return t('Mode foto', 'Photo mode') }, get note() { return t('Tombol P membekukan layar tanpa HUD untuk menyimpan foto kehancuran.', 'P freezes the view without the HUD so you can save a photo of the destruction.') } },
+  { key: 'cinematic', get label() { return t('Replay sinematik', 'Cinematic replay') }, get note() { return t('Saat gedung besar runtuh, waktu melambat dan kamera bergeser sejenak.', 'When a big building falls, time slows and the camera swings around for a moment.') } },
+  { key: 'spellText', get label() { return t('Tulisan mantra', 'Spell text') }, get note() { return t('Nama mantra muncul sebentar dengan lingkaran rune saat skill dipakai.', 'The spell name appears briefly with a rune circle as a skill is cast.') } },
+  { key: 'music', get label() { return t('Musik latar', 'Background music') }, get note() { return t('Musik tiap map yang makin ramai saat combo tinggi atau Vacío Eterno terbuka.', 'Music for each map that grows busier on high combos or while a Vacío Eterno is open.') } },
 ]
 
 export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true, music: true, spellText: true }
@@ -49,10 +51,12 @@ export interface Settings {
   style: Style
   /** Weather of the city (picked in Pilih Map). */
   weather: WeatherId
+  /** Language of every text (Opsi or the ID/EN button on the title). */
+  lang: Lang
 }
 
 export const SETTINGS_KEY = 'tebas-jari.settings'
-export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear' }
+export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear', lang: 'id' }
 export const SENSITIVITY_MIN = 0.5
 export const SENSITIVITY_MAX = 2
 
@@ -68,9 +72,9 @@ export interface QualityProfile {
 }
 
 export const QUALITY: Record<Quality, QualityProfile> = {
-  low: { label: 'Rendah', pixelRatio: 1, bloom: false, shadows: false, traffic: 6, flyers: 8 },
-  medium: { label: 'Sedang', pixelRatio: 1.5, bloom: true, shadows: false, traffic: 10, flyers: 14 },
-  high: { label: 'Tinggi', pixelRatio: 2, bloom: true, shadows: true, traffic: 12, flyers: 22 },
+  low: { get label() { return t('Rendah', 'Low') }, pixelRatio: 1, bloom: false, shadows: false, traffic: 6, flyers: 8 },
+  medium: { get label() { return t('Sedang', 'Medium') }, pixelRatio: 1.5, bloom: true, shadows: false, traffic: 10, flyers: 14 },
+  high: { get label() { return t('Tinggi', 'High') }, pixelRatio: 2, bloom: true, shadows: true, traffic: 12, flyers: 22 },
 }
 
 export interface MapInfo {
@@ -80,16 +84,16 @@ export interface MapInfo {
 }
 
 export const MAPS: MapInfo[] = [
-  { id: 'senja', name: 'Kota Senja', blurb: 'Kota tropis yang tenang saat matahari terbenam: ruko, taman, burung dan lalu lintas santai.' },
-  { id: 'neon', name: 'Kota Neon', blurb: 'Metropolis malam penuh lampu neon, mobil terbang dari segala arah dan mobil sport yang melompat sambil berputar.' },
-  { id: 'pelabuhan', name: 'Kota Pelabuhan', blurb: 'Kota pelabuhan di pagi cerah: gudang, tumpukan kontainer, derek yang sibuk, kapal berlayar dan mercusuar di dermaga.' },
+  { id: 'senja', get name() { return t('Kota Senja', 'Dusk City') }, get blurb() { return t('Kota tropis yang tenang saat matahari terbenam: ruko, taman, burung dan lalu lintas santai.', 'A calm tropical city at sunset: shophouses, parks, birds and easy traffic.') } },
+  { id: 'neon', get name() { return t('Kota Neon', 'Neon City') }, get blurb() { return t('Metropolis malam penuh lampu neon, mobil terbang dari segala arah dan mobil sport yang melompat sambil berputar.', 'A night metropolis full of neon, flying cars from every direction and sports cars that jump and spin.') } },
+  { id: 'pelabuhan', get name() { return t('Kota Pelabuhan', 'Harbor City') }, get blurb() { return t('Kota pelabuhan di pagi cerah: gudang, tumpukan kontainer, derek yang sibuk, kapal berlayar dan mercusuar di dermaga.', 'A port town on a bright morning: warehouses, container stacks, busy cranes, sailing ships and a lighthouse on the pier.') } },
 ]
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
 
 /** Settings from stored JSON; unknown or broken fields fall back to the defaults. */
-export function parseSettings(raw: string | null): Settings {
+export function parseSettings(raw: string | null, firstLang: Lang = DEFAULT_SETTINGS.lang): Settings {
   let o: Record<string, unknown> = {}
   try {
     const v: unknown = raw ? JSON.parse(raw) : {}
@@ -108,6 +112,7 @@ export function parseSettings(raw: string | null): Settings {
     hand: o.hand === 'left' || o.hand === 'right' ? o.hand : d.hand,
     style: parseStyle(o.style),
     weather: isWeatherId(o.weather) ? o.weather : d.weather,
+    lang: isLang(o.lang) ? o.lang : firstLang,
   }
 }
 
@@ -120,11 +125,12 @@ function parseFeatures(v: unknown): Features {
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 
-export function loadSettings(storage: Storage): Settings {
+/** `firstLang`: the language for a player with no saved choice yet (from the browser). */
+export function loadSettings(storage: Storage, firstLang: Lang = DEFAULT_SETTINGS.lang): Settings {
   try {
-    return parseSettings(storage.getItem(SETTINGS_KEY))
+    return parseSettings(storage.getItem(SETTINGS_KEY), firstLang)
   } catch {
-    return { ...DEFAULT_SETTINGS, features: { ...DEFAULT_FEATURES }, style: { ...DEFAULT_STYLE } }
+    return { ...DEFAULT_SETTINGS, features: { ...DEFAULT_FEATURES }, style: { ...DEFAULT_STYLE }, lang: firstLang }
   }
 }
 

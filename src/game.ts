@@ -74,6 +74,7 @@ import { ChallengeClock, formatTimer, type GameMode, loadChallengeBest, runFeatu
 import { LESSONS, type LessonId, loadTraining, saveTraining, TrainingBook } from './world/training'
 import { arenaLayout, arenaTarget, Refill } from './world/arena'
 import { coach } from './tracking/coach'
+import { fmt, t as tx } from './i18n'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
 export interface GameMenuHooks {
@@ -83,7 +84,7 @@ export interface GameMenuHooks {
 }
 
 /** Calibration measures the straight/bent finger ratios on this pose (used by the pistol sign). */
-const CALIBRATE_TEXT = 'Kalibrasi: luruskan telunjuk + jari tengah, tekuk jari manis + kelingking, tahan 2 detik (Esc untuk lewati)'
+const calibrateText = () => tx('Kalibrasi: luruskan telunjuk + jari tengah, tekuk jari manis + kelingking, tahan 2 detik (Esc untuk lewati)', 'Calibration: straighten index + middle finger, curl ring + little finger, hold 2 seconds (Esc to skip)')
 /** Minimum time (s) between two ground-impact rumbles (a bigger piece may cut in). */
 const RUMBLE_GAP_S = 0.35
 const PLAYER_RADIUS = 0.4
@@ -178,7 +179,7 @@ export async function startGame(
     setDensity(effectDensity(l))
     if (down && !autoNoticeShown) {
       autoNoticeShown = true
-      overlay.showBanner('Grafis diturunkan otomatis agar tetap lancar', undefined, 3000)
+      overlay.showBanner(tx('Grafis diturunkan otomatis agar tetap lancar', 'Graphics lowered automatically to keep things smooth'), undefined, 3000)
     }
   }
   addEventListener('resize', () => {
@@ -334,7 +335,7 @@ export async function startGame(
   let calibrator: Calibrator | null = null
   const startCalibration = () => {
     calibrator = new Calibrator(performance.now() / 1000)
-    overlay.showBanner(CALIBRATE_TEXT, 0)
+    overlay.showBanner(calibrateText(), 0)
   }
   if (thresholds === DEFAULT_THRESHOLDS) startCalibration()
 
@@ -457,7 +458,7 @@ export async function startGame(
       else if (act === 'resume') menu.close()
       else {
         calibrator = null
-        overlay.showBanner('Kalibrasi dilewati. Tekan C kapan saja untuk kalibrasi.', undefined, 2500)
+        overlay.showBanner(tx('Kalibrasi dilewati. Tekan C kapan saja untuk kalibrasi.', 'Calibration skipped. Press C any time to calibrate.'), undefined, 2500)
       }
       return
     }
@@ -476,7 +477,7 @@ export async function startGame(
       post.bloom = !post.bloom
       shadows.enabled = post.bloom
       autoQ.lockEffects()
-      overlay.showBanner(post.bloom ? 'Efek cahaya: nyala' : 'Efek cahaya: mati', undefined, 1500)
+      overlay.showBanner(post.bloom ? tx('Efek cahaya: nyala', 'Glow: on') : tx('Efek cahaya: mati', 'Glow: off'), undefined, 1500)
     }
   })
   /** The player's body: walk / run / crouch, side steps, jump, dash (keys in player/tankControls). */
@@ -560,9 +561,9 @@ export async function startGame(
   const meter = new DestructionMeter(standingVolume(world.objects))
   const combo = new ComboCounter()
   const MILESTONE_TEXT: Record<number, string> = {
-    0.25: 'Kota mulai runtuh! 25% hancur',
-    0.5: 'Setengah kota rata! 50% hancur',
-    0.75: 'Kota porak-poranda! 75% hancur',
+    0.25: tx('Kota mulai runtuh! 25% hancur', 'The city is crumbling! 25% destroyed'),
+    0.5: tx('Setengah kota rata! 50% hancur', 'Half the city is flat! 50% destroyed'),
+    0.75: tx('Kota porak-poranda! 75% hancur', 'The city is in ruins! 75% destroyed'),
   }
   let score = 0
   let best = loadRunBest()
@@ -596,7 +597,7 @@ export async function startGame(
     for (const d of done) {
       score += d.bonus
       missionsFinished++
-      overlay.showBanner(`★ Misi selesai: ${d.text} · +${d.bonus.toLocaleString('id-ID')}`, undefined, 3200)
+      overlay.showBanner(`★ ${tx('Misi selesai', 'Mission done')}: ${d.text} · +${fmt(d.bonus)}`, undefined, 3200)
     }
     sound?.ready()
     overlay.flashScreen(0.3)
@@ -638,9 +639,9 @@ export async function startGame(
     sound?.ready()
     overlay.flashScreen(0.3)
     if (lessons.allPassed) {
-      overlay.showBanner('★ Lulus Latihan! Semua gestur sudah dikuasai', undefined, 3600)
+      overlay.showBanner(tx('★ Lulus Latihan! Semua gestur sudah dikuasai', '★ Training Graduate! Every gesture mastered'), undefined, 3600)
       nextBadgeCheck = 0
-    } else overlay.showBanner(`✓ Pelajaran lulus: ${l.title}`, undefined, 2600)
+    } else overlay.showBanner(`✓ ${tx('Pelajaran lulus', 'Lesson passed')}: ${l.title}`, undefined, 2600)
   }
   function showTraining(t: number, main: Landmark[] | null): void {
     if (!lessons || t < nextCoach) return
@@ -667,7 +668,7 @@ export async function startGame(
       if (!tutorial) return
       if (tutorial.done) {
         skipTut()
-        overlay.showBanner('Tutorial selesai! Hancurkan kotanya sesukamu.', undefined, 3000)
+        overlay.showBanner(tx('Tutorial selesai! Hancurkan kotanya sesukamu.', 'Tutorial done! Wreck the city as you like.'), undefined, 3000)
       } else showTut()
     }, 1400)
   }
@@ -1095,7 +1096,7 @@ export async function startGame(
       if (calibrator) {
         const st = calibrator.feed(result && acceptsHand(result.handedness, playHand) && smoothed ? fingerRatios(smoothed) : null, t)
         if (st.phase === 'collecting') {
-          overlay.showBanner(CALIBRATE_TEXT, st.progress)
+          overlay.showBanner(calibrateText(), st.progress)
         } else if (st.phase === 'done') {
           thresholds = st.thresholds
           overlay.setThresholds(thresholds)
@@ -1104,10 +1105,10 @@ export async function startGame(
           } catch {
             /* storage unavailable: keep for this session */
           }
-          overlay.showBanner('Kalibrasi tersimpan. Selamat menebas!', undefined, 2500)
+          overlay.showBanner(tx('Kalibrasi tersimpan. Selamat menebas!', 'Calibration saved. Happy slicing!'), undefined, 2500)
           calibrator = null
         } else {
-          overlay.showBanner('Sign belum jelas. Tekan C untuk mencoba lagi.', undefined, 3500)
+          overlay.showBanner(tx('Sign belum jelas. Tekan C untuk mencoba lagi.', 'Sign not clear yet. Press C to try again.'), undefined, 3500)
           calibrator = null
         }
         signActive = false

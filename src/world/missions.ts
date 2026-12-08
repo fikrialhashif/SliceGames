@@ -1,5 +1,6 @@
 import type { MapId } from '../settings'
 import type { SkillId } from '../skills'
+import { t } from '../i18n'
 
 /** Missions shown (and counting) at once. */
 export const ACTIVE_MISSIONS = 3
@@ -36,23 +37,38 @@ export type MissionDef = {
 
 const isBuilding = (k: string) => k === 'building' || k === 'apartment'
 
-const knock = (id: string, text: string, goal: number, bonus: number, what: (k: string) => boolean, by?: KnockSource): MissionDef => ({
+type Txt = readonly [id: string, en: string]
+
+const knock = (id: string, text: Txt, goal: number, bonus: number, what: (k: string) => boolean, by?: KnockSource): MissionDef => ({
   id,
-  text,
+  get text() {
+    return t(...text)
+  },
   goal,
   bonus,
   measure: 'sum',
   count: (e) => (e.type === 'knock' && what(e.kind) && (!by || e.by === by) ? 1 : 0),
 })
-const cast = (id: string, text: string, goal: number, bonus: number, spell: SkillId | 'combo' | 'offering'): MissionDef => ({
+const cast = (id: string, text: Txt, goal: number, bonus: number, spell: SkillId | 'combo' | 'offering'): MissionDef => ({
   id,
-  text,
+  get text() {
+    return t(...text)
+  },
   goal,
   bonus,
   measure: 'sum',
   count: (e) => (e.type === 'cast' && e.spell === spell ? 1 : 0),
 })
-const peak = (id: string, text: string, goal: number, bonus: number, value: (e: MissionEvent) => number): MissionDef => ({ id, text, goal, bonus, measure: 'peak', count: value })
+const peak = (id: string, text: Txt, goal: number, bonus: number, value: (e: MissionEvent) => number): MissionDef => ({
+  id,
+  get text() {
+    return t(...text)
+  },
+  goal,
+  bonus,
+  measure: 'peak',
+  count: value,
+})
 const comboOf = (e: MissionEvent) => (e.type === 'combo' ? e.count : 0)
 const scoreOf = (e: MissionEvent) => (e.type === 'score' ? e.score : 0)
 const ratioOf = (e: MissionEvent) => (e.type === 'ratio' ? Math.floor(e.ratio * 100) : 0)
@@ -60,7 +76,9 @@ const cutOf = (e: MissionEvent) => (e.type === 'cut' ? e.things : 0)
 const holeOf = (e: MissionEvent) => (e.type === 'hole' ? e.buildings : 0)
 const alarms = (id: string, goal: number, bonus: number): MissionDef => ({
   id,
-  text: `Bunyikan ${goal} alarm mobil`,
+  get text() {
+    return t(`Bunyikan ${goal} alarm mobil`, `Set off ${goal} car alarms`)
+  },
   goal,
   bonus,
   measure: 'sum',
@@ -70,46 +88,46 @@ const alarms = (id: string, goal: number, bonus: number): MissionDef => ({
 /** Each map's missions, in the order they become active. */
 export const MISSIONS: Record<MapId, MissionDef[]> = {
   senja: [
-    knock('senja-trees', 'Robohkan 10 pohon', 10, 500, (k) => k === 'tree'),
-    knock('senja-slice-buildings', 'Potong 3 gedung dengan Corte Arcano', 3, 800, isBuilding, 'slice'),
-    peak('senja-combo10', 'Capai combo 10', 10, 800, comboOf),
-    knock('senja-cars', 'Robohkan 5 mobil', 5, 600, (k) => k === 'car'),
-    cast('senja-offering', 'Lempar 2 benda ke Vacío (Ofrenda al Vacío)', 2, 1200, 'offering'),
-    { ...peak('senja-half', 'Hancurkan 50% kota dalam satu permainan', 50, 1500, ratioOf), unit: '%' },
+    knock('senja-trees', ['Robohkan 10 pohon', 'Knock down 10 trees'], 10, 500, (k) => k === 'tree'),
+    knock('senja-slice-buildings', ['Potong 3 gedung dengan Corte Arcano', 'Cut 3 buildings with Corte Arcano'], 3, 800, isBuilding, 'slice'),
+    peak('senja-combo10', ['Capai combo 10', 'Reach a 10 combo'], 10, 800, comboOf),
+    knock('senja-cars', ['Robohkan 5 mobil', 'Knock down 5 cars'], 5, 600, (k) => k === 'car'),
+    cast('senja-offering', ['Lempar 2 benda ke Vacío (Ofrenda al Vacío)', 'Throw 2 objects into the Vacío (Ofrenda al Vacío)'], 2, 1200, 'offering'),
+    Object.assign(peak('senja-half', ['Hancurkan 50% kota dalam satu permainan', 'Destroy 50% of the city in one game'], 50, 1500, ratioOf), { unit: '%' }),
     alarms('senja-alarms', 2, 600),
-    peak('senja-cut4', 'Satu tebasan Corte Arcano mengenai 4 benda', 4, 1500, cutOf),
-    cast('senja-ganda', 'Lakukan Mantra Ganda', 1, 1000, 'combo'),
-    peak('senja-score', 'Dapatkan 8.000 poin dalam satu permainan', 8000, 1500, scoreOf),
-    knock('senja-gun-buildings', 'Robohkan 5 gedung dengan Bala Ígnea', 5, 1200, isBuilding, 'gun'),
-    peak('senja-hole3', 'Robohkan 3 gedung dengan satu Vacío Eterno', 3, 2000, holeOf),
+    peak('senja-cut4', ['Satu tebasan Corte Arcano mengenai 4 benda', 'Hit 4 objects with one Corte Arcano cut'], 4, 1500, cutOf),
+    cast('senja-ganda', ['Lakukan Mantra Ganda', 'Cast a Mantra Ganda'], 1, 1000, 'combo'),
+    peak('senja-score', ['Dapatkan 8.000 poin dalam satu permainan', 'Score 8,000 points in one game'], 8000, 1500, scoreOf),
+    knock('senja-gun-buildings', ['Robohkan 5 gedung dengan Bala Ígnea', 'Knock down 5 buildings with Bala Ígnea'], 5, 1200, isBuilding, 'gun'),
+    peak('senja-hole3', ['Robohkan 3 gedung dengan satu Vacío Eterno', 'Knock down 3 buildings with one Vacío Eterno'], 3, 2000, holeOf),
   ],
   neon: [
-    knock('neon-buildings', 'Robohkan 5 gedung', 5, 500, isBuilding),
-    knock('neon-cars', 'Robohkan 8 mobil', 8, 600, (k) => k === 'car'),
-    cast('neon-gun', 'Tembakkan Bala Ígnea 20 kali', 20, 500, 'gun'),
-    peak('neon-combo15', 'Capai combo 15', 15, 1000, comboOf),
-    knock('neon-push', 'Robohkan 10 benda dengan Golpe Ventis', 10, 1000, () => true, 'push'),
+    knock('neon-buildings', ['Robohkan 5 gedung', 'Knock down 5 buildings'], 5, 500, isBuilding),
+    knock('neon-cars', ['Robohkan 8 mobil', 'Knock down 8 cars'], 8, 600, (k) => k === 'car'),
+    cast('neon-gun', ['Tembakkan Bala Ígnea 20 kali', 'Fire Bala Ígnea 20 times'], 20, 500, 'gun'),
+    peak('neon-combo15', ['Capai combo 15', 'Reach a 15 combo'], 15, 1000, comboOf),
+    knock('neon-push', ['Robohkan 10 benda dengan Golpe Ventis', 'Knock down 10 objects with Golpe Ventis'], 10, 1000, () => true, 'push'),
     alarms('neon-alarms', 3, 800),
-    cast('neon-lift', 'Angkat 5 benda dengan Alzar Lumen', 5, 600, 'lift'),
-    { ...peak('neon-ratio', 'Hancurkan 60% kota dalam satu permainan', 60, 1800, ratioOf), unit: '%' },
-    cast('neon-ganda', 'Lakukan 3× Mantra Ganda', 3, 1500, 'combo'),
-    peak('neon-cut5', 'Satu tebasan Corte Arcano mengenai 5 benda', 5, 1800, cutOf),
-    peak('neon-score', 'Dapatkan 12.000 poin dalam satu permainan', 12000, 2000, scoreOf),
-    peak('neon-hole4', 'Robohkan 4 gedung dengan satu Vacío Eterno', 4, 2500, holeOf),
+    cast('neon-lift', ['Angkat 5 benda dengan Alzar Lumen', 'Lift 5 objects with Alzar Lumen'], 5, 600, 'lift'),
+    Object.assign(peak('neon-ratio', ['Hancurkan 60% kota dalam satu permainan', 'Destroy 60% of the city in one game'], 60, 1800, ratioOf), { unit: '%' }),
+    cast('neon-ganda', ['Lakukan 3× Mantra Ganda', 'Cast Mantra Ganda 3 times'], 3, 1500, 'combo'),
+    peak('neon-cut5', ['Satu tebasan Corte Arcano mengenai 5 benda', 'Hit 5 objects with one Corte Arcano cut'], 5, 1800, cutOf),
+    peak('neon-score', ['Dapatkan 12.000 poin dalam satu permainan', 'Score 12,000 points in one game'], 12000, 2000, scoreOf),
+    peak('neon-hole4', ['Robohkan 4 gedung dengan satu Vacío Eterno', 'Knock down 4 buildings with one Vacío Eterno'], 4, 2500, holeOf),
   ],
   pelabuhan: [
-    knock('pelabuhan-containers', 'Robohkan 6 tumpukan kontainer', 6, 600, (k) => k === 'container'),
-    knock('pelabuhan-buildings', 'Robohkan 5 gedung atau gudang', 5, 600, isBuilding),
-    peak('pelabuhan-combo12', 'Capai combo 12', 12, 900, comboOf),
-    knock('pelabuhan-ship', 'Tenggelamkan 1 kapal', 1, 1200, (k) => k === 'ship'),
-    knock('pelabuhan-crane', 'Robohkan 1 derek pelabuhan', 1, 1200, (k) => k === 'crane'),
-    knock('pelabuhan-gun-containers', 'Robohkan 4 kontainer dengan Bala Ígnea', 4, 1000, (k) => k === 'container', 'gun'),
-    cast('pelabuhan-lift', 'Angkat 4 benda dengan Alzar Lumen', 4, 700, 'lift'),
-    { ...peak('pelabuhan-ratio', 'Hancurkan 55% kota dalam satu permainan', 55, 1700, ratioOf), unit: '%' },
-    knock('pelabuhan-ships3', 'Tenggelamkan 3 kapal', 3, 2000, (k) => k === 'ship'),
-    peak('pelabuhan-cut4', 'Satu tebasan Corte Arcano mengenai 4 benda', 4, 1600, cutOf),
-    peak('pelabuhan-score', 'Dapatkan 10.000 poin dalam satu permainan', 10000, 1800, scoreOf),
-    knock('pelabuhan-cranes3', 'Robohkan ketiga derek pelabuhan', 3, 2500, (k) => k === 'crane'),
+    knock('pelabuhan-containers', ['Robohkan 6 tumpukan kontainer', 'Knock down 6 container stacks'], 6, 600, (k) => k === 'container'),
+    knock('pelabuhan-buildings', ['Robohkan 5 gedung atau gudang', 'Knock down 5 buildings or warehouses'], 5, 600, isBuilding),
+    peak('pelabuhan-combo12', ['Capai combo 12', 'Reach a 12 combo'], 12, 900, comboOf),
+    knock('pelabuhan-ship', ['Tenggelamkan 1 kapal', 'Sink 1 ship'], 1, 1200, (k) => k === 'ship'),
+    knock('pelabuhan-crane', ['Robohkan 1 derek pelabuhan', 'Knock down 1 harbor crane'], 1, 1200, (k) => k === 'crane'),
+    knock('pelabuhan-gun-containers', ['Robohkan 4 kontainer dengan Bala Ígnea', 'Knock down 4 containers with Bala Ígnea'], 4, 1000, (k) => k === 'container', 'gun'),
+    cast('pelabuhan-lift', ['Angkat 4 benda dengan Alzar Lumen', 'Lift 4 objects with Alzar Lumen'], 4, 700, 'lift'),
+    Object.assign(peak('pelabuhan-ratio', ['Hancurkan 55% kota dalam satu permainan', 'Destroy 55% of the city in one game'], 55, 1700, ratioOf), { unit: '%' }),
+    knock('pelabuhan-ships3', ['Tenggelamkan 3 kapal', 'Sink 3 ships'], 3, 2000, (k) => k === 'ship'),
+    peak('pelabuhan-cut4', ['Satu tebasan Corte Arcano mengenai 4 benda', 'Hit 4 objects with one Corte Arcano cut'], 4, 1600, cutOf),
+    peak('pelabuhan-score', ['Dapatkan 10.000 poin dalam satu permainan', 'Score 10,000 points in one game'], 10000, 1800, scoreOf),
+    knock('pelabuhan-cranes3', ['Robohkan ketiga derek pelabuhan', 'Knock down all three harbor cranes'], 3, 2500, (k) => k === 'crane'),
   ],
 }
 

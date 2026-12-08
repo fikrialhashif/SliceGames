@@ -1,4 +1,5 @@
 import type { BadgeTier } from '../world/badges'
+import { t } from '../i18n'
 
 /** Tier colours: rim light, rim dark, face. */
 export const TIER_COLORS: Record<BadgeTier, [string, string, string]> = {
@@ -7,7 +8,17 @@ export const TIER_COLORS: Record<BadgeTier, [string, string, string]> = {
   gold: ['#ffe48a', '#b07a12', '#3a2a0c'],
 }
 
-export const TIER_NAME: Record<BadgeTier, string> = { bronze: 'Perunggu', silver: 'Perak', gold: 'Emas' }
+export const TIER_NAME: Record<BadgeTier, string> = {
+  get bronze() {
+    return t('Perunggu', 'Bronze')
+  },
+  get silver() {
+    return t('Perak', 'Silver')
+  },
+  get gold() {
+    return t('Emas', 'Gold')
+  },
+}
 
 let uid = 0
 

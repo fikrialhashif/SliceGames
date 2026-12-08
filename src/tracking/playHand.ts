@@ -1,4 +1,5 @@
 import type { Landmark } from '../types'
+import { t } from '../i18n'
 
 /** The hand the player plays with (Opsi → Gestur). */
 export type PlayHand = 'right' | 'left'
@@ -23,5 +24,5 @@ export function gestureLabel(label: 'Left' | 'Right', play: PlayHand): 'Left' | 
 }
 
 export function handWord(play: PlayHand): string {
-  return play === 'left' ? 'kiri' : 'kanan'
+  return play === 'left' ? t('kiri', 'left') : t('kanan', 'right')
 }

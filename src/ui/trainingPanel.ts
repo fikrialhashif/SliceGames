@@ -1,4 +1,5 @@
 import type { Check } from '../tracking/coach'
+import { t } from '../i18n'
 
 /** What the Ruang Latihan panel shows. */
 export interface TrainingView {
@@ -24,11 +25,11 @@ export function trainingHtml(v: TrainingView): string {
     })
     .join('')
   const checks = v.checks.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${esc(c.label)}</li>`).join('')
-  return `<div class="tj-tr-h">Ruang Latihan <span>${passed}/${v.lessons.length} lulus</span></div>
+  return `<div class="tj-tr-h">${t('Ruang Latihan', 'Training Room')} <span>${passed}/${v.lessons.length} ${t('lulus', 'passed')}</span></div>
 <ul class="tj-tr-list">${rows}</ul>
-${all ? '<div class="tj-tr-grad">★ Lulus Latihan</div>' : ''}
+${all ? `<div class="tj-tr-grad">★ ${t('Lulus Latihan', 'Training Graduate')}</div>` : ''}
 <p class="tj-tr-text">${esc(v.text)}</p>
-<div class="tj-tr-sub">Cek jari</div>
+<div class="tj-tr-sub">${t('Cek jari', 'Finger check')}</div>
 <ul class="tj-tr-checks">${checks}</ul>
 <div class="tj-tr-hint${v.ready ? ' ready' : ''}">${esc(v.hint)}</div>`
 }

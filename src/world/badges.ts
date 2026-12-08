@@ -5,6 +5,7 @@ import type { SkillId } from '../skills'
 import type { MissionEvent } from './missions'
 import { WEATHERS, type WeatherId } from './weather'
 import { LESSONS, loadTraining } from './training'
+import { t } from '../i18n'
 
 type SpellKey = SkillId | 'combo' | 'offering' | 'astral'
 
@@ -148,10 +149,15 @@ const bits = (n: number) => {
   return c
 }
 const life = (pick: (d: LifeData) => number) => (c: BadgeContext) => pick(c.life.data)
-const badge = (id: string, name: string, text: string, tier: BadgeTier, icon: keyof typeof ICON, goal: number, value: (c: BadgeContext) => number): BadgeDef => ({
+type Txt = readonly [id: string, en: string]
+const badge = (id: string, name: Txt, text: Txt, tier: BadgeTier, icon: keyof typeof ICON, goal: number, value: (c: BadgeContext) => number): BadgeDef => ({
   id,
-  name,
-  text,
+  get name() {
+    return t(...name)
+  },
+  get text() {
+    return t(...text)
+  },
   tier,
   icon: ICON[icon],
   goal,
@@ -160,35 +166,35 @@ const badge = (id: string, name: string, text: string, tier: BadgeTier, icon: ke
 
 /** Every badge, in the order shown. */
 export const BADGES: BadgeDef[] = [
-  badge('buildings-50', 'Peruntuh Pemula', 'Robohkan 50 gedung', 'bronze', 'building', 50, life((d) => d.buildings)),
-  badge('buildings-250', 'Peruntuh Kota', 'Robohkan 250 gedung', 'silver', 'tower', 250, life((d) => d.buildings)),
-  badge('buildings-1000', 'Peruntuh Legenda', 'Robohkan 1.000 gedung', 'gold', 'crown', 1000, life((d) => d.buildings)),
-  badge('trees-100', 'Penebang Taman', 'Robohkan 100 pohon', 'bronze', 'tree', 100, life((d) => d.trees)),
-  badge('cars-50', 'Pemburu Mobil', 'Robohkan 50 mobil', 'bronze', 'car', 50, life((d) => d.cars)),
-  badge('cars-300', 'Rongsok Massal', 'Robohkan 300 mobil', 'silver', 'wreck', 300, life((d) => d.cars)),
-  badge('alarms-25', 'Paduan Sirene', 'Bunyikan 25 alarm mobil', 'bronze', 'siren', 25, life((d) => d.alarms)),
-  badge('slice-200', 'Ahli Corte', 'Pakai Corte Arcano 200 kali', 'silver', 'blade', 200, life((d) => d.casts.slice)),
-  badge('gun-500', 'Badai Ígnea', 'Tembakkan Bala Ígnea 500 kali', 'silver', 'bolt', 500, life((d) => d.casts.gun)),
-  badge('hole-50', 'Penguasa Vacío', 'Buka Vacío Eterno 50 kali', 'silver', 'vortex', 50, life((d) => d.casts.hole)),
-  badge('lift-100', 'Tangan Lumen', 'Angkat 100 benda dengan Alzar Lumen', 'bronze', 'hand', 100, life((d) => d.casts.lift)),
-  badge('ganda-25', 'Dalang Mantra', 'Lakukan Mantra Ganda 25 kali', 'silver', 'twin', 25, life((d) => d.casts.combo)),
-  badge('offering-20', 'Ofrenda Setia', 'Lempar 20 benda ke Vacío', 'bronze', 'offering', 20, life((d) => d.casts.offering)),
-  badge('astral-10', 'Pemanggil Bintang', 'Panggil Lluvia Astral 10 kali', 'gold', 'star', 10, life((d) => d.casts.astral)),
-  badge('all-skills', 'Serba Bisa', 'Pakai kelima mantra dalam satu permainan', 'bronze', 'all', 1, life((d) => d.allSkills)),
-  badge('combo-20', 'Rantai Dua Puluh', 'Capai combo 20', 'bronze', 'chain', 20, life((d) => d.bestCombo)),
-  badge('combo-40', 'Rantai Api', 'Capai combo 40', 'gold', 'flame', 40, life((d) => d.bestCombo)),
-  badge('cut-6', 'Satu Tebasan', 'Satu tebasan Corte Arcano mengenai 6 benda', 'silver', 'slashes', 6, life((d) => d.bestCut)),
-  badge('hole-6', 'Lubang Rakus', 'Robohkan 6 gedung dengan satu Vacío Eterno', 'gold', 'vortex', 6, life((d) => d.bestHole)),
-  badge('ratio-90', 'Kota Rata', 'Hancurkan 90% satu kota', 'bronze', 'flag', 90, life((d) => d.bestRatio)),
-  badge('senja-done', 'Senja Tuntas', 'Selesaikan 12 misi Kota Senja', 'gold', 'sun', 12, (c) => c.missionStars.senja.stars),
-  badge('neon-done', 'Neon Tuntas', 'Selesaikan 12 misi Kota Neon', 'gold', 'moon', 12, (c) => c.missionStars.neon.stars),
-  badge('pelabuhan-done', 'Pelabuhan Tuntas', 'Selesaikan 12 misi Kota Pelabuhan', 'gold', 'anchor', 12, (c) => c.missionStars.pelabuhan.stars),
-  badge('challenge-10k', 'Pacu Waktu', 'Dapatkan 10.000 poin di Tantangan Waktu', 'silver', 'clock', 10000, (c) => c.challengeTop),
-  badge('storm-25', 'Penunggang Badai', 'Biarkan petir merobohkan 25 benda', 'silver', 'storm', 25, life((d) => d.stormKnocks)),
-  badge('night-300', 'Penjaga Malam', 'Robohkan 300 benda saat malam', 'silver', 'owl', 300, life((d) => d.nightKnocks)),
-  badge('weather-all', 'Pengamat Langit', 'Main di kelima cuaca', 'bronze', 'umbrella', WEATHERS.length, life((d) => bits(d.weathers))),
-  badge('training-done', 'Lulus Latihan', 'Lulus semua pelajaran di Ruang Latihan', 'bronze', 'target', LESSONS.length, (c) => c.trainingPassed),
-  badge('play-60m', 'Maraton', 'Bermain total 60 menit', 'silver', 'hourglass', 3600, life((d) => Math.floor(d.playS))),
+  badge('buildings-50', ['Peruntuh Pemula', 'Rookie Wrecker'], ['Robohkan 50 gedung', 'Knock down 50 buildings'], 'bronze', 'building', 50, life((d) => d.buildings)),
+  badge('buildings-250', ['Peruntuh Kota', 'City Wrecker'], ['Robohkan 250 gedung', 'Knock down 250 buildings'], 'silver', 'tower', 250, life((d) => d.buildings)),
+  badge('buildings-1000', ['Peruntuh Legenda', 'Legendary Wrecker'], ['Robohkan 1.000 gedung', 'Knock down 1,000 buildings'], 'gold', 'crown', 1000, life((d) => d.buildings)),
+  badge('trees-100', ['Penebang Taman', 'Park Feller'], ['Robohkan 100 pohon', 'Knock down 100 trees'], 'bronze', 'tree', 100, life((d) => d.trees)),
+  badge('cars-50', ['Pemburu Mobil', 'Car Hunter'], ['Robohkan 50 mobil', 'Knock down 50 cars'], 'bronze', 'car', 50, life((d) => d.cars)),
+  badge('cars-300', ['Rongsok Massal', 'Mass Scrapyard'], ['Robohkan 300 mobil', 'Knock down 300 cars'], 'silver', 'wreck', 300, life((d) => d.cars)),
+  badge('alarms-25', ['Paduan Sirene', 'Siren Choir'], ['Bunyikan 25 alarm mobil', 'Set off 25 car alarms'], 'bronze', 'siren', 25, life((d) => d.alarms)),
+  badge('slice-200', ['Ahli Corte', 'Corte Expert'], ['Pakai Corte Arcano 200 kali', 'Cast Corte Arcano 200 times'], 'silver', 'blade', 200, life((d) => d.casts.slice)),
+  badge('gun-500', ['Badai Ígnea', 'Ígnea Storm'], ['Tembakkan Bala Ígnea 500 kali', 'Fire Bala Ígnea 500 times'], 'silver', 'bolt', 500, life((d) => d.casts.gun)),
+  badge('hole-50', ['Penguasa Vacío', 'Vacío Master'], ['Buka Vacío Eterno 50 kali', 'Open Vacío Eterno 50 times'], 'silver', 'vortex', 50, life((d) => d.casts.hole)),
+  badge('lift-100', ['Tangan Lumen', 'Lumen Hands'], ['Angkat 100 benda dengan Alzar Lumen', 'Lift 100 objects with Alzar Lumen'], 'bronze', 'hand', 100, life((d) => d.casts.lift)),
+  badge('ganda-25', ['Dalang Mantra', 'Spell Weaver'], ['Lakukan Mantra Ganda 25 kali', 'Cast Mantra Ganda 25 times'], 'silver', 'twin', 25, life((d) => d.casts.combo)),
+  badge('offering-20', ['Ofrenda Setia', 'Faithful Ofrenda'], ['Lempar 20 benda ke Vacío', 'Throw 20 objects into the Vacío'], 'bronze', 'offering', 20, life((d) => d.casts.offering)),
+  badge('astral-10', ['Pemanggil Bintang', 'Star Caller'], ['Panggil Lluvia Astral 10 kali', 'Call Lluvia Astral 10 times'], 'gold', 'star', 10, life((d) => d.casts.astral)),
+  badge('all-skills', ['Serba Bisa', 'Jack of All Spells'], ['Pakai kelima mantra dalam satu permainan', 'Use all five spells in one game'], 'bronze', 'all', 1, life((d) => d.allSkills)),
+  badge('combo-20', ['Rantai Dua Puluh', 'Chain of Twenty'], ['Capai combo 20', 'Reach a 20 combo'], 'bronze', 'chain', 20, life((d) => d.bestCombo)),
+  badge('combo-40', ['Rantai Api', 'Chain of Fire'], ['Capai combo 40', 'Reach a 40 combo'], 'gold', 'flame', 40, life((d) => d.bestCombo)),
+  badge('cut-6', ['Satu Tebasan', 'One Cut'], ['Satu tebasan Corte Arcano mengenai 6 benda', 'Hit 6 objects with one Corte Arcano cut'], 'silver', 'slashes', 6, life((d) => d.bestCut)),
+  badge('hole-6', ['Lubang Rakus', 'Greedy Hole'], ['Robohkan 6 gedung dengan satu Vacío Eterno', 'Knock down 6 buildings with one Vacío Eterno'], 'gold', 'vortex', 6, life((d) => d.bestHole)),
+  badge('ratio-90', ['Kota Rata', 'Flattened City'], ['Hancurkan 90% satu kota', 'Destroy 90% of one city'], 'bronze', 'flag', 90, life((d) => d.bestRatio)),
+  badge('senja-done', ['Senja Tuntas', 'Dusk Complete'], ['Selesaikan 12 misi Kota Senja', 'Finish all 12 Dusk City missions'], 'gold', 'sun', 12, (c) => c.missionStars.senja.stars),
+  badge('neon-done', ['Neon Tuntas', 'Neon Complete'], ['Selesaikan 12 misi Kota Neon', 'Finish all 12 Neon City missions'], 'gold', 'moon', 12, (c) => c.missionStars.neon.stars),
+  badge('pelabuhan-done', ['Pelabuhan Tuntas', 'Harbor Complete'], ['Selesaikan 12 misi Kota Pelabuhan', 'Finish all 12 Harbor City missions'], 'gold', 'anchor', 12, (c) => c.missionStars.pelabuhan.stars),
+  badge('challenge-10k', ['Pacu Waktu', 'Race the Clock'], ['Dapatkan 10.000 poin di Tantangan Waktu', 'Score 10,000 points in a Time Challenge'], 'silver', 'clock', 10000, (c) => c.challengeTop),
+  badge('storm-25', ['Penunggang Badai', 'Storm Rider'], ['Biarkan petir merobohkan 25 benda', 'Let lightning knock down 25 objects'], 'silver', 'storm', 25, life((d) => d.stormKnocks)),
+  badge('night-300', ['Penjaga Malam', 'Night Watch'], ['Robohkan 300 benda saat malam', 'Knock down 300 objects at night'], 'silver', 'owl', 300, life((d) => d.nightKnocks)),
+  badge('weather-all', ['Pengamat Langit', 'Sky Watcher'], ['Main di kelima cuaca', 'Play in all five weathers'], 'bronze', 'umbrella', WEATHERS.length, life((d) => bits(d.weathers))),
+  badge('training-done', ['Lulus Latihan', 'Training Graduate'], ['Lulus semua pelajaran di Ruang Latihan', 'Pass every lesson in the Training Room'], 'bronze', 'target', LESSONS.length, (c) => c.trainingPassed),
+  badge('play-60m', ['Maraton', 'Marathon'], ['Bermain total 60 menit', 'Play for 60 minutes in total'], 'silver', 'hourglass', 3600, life((d) => Math.floor(d.playS))),
 ]
 
 export type BadgeView = { id: string; name: string; text: string; tier: BadgeTier; icon: string; earned: boolean; progress: number; goal: number }

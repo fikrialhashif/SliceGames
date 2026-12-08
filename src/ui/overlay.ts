@@ -9,12 +9,21 @@ import { fingerRatios } from '../tracking/sign'
 import type { Landmark, Vec2 } from '../types'
 import type { MapId } from '../settings'
 import type { CamMode } from './camStatus'
+import { fmt, t } from '../i18n'
 
 const MESSAGES: Record<WebcamError, string> = {
-  denied: 'Izin kamera ditolak. Izinkan kamera di browser lalu klik Coba lagi.',
-  'no-camera': 'Kamera tidak ditemukan.',
-  insecure: 'Kamera butuh HTTPS.',
-  unknown: 'Kamera tidak bisa dibuka. Tutup aplikasi lain yang memakai kamera lalu klik Coba lagi.',
+  get denied() {
+    return t('Izin kamera ditolak. Izinkan kamera di browser lalu klik Coba lagi.', 'Camera permission was denied. Allow the camera in your browser, then click Try again.')
+  },
+  get 'no-camera'() {
+    return t('Kamera tidak ditemukan.', 'No camera found.')
+  },
+  get insecure() {
+    return t('Kamera butuh HTTPS.', 'The camera needs HTTPS.')
+  },
+  get unknown() {
+    return t('Kamera tidak bisa dibuka. Tutup aplikasi lain yang memakai kamera lalu klik Coba lagi.', 'The camera could not be opened. Close other apps using the camera, then click Try again.')
+  },
 }
 
 const CSS = `
@@ -235,7 +244,7 @@ const CSS = `
 `
 
 // Back of a right hand pinching: thumb and index tips joined, the other three fingers up.
-export const PINCH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh: ujung jempol dan telunjuk disatukan, tiga jari lain tegak">
+export const PINCH_SVG = () => `<svg viewBox="0 0 120 140" aria-label="${t('Contoh: ujung jempol dan telunjuk disatukan, tiga jari lain tegak', 'Example: thumb and index tips together, the other three fingers up')}">
   <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
     <rect x="44" y="8" width="15" height="70" rx="7.5"/>
     <rect x="62" y="14" width="14" height="64" rx="7"/>
@@ -300,7 +309,7 @@ export function showLoading(text: string): void {
 }
 
 export function showError(reason: WebcamError, onRetry: () => void): void {
-  showPanel(`<p>${MESSAGES[reason]}</p>`, { label: 'Coba lagi', onClick: onRetry })
+  showPanel(`<p>${MESSAGES[reason]}</p>`, { label: t('Coba lagi', 'Try again'), onClick: onRetry })
 }
 
 const ACCENT: Record<MapId, string> = { senja: '#ffb347', neon: '#3ef2ff', pelabuhan: '#3fd6c8' }
@@ -340,7 +349,7 @@ function ensureCam(): HTMLDivElement {
     cam.className = 'tj-cam'
     cam.tabIndex = 0
     cam.setAttribute('role', 'button')
-    cam.setAttribute('aria-label', 'Kamera. Klik untuk mengubah ukuran')
+    cam.setAttribute('aria-label', t('Kamera. Klik untuk mengubah ukuran', 'Camera. Click to resize'))
     cam.innerHTML = `<div class="tj-cam-glow"></div><div class="tj-cam-edge"></div><div class="tj-cam-view"></div>
 <div class="tj-cam-burst"></div><i></i><i></i><i></i><i></i>
 <div class="tj-cam-tag" aria-live="polite"><b></b><span></span></div><div class="tj-cam-size">${SHRINK}</div>`
@@ -360,7 +369,7 @@ function ensureCam(): HTMLDivElement {
       }
     })
     ensureConsole().appendChild(cam)
-    setCamStatus({ mode: 'search', text: 'Mencari tangan' })
+    setCamStatus({ mode: 'search', text: t('Mencari tangan', 'Looking for hand') })
   }
   return cam
 }
@@ -405,11 +414,13 @@ const BONES: [number, number][] = [
   [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
 ]
 const FINGERS = [
-  { key: 'index', label: 'telunjuk  ', joints: [5, 6, 7, 8], want: 'lurus' },
-  { key: 'middle', label: 'tengah    ', joints: [9, 10, 11, 12], want: 'lurus' },
-  { key: 'ring', label: 'manis     ', joints: [13, 14, 15, 16], want: 'tekuk' },
-  { key: 'pinky', label: 'kelingking', joints: [17, 18, 19, 20], want: 'tekuk' },
+  { key: 'index', label: 'telunjuk  ', en: 'index     ', joints: [5, 6, 7, 8], want: 'lurus' },
+  { key: 'middle', label: 'tengah    ', en: 'middle    ', joints: [9, 10, 11, 12], want: 'lurus' },
+  { key: 'ring', label: 'manis     ', en: 'ring      ', joints: [13, 14, 15, 16], want: 'tekuk' },
+  { key: 'pinky', label: 'kelingking', en: 'little    ', joints: [17, 18, 19, 20], want: 'tekuk' },
 ] as const
+/** Finger state as printed in the debug readout. */
+const stateWord = (s: string) => (s === 'lurus' ? t('lurus', 'straight') : s === 'tekuk' ? t('tekuk', 'curled') : s)
 
 let debugVisible = false
 let skeleton: HTMLCanvasElement | null = null
@@ -450,7 +461,7 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
   const H = skeleton.height
   ctx.clearRect(0, 0, W, H)
   if (!hand) {
-    debug!.textContent = 'Tangan tidak terlihat'
+    debug!.textContent = t('Tangan tidak terlihat', 'No hand in view')
     return
   }
   const lm = hand.landmarks
@@ -486,16 +497,16 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
   }
   ctx.shadowBlur = 0
 
-  const seen = hand.handedness === 'Right' ? 'kanan' : 'kiri'
-  const handLabel = acceptsHand(hand.handedness, play) ? `${seen} ✓` : `${seen} ✗ (pakai tangan ${handWord(play)})`
+  const seen = hand.handedness === 'Right' ? t('kanan', 'right') : t('kiri', 'left')
+  const handLabel = acceptsHand(hand.handedness, play) ? `${seen} ✓` : `${seen} ✗ (${t(`pakai tangan ${handWord(play)}`, `use your ${handWord(play)} hand`)})`
   const lines = FINGERS.map((f) => {
     const r = ratios[f.key]
     const st = fingerState(r)
-    return `${f.label} ${r.toFixed(2)} ${st.padEnd(5)} ${st === f.want ? '✓' : '✗ perlu ' + f.want}`
+    return `${t(f.label, f.en)} ${r.toFixed(2)} ${stateWord(st).padEnd(8)} ${st === f.want ? '✓' : `✗ ${t('perlu', 'needs')} ${stateWord(f.want)}`}`
   })
   const thumb = thumbOut(lm)
-  const thumbLine = `jempol  ${thumb.toFixed(2)} ${thumb >= GUN_THUMB_OUT ? 'tegak' : 'lipat'} (pistol ≥ ${GUN_THUMB_OUT.toFixed(2)})`
-  debug!.textContent = `Tangan: ${handLabel}\n${lines.join('\n')}\n${thumbLine}\nlurus ≥ ${th.extend.toFixed(2)}, tekuk < ${th.curl.toFixed(2)}`
+  const thumbLine = `${t('jempol    ', 'thumb     ')}${thumb.toFixed(2)} ${thumb >= GUN_THUMB_OUT ? t('tegak', 'up') : t('lipat', 'folded')} (${t('pistol', 'pistol')} ≥ ${GUN_THUMB_OUT.toFixed(2)})`
+  debug!.textContent = `${t('Tangan', 'Hand')}: ${handLabel}\n${lines.join('\n')}\n${thumbLine}\n${stateWord('lurus')} ≥ ${th.extend.toFixed(2)}, ${stateWord('tekuk')} < ${th.curl.toFixed(2)}`
 }
 
 let cutLine: { from: Vec2; to: Vec2 } | null = null
@@ -619,21 +630,21 @@ export function showHelp(): void {
   const el = document.createElement('div')
   el.className = 'tj-help'
   el.innerHTML = [
-    ['<kbd>W</kbd><kbd>S</kbd>', 'jalan'],
-    ['<kbd>A</kbd><kbd>D</kbd>', 'putar'],
-    ['<kbd>Q</kbd><kbd>E</kbd>', 'geser'],
-    ['<kbd>Shift</kbd>', 'lari'],
-    ['<kbd>Space</kbd>', 'loncat'],
-    ['<kbd>Z</kbd>', 'jongkok'],
+    ['<kbd>W</kbd><kbd>S</kbd>', t('jalan', 'walk')],
+    ['<kbd>A</kbd><kbd>D</kbd>', t('putar', 'turn')],
+    ['<kbd>Q</kbd><kbd>E</kbd>', t('geser', 'strafe')],
+    ['<kbd>Shift</kbd>', t('lari', 'run')],
+    ['<kbd>Space</kbd>', t('loncat', 'jump')],
+    ['<kbd>Z</kbd>', t('jongkok', 'crouch')],
     ['<kbd>1</kbd>–<kbd>5</kbd>', 'skill'],
-    ['<kbd>M</kbd>', 'suara'],
-    ['<kbd>C</kbd>', 'kalibrasi'],
-    ['<kbd>B</kbd>', 'efek cahaya'],
+    ['<kbd>M</kbd>', t('suara', 'sound')],
+    ['<kbd>C</kbd>', t('kalibrasi', 'calibrate')],
+    ['<kbd>B</kbd>', t('efek cahaya', 'glow')],
     ['<kbd>H</kbd>', 'info'],
-    ['<kbd>P</kbd>', 'foto'],
+    ['<kbd>P</kbd>', t('foto', 'photo')],
     ['<kbd>Esc</kbd>', 'menu'],
   ]
-    .map(([k, t]) => `<span>${k} ${t}</span>`)
+    .map(([k, label]) => `<span>${k} ${label}</span>`)
     .join('')
   ensureRoot().appendChild(el)
 }
@@ -771,7 +782,7 @@ export function setScore(ratio: number, score: number, best: number): void {
   if (!scoreBox) {
     scoreBox = document.createElement('div')
     scoreBox.className = 'tj-score'
-    scoreBox.innerHTML = `<div class="tj-score-top">Kehancuran <b></b></div><div class="tj-score-bar"><i></i></div>
+    scoreBox.innerHTML = `<div class="tj-score-top">${t('Kehancuran', 'Destruction')} <b></b></div><div class="tj-score-bar"><i></i></div>
 <div class="tj-score-pts"><b></b><span></span></div>`
     ensureRoot().appendChild(scoreBox)
   }
@@ -781,8 +792,8 @@ export function setScore(ratio: number, score: number, best: number): void {
     pctEl.textContent = pct
     scoreBox.querySelector<HTMLElement>('.tj-score-bar i')!.style.width = pct
   }
-  ptsEl.textContent = score.toLocaleString('id-ID')
-  scoreBox.querySelector('span')!.textContent = `Rekor ${Math.max(best, score).toLocaleString('id-ID')}`
+  ptsEl.textContent = fmt(score)
+  scoreBox.querySelector('span')!.textContent = `${t('Rekor', 'Best')} ${fmt(Math.max(best, score))}`
 }
 
 let astralBox: HTMLDivElement | null = null
@@ -800,7 +811,7 @@ export function setAstral(fill: number, ready: boolean, charge = 0): void {
   const w = `${Math.floor((ready ? Math.max(charge, 1) : fill) * 100)}%`
   const bar = astralBox.querySelector<HTMLElement>('.tj-astral-bar i')!
   if (bar.style.width !== w) bar.style.width = w
-  const label = ready ? (charge > 0 ? `${Math.round(charge * 100)}%` : 'Siap!') : `${Math.floor(fill * 100)}%`
+  const label = ready ? (charge > 0 ? `${Math.round(charge * 100)}%` : t('Siap!', 'Ready!')) : `${Math.floor(fill * 100)}%`
   const b = astralBox.querySelector('b')!
   if (b.textContent !== label) b.textContent = label
 }
@@ -819,7 +830,7 @@ export function showCombo(count: number, mult = 1, gained = 0): void {
     comboBox.classList.add('off')
     return
   }
-  comboBox.innerHTML = `<span class="tj-combo-n">${count}<small>COMBO</small></span>${mult > 1 ? `<span class="tj-combo-m">×${mult} skor</span>` : ''}<span class="tj-combo-p">+${gained.toLocaleString('id-ID')}</span>`
+  comboBox.innerHTML = `<span class="tj-combo-n">${count}<small>COMBO</small></span>${mult > 1 ? `<span class="tj-combo-m">×${mult} ${t('skor', 'score')}</span>` : ''}<span class="tj-combo-p">+${fmt(gained)}</span>`
   comboBox.classList.remove('off')
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     comboBox.querySelector('.tj-combo-n')!.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' })
@@ -859,9 +870,9 @@ export function showTutorial(step: { title: string; text: string } | null, index
     ensureRoot().appendChild(tutBox)
   }
   tutBox.classList.toggle('ok', ok)
-  tutBox.innerHTML = `<small>Tutorial ${Math.min(index + 1, total)}/${total}</small><b>${ok ? '✓ ' : ''}${step.title}</b><p>${step.text}</p>
+  tutBox.innerHTML = `<small>${t('Tutorial', 'Tutorial')} ${Math.min(index + 1, total)}/${total}</small><b>${ok ? '✓ ' : ''}${step.title}</b><p>${step.text}</p>
 <div class="tj-tut-dots">${Array.from({ length: total }, (_, i) => `<i class="${i < index || (ok && i === index) ? 'on' : ''}"></i>`).join('')}</div>
-<button type="button">Lewati tutorial</button>`
+<button type="button">${t('Lewati tutorial', 'Skip tutorial')}</button>`
   tutBox.querySelector('button')!.addEventListener('click', () => onSkip?.())
 }
 
@@ -873,7 +884,7 @@ export function showBadge(svg: string, name: string, text: string, tier: string)
   const el = document.createElement('div')
   el.className = 'tj-badge-toast'
   el.setAttribute('role', 'status')
-  el.innerHTML = `${svg}<div><small>Lencana baru · ${tier}</small><b></b><p></p></div>`
+  el.innerHTML = `${svg}<div><small>${t('Lencana baru', 'New badge')} · ${tier}</small><b></b><p></p></div>`
   el.querySelector('b')!.textContent = name
   el.querySelector('p')!.textContent = text
   badgeQueue.push(el.outerHTML)
@@ -900,7 +911,7 @@ function nextBadge(): void {
 let missBox: HTMLDivElement | null = null
 let missIds = ''
 
-const missNum = (v: number, unit: string) => `${v.toLocaleString('id-ID')}${unit}`
+const missNum = (v: number, unit: string) => `${fmt(v)}${unit}`
 
 /** Mission panel under the score (null hides it): the active missions with progress bars, and the map's stars. */
 export function setMissions(list: { id: string; text: string; progress: number; goal: number; unit: string }[] | null, stars = 0, total = 0): void {
@@ -913,7 +924,7 @@ export function setMissions(list: { id: string; text: string; progress: number; 
   if (!missBox) {
     missBox = document.createElement('div')
     missBox.className = 'tj-miss'
-    missBox.setAttribute('aria-label', 'Misi')
+    missBox.setAttribute('aria-label', t('Misi', 'Missions'))
     ensureRoot().appendChild(missBox)
   }
   const ids = list.map((m) => m.id).join()
@@ -921,7 +932,7 @@ export function setMissions(list: { id: string; text: string; progress: number; 
     const old = new Set(missIds.split(','))
     const fresh = missIds !== ''
     missIds = ids
-    missBox.innerHTML = `<div class="tj-miss-h">Misi <span>★ ${stars}/${total}</span></div><ul>${list
+    missBox.innerHTML = `<div class="tj-miss-h">${t('Misi', 'Missions')} <span>★ ${stars}/${total}</span></div><ul>${list
       .map((m) => `<li${fresh && !old.has(m.id) ? ' class="new"' : ''}><p></p><div><span><i></i></span><small></small></div></li>`)
       .join('')}</ul>`
     missBox.querySelectorAll('li p').forEach((p, i) => (p.textContent = list[i].text))
@@ -952,7 +963,7 @@ export function setTraining(v: TrainingView | null): void {
   if (!trBox) {
     trBox = document.createElement('div')
     trBox.className = 'tj-tr'
-    trBox.setAttribute('aria-label', 'Ruang Latihan')
+    trBox.setAttribute('aria-label', t('Ruang Latihan', 'Training Room'))
     ensureRoot().appendChild(trBox)
   }
   const h = trainingHtml(v)

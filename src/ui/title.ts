@@ -9,6 +9,7 @@ import { tintHex } from '../fx/tint'
 import { ENERGY_COLORS, HOLE_COLORS, isUnlocked, SKIN_TONES, SLEEVE_COLORS, type Style, type StyleProgress, type Unlock, unlockText } from '../style'
 import type { StylePreview } from './stylePreview'
 import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode, TRAINING } from '../world/challenge'
+import { fmt, getLang, type Lang, t } from '../i18n'
 
 export type MenuSound = 'move' | 'select' | 'start'
 
@@ -32,6 +33,10 @@ export interface TitleOptions {
   onSound: (kind: MenuSound) => void
   /** first click/key on the page: audio may start now */
   onFirstInteraction: () => void
+  /** The player picked another language: the menu is built again in it. */
+  onLang: (l: Lang, reopen: 'options' | null) => void
+  /** Open this panel straight away (after a language change from Opsi). */
+  startOn?: 'options'
 }
 
 const CSS = `
@@ -73,6 +78,10 @@ const CSS = `
 .tt-cr i{color:#8d87ab}
 @media (max-width:520px){.tt-cr b{display:block;min-width:0}}
 .tt-foot kbd{font:700 11px ui-monospace,monospace;padding:1px 6px;margin-right:6px;border-radius:4px;background:rgba(255,255,255,.12);color:#fff}
+.tt-lang{position:absolute;right:24px;bottom:18px;z-index:2;display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(10,8,24,.6);border:1px solid rgba(255,255,255,.14)}
+.tt-lang button{min-width:38px;padding:5px 9px;border:0;border-radius:999px;background:none;color:#a49fc0;font:800 12px system-ui,sans-serif;letter-spacing:.08em;cursor:pointer}
+.tt-lang button.on{background:linear-gradient(100deg,var(--a),var(--b));color:#140b1e}
+.tt-lang button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .tt-tap{position:absolute;right:24px;top:20px;font:12px ui-monospace,monospace;letter-spacing:.1em;color:#a49fc0;animation:tt-blink 2.4s infinite}
 .tt-panel{position:absolute;right:clamp(16px,6vw,96px);top:50%;width:min(520px,calc(100vw - 32px));max-height:82vh;overflow:auto;transform:translateY(-50%);padding:26px 28px;border-radius:18px;background:linear-gradient(160deg,rgba(26,22,48,.88),rgba(10,10,22,.9));border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.03) inset,0 0 60px -20px var(--glow);backdrop-filter:blur(10px);animation:tt-panel .35s cubic-bezier(.2,.9,.3,1.2) both}
 .tt-panel h2{margin:0 0 4px;font:900 italic 30px/1.1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
@@ -186,7 +195,7 @@ const CSS = `
 `
 
 // Right hand making the pistol: index pointing, thumb cocked up, other fingers curled.
-const GUN_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh sign pistol: telunjuk lurus, jempol tegak, jari lain ditekuk">
+const GUN_SVG = () => `<svg viewBox="0 0 120 140" aria-label="${t('Contoh sign pistol: telunjuk lurus, jempol tegak, jari lain ditekuk', 'Example pistol sign: index straight, thumb up, other fingers curled')}">
   <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round">
     <rect x="22" y="62" width="56" height="56" rx="16"/>
     <rect x="60" y="64" width="54" height="17" rx="8.5"/>
@@ -199,7 +208,7 @@ const GUN_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh sign pistol: telu
 </svg>`
 
 // Open right palm (five fingers out) with a small black hole forming above it; a fist beside it.
-const HOLE_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh: telapak terbuka lima jari, lalu genggam untuk meledakkan">
+const HOLE_SVG = () => `<svg viewBox="0 0 120 140" aria-label="${t('Contoh: telapak terbuka lima jari, lalu genggam untuk meledakkan', 'Example: open palm with five fingers, then close it to blast')}">
   <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round">
     <rect x="30" y="70" width="58" height="56" rx="16"/>
     <rect x="31" y="30" width="13" height="50" rx="6.5"/>
@@ -212,7 +221,7 @@ const HOLE_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh: telapak terbuka
   <circle cx="60" cy="10" r="5.5" fill="#0b0412" stroke="#e7c9ff" stroke-width="1.5"/>
 </svg>`
 
-const LIFT_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Alzar Lumen: jempol dan telunjuk dijepit, benda melayang di atasnya">
+const LIFT_SVG = () => `<svg viewBox="0 0 120 140" aria-label="${t('Contoh Alzar Lumen: jempol dan telunjuk dijepit, benda melayang di atasnya', 'Example Alzar Lumen: thumb and index pinched, an object floating above')}">
   <rect x="34" y="6" width="44" height="30" rx="4" fill="#8f86b8" stroke="#4d4670" stroke-width="3"/>
   <path d="M56 42v12M48 48l8-8 8 8" fill="none" stroke="#ffd25a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   <g fill="#e0ac85" stroke="#8a5a3c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
@@ -227,7 +236,7 @@ const LIFT_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Alzar Lumen: jem
   <circle cx="50" cy="66" r="6" fill="#ffd25a"/>
 </svg>`
 
-const PUSH_SVG = `<svg viewBox="0 0 120 140" aria-label="Contoh Golpe Ventis: telapak terbuka didorong cepat ke arah kamera">
+const PUSH_SVG = () => `<svg viewBox="0 0 120 140" aria-label="${t('Contoh Golpe Ventis: telapak terbuka didorong cepat ke arah kamera', 'Example Golpe Ventis: an open palm pushed quickly toward the camera')}">
   <g fill="none" stroke="#ffd25a" stroke-width="4" stroke-linecap="round">
     <path d="M96 40a40 40 0 0 1 0 60"/><path d="M106 28a56 56 0 0 1 0 84"/>
   </g>
@@ -248,7 +257,7 @@ type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls' | 'credits
 let styled = false
 
 /** Show the title screen over a live backdrop; resolves the returned close() with a fade. */
-export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: () => Promise<void> } {
+export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: () => Promise<void>; dispose: () => void } {
   if (!styled) {
     const st = document.createElement('style')
     st.textContent = CSS
@@ -262,20 +271,20 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   root.innerHTML = `
     <div class="tt-shade"></div><div class="tt-scan"></div>
     <div class="tt-left">
-      <div class="tt-kicker">GESTUR · KOTA · AKSI</div>
+      <div class="tt-kicker">${t('GESTUR · KOTA · AKSI', 'GESTURE · CITY · ACTION')}</div>
       <h1 class="tt-logo"><span>Gestura</span><span class="tt-logo-tag">City Breaker</span></h1>
-      <div class="tt-sub">Tebas gedung dan tembakkan energi — cukup dengan jarimu.</div>
-      <nav class="tt-menu" aria-label="Menu utama">
-        <button class="tt-item" data-act="start"><small>01</small>Mulai</button>
-        <button class="tt-item" data-act="challenge"><small>02</small>Tantangan Waktu</button>
-        <button class="tt-item" data-act="maps"><small>03</small>Pilih Map</button>
-        <button class="tt-item" data-act="collection"><small>04</small>Koleksi</button>
-        <button class="tt-item" data-act="options"><small>05</small>Opsi</button>
+      <div class="tt-sub">${t('Tebas gedung dan tembakkan energi — cukup dengan jarimu.', 'Slice buildings and fire energy — with nothing but your fingers.')}</div>
+      <nav class="tt-menu" aria-label="${t('Menu utama', 'Main menu')}">
+        <button class="tt-item" data-act="start"><small>01</small>${t('Mulai', 'Start')}</button>
+        <button class="tt-item" data-act="challenge"><small>02</small>${t('Tantangan Waktu', 'Time Challenge')}</button>
+        <button class="tt-item" data-act="maps"><small>03</small>${t('Pilih Map', 'Choose Map')}</button>
+        <button class="tt-item" data-act="collection"><small>04</small>${t('Koleksi', 'Collection')}</button>
+        <button class="tt-item" data-act="options"><small>05</small>${t('Opsi', 'Options')}</button>
       </nav>
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
-    <div class="tt-tap">Klik atau tekan tombol untuk menyalakan suara</div>
-    <div class="tt-foot"><span><kbd>↑↓</kbd>Pilih</span><span><kbd>Enter</kbd>Oke</span><span><kbd>Esc</kbd>Kembali</span></div>`
+    <div class="tt-tap">${t('Klik atau tekan tombol untuk menyalakan suara', 'Click or press a key to turn on sound')}</div>
+    <div class="tt-foot"><span><kbd>↑↓</kbd>${t('Pilih', 'Select')}</span><span><kbd>Enter</kbd>${t('Oke', 'OK')}</span><span><kbd>Esc</kbd>${t('Kembali', 'Back')}</span></div>`
   document.body.appendChild(root)
 
   const items = [...root.querySelectorAll<HTMLButtonElement>('.tt-item')]
@@ -285,6 +294,20 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     return MAPS.find((m) => m.id === s.map)!.name + w
   }
   const tap = root.querySelector<HTMLElement>('.tt-tap')!
+  // Quick ID / EN switch (also in Opsi → Umum).
+  const langBar = document.createElement('div')
+  langBar.className = 'tt-lang'
+  langBar.setAttribute('role', 'group')
+  langBar.setAttribute('aria-label', 'Bahasa / Language')
+  langBar.innerHTML = (['id', 'en'] as const).map((l) => `<button data-lang="${l}" class="${l === getLang() ? 'on' : ''}" aria-pressed="${l === getLang()}">${l.toUpperCase()}</button>`).join('')
+  root.appendChild(langBar)
+  const pickLang = (l: Lang) => {
+    if (l === getLang()) return
+    opts.onSound('select')
+    s.lang = l
+    opts.onLang(l, screen === 'options' ? 'options' : null)
+  }
+  for (const b of langBar.querySelectorAll<HTMLButtonElement>('[data-lang]')) b.addEventListener('click', () => pickLang(b.dataset.lang as Lang))
   let panel: HTMLElement | null = null
   let screen: Screen = 'main'
   let tab: OptTab = 'audio'
@@ -346,26 +369,26 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     const rows: { key: keyof Style; label: string; items: Item[] }[] = [
       {
         key: 'energy',
-        label: 'Energi mantra',
+        label: t('Energi mantra', 'Spell energy'),
         items: ENERGY_COLORS.map((c) => ({ ...c, css: c.cycle ? 'conic-gradient(#ff5a5a,#ffd25a,#5aff8a,#5ad2ff,#a05aff,#ff5ad2,#ff5a5a)' : tintHex(0xff8a1f, c.shift, c.sat) })),
       },
-      { key: 'sleeve', label: 'Lengan baju', items: SLEEVE_COLORS.map((c) => ({ ...c, css: `#${c.hex.toString(16).padStart(6, '0')}` })) },
-      { key: 'skin', label: 'Warna kulit', items: SKIN_TONES.map((c) => ({ ...c, css: skinCss(c.hex) })) },
+      { key: 'sleeve', label: t('Lengan baju', 'Sleeve'), items: SLEEVE_COLORS.map((c) => ({ ...c, css: `#${c.hex.toString(16).padStart(6, '0')}` })) },
+      { key: 'skin', label: t('Warna kulit', 'Skin tone'), items: SKIN_TONES.map((c) => ({ ...c, css: skinCss(c.hex) })) },
       { key: 'hole', label: 'Vacío Eterno', items: HOLE_COLORS.map((c) => ({ ...c, css: `radial-gradient(circle,#000 34%,${tintHex(0xa64dff, c.shift, c.sat)} 38%,${tintHex(0x5a1fa8, c.shift, c.sat)} 100%)` })) },
     ]
-    p.innerHTML = `<h2>Kole<span>ksi</span></h2>${colTabsHtml()}<p class="tt-lead">Pilihan langsung terlihat di pratinjau dan dipakai di semua map.</p>
+    p.innerHTML = `<h2>${t('Kole<span>ksi</span>', 'Collec<span>tion</span>')}</h2>${colTabsHtml()}<p class="tt-lead">${t('Pilihan langsung terlihat di pratinjau dan dipakai di semua map.', 'Your picks show in the preview right away and apply on every map.')}</p>
       <div class="tt-style-view"></div>
       ${rows
         .map(
           (r) => `<div class="tt-style-row" data-key="${r.key}"><label>${r.label} <output></output></label><div class="tt-sw">${r.items
             .map((it) => {
               const open = isUnlocked(it.unlock, prog)
-              return `<button class="${s.style[r.key] === it.id ? 'on' : ''}${open ? '' : ' locked'}" data-id="${it.id}" style="--sw:${it.css}" aria-label="${it.name}${open ? '' : ` (terkunci: ${unlockText(it.unlock)})`}" title="${it.name}${open ? '' : ` — ${unlockText(it.unlock)}`}"${open ? '' : ' aria-disabled="true"'}></button>`
+              return `<button class="${s.style[r.key] === it.id ? 'on' : ''}${open ? '' : ' locked'}" data-id="${it.id}" style="--sw:${it.css}" aria-label="${it.name}${open ? '' : ` (${t('terkunci', 'locked')}: ${unlockText(it.unlock)})`}" title="${it.name}${open ? '' : ` — ${unlockText(it.unlock)}`}"${open ? '' : ' aria-disabled="true"'}></button>`
             })
             .join('')}</div></div>`,
         )
         .join('')}
-      <button class="tt-back">← Kembali</button>`
+      <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
     const status = (row: HTMLElement, it: Item) => {
       const out = row.querySelector('output')!
       out.textContent = isUnlocked(it.unlock, prog) ? it.name : `${it.name} · 🔒 ${unlockText(it.unlock)}`
@@ -405,15 +428,15 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         view.appendChild(preview.canvas)
         preview.start()
       })
-      .catch((e) => console.warn('Pratinjau gaya tidak tersedia:', e))
+      .catch((e) => console.warn('Style preview unavailable:', e))
   }
 
   /** Koleksi: Gaya and Lencana as two tabs of one panel. */
   const colTabsHtml = () =>
     `<div class="tt-tabs" role="tablist">${(
       [
-        ['style', 'Gaya'],
-        ['badges', 'Lencana'],
+        ['style', t('Gaya', 'Style')],
+        ['badges', t('Lencana', 'Badges')],
       ] as [ColTab, string][]
     )
       .map(([id, l]) => `<button class="tt-tab${id === colTab ? ' on' : ''}" data-col="${id}" role="tab">${l}</button>`)
@@ -422,10 +445,10 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     preview?.stop()
     if (colTab === 'style') renderStyle(p)
     else renderBadges(p)
-    for (const t of p.querySelectorAll<HTMLButtonElement>('.tt-tab[data-col]')) {
-      t.addEventListener('click', () => {
-        if (t.dataset.col === colTab) return
-        colTab = t.dataset.col as ColTab
+    for (const tb of p.querySelectorAll<HTMLButtonElement>('.tt-tab[data-col]')) {
+      tb.addEventListener('click', () => {
+        if (tb.dataset.col === colTab) return
+        colTab = tb.dataset.col as ColTab
         opts.onSound('move')
         renderCollection(p)
         p.querySelector<HTMLButtonElement>(`.tt-tab[data-col="${colTab}"]`)?.focus()
@@ -437,30 +460,30 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     p.classList.add('wide')
     const list = opts.badges()
     const got = list.filter((b) => b.earned).length
-    p.innerHTML = `<h2>Kole<span>ksi</span></h2>${colTabsHtml()}<p class="tt-lead">Lencana <b style="color:var(--a)">${got}/${list.length}</b> · prestasi dari semua map dan semua permainan.</p>
+    p.innerHTML = `<h2>${t('Kole<span>ksi</span>', 'Collec<span>tion</span>')}</h2>${colTabsHtml()}<p class="tt-lead">${t('Lencana', 'Badges')} <b style="color:var(--a)">${got}/${list.length}</b> · ${t('prestasi dari semua map dan semua permainan.', 'achievements from every map and every game.')}</p>
       <div class="tt-badges">${list
         .map(
           (b) => `<div class="tt-badge${b.earned ? ' on' : ''} ${b.tier}" tabindex="0" title="${TIER_NAME[b.tier]} · ${b.text}">${badgeSvg(b.tier, b.icon, b.earned)}
         <b>${b.name}</b><small>${b.text}</small>${
-          b.earned ? '<em>Didapat</em>' : `<i><u style="width:${Math.floor((b.progress / b.goal) * 100)}%"></u></i><em>${b.progress.toLocaleString('id-ID')}/${b.goal.toLocaleString('id-ID')}</em>`
+          b.earned ? `<em>${t('Didapat', 'Earned')}</em>` : `<i><u style="width:${Math.floor((b.progress / b.goal) * 100)}%"></u></i><em>${fmt(b.progress)}/${fmt(b.goal)}</em>`
         }</div>`,
         )
         .join('')}</div>
-      <button class="tt-back">← Kembali</button>`
+      <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
     p.querySelector('.tt-back')!.addEventListener('click', back)
     p.querySelector<HTMLElement>('.tt-badge')?.focus()
   }
 
   const renderStart = (p: HTMLElement) => {
     const map = MAPS.find((m) => m.id === s.map)!.name
-    const t = opts.trainingProgress()
-    const status = t.passed >= t.total ? `✓ Lulus Latihan · ${t.passed}/${t.total}` : `${t.passed}/${t.total} pelajaran lulus`
-    p.innerHTML = `<h2>Mulai <span>Main</span></h2><p class="tt-lead">Pilih cara bermain.</p>
+    const tp = opts.trainingProgress()
+    const status = tp.passed >= tp.total ? `✓ ${t('Lulus Latihan', 'Training Graduate')} · ${tp.passed}/${tp.total}` : t(`${tp.passed}/${tp.total} pelajaran lulus`, `${tp.passed}/${tp.total} lessons passed`)
+    p.innerHTML = `<h2>${t('Mulai <span>Main</span>', 'Start <span>Game</span>')}</h2><p class="tt-lead">${t('Pilih cara bermain.', 'Choose how to play.')}</p>
       <div class="tt-modes">
-        <button class="tt-mode" data-mode="free"><b>Main Bebas</b><span>Hancurkan ${map} sesukamu, kumpulkan skor dan misi.</span></button>
-        <button class="tt-mode" data-mode="training"><b>Ruang Latihan</b><span>Plaza latihan dengan target yang muncul lagi. Belajar tiap gestur dengan cek jari langsung.</span><em>${status}</em></button>
+        <button class="tt-mode" data-mode="free"><b>${t('Main Bebas', 'Free Play')}</b><span>${t(`Hancurkan ${map} sesukamu, kumpulkan skor dan misi.`, `Wreck ${map} as you like, collect points and missions.`)}</span></button>
+        <button class="tt-mode" data-mode="training"><b>${t('Ruang Latihan', 'Training Room')}</b><span>${t('Plaza latihan dengan target yang muncul lagi. Belajar tiap gestur dengan cek jari langsung.', 'A training plaza with targets that come back. Learn each gesture with a live finger check.')}</span><em>${status}</em></button>
       </div>
-      <button class="tt-back">← Kembali</button>`
+      <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
     for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-mode')) {
       b.addEventListener('focus', () => opts.onSound('move'))
       b.addEventListener('click', () => begin(b.dataset.mode === 'training' ? TRAINING : FREE_PLAY))
@@ -471,15 +494,15 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
 
   const renderChallenge = (p: HTMLElement) => {
     const map = MAPS.find((m) => m.id === s.map)!.name
-    p.innerHTML = `<h2>Tantangan <span>Waktu</span></h2><p class="tt-lead">Hancurkan ${map} sebanyak mungkin sebelum waktu habis.</p>
+    p.innerHTML = `<h2>${t('Tantangan <span>Waktu</span>', 'Time <span>Challenge</span>')}</h2><p class="tt-lead">${t(`Hancurkan ${map} sebanyak mungkin sebelum waktu habis.`, `Wreck as much of ${map} as you can before time runs out.`)}</p>
       <div class="tt-durs">${CHALLENGE_DURATIONS.map((sec) => {
         const best = opts.challengeBest(s.map, sec)
-        return `<button class="tt-dur" data-sec="${sec}"><b>${sec}</b><span>detik</span><em>${best > 0 ? `Rekor ${best.toLocaleString('id-ID')}` : 'Belum ada rekor'}</em></button>`
+        return `<button class="tt-dur" data-sec="${sec}"><b>${sec}</b><span>${t('detik', 'seconds')}</span><em>${best > 0 ? `${t('Rekor', 'Best')} ${fmt(best)}` : t('Belum ada rekor', 'No record yet')}</em></button>`
       }).join('')}</div>
-      <ul class="tt-rules"><li>Hitung mundur 3-2-1 dulu; mantra aktif setelah “Mulai!”.</li>
-        <li>Rekor disimpan terpisah untuk tiap map dan tiap durasi.</li>
-        <li>Menu jeda (Esc) ikut menghentikan waktu.</li></ul>
-      <button class="tt-back">← Kembali</button>`
+      <ul class="tt-rules"><li>${t('Hitung mundur 3-2-1 dulu; mantra aktif setelah “Mulai!”.', 'A 3-2-1 countdown first; spells work after “Go!”.')}</li>
+        <li>${t('Rekor disimpan terpisah untuk tiap map dan tiap durasi.', 'Records are kept separately for each map and each length.')}</li>
+        <li>${t('Menu jeda (Esc) ikut menghentikan waktu.', 'The pause menu (Esc) stops the clock too.')}</li></ul>
+      <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
     for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-dur')) {
       b.addEventListener('focus', () => opts.onSound('move'))
       b.addEventListener('click', () => begin({ kind: 'timed', seconds: Number(b.dataset.sec) as ChallengeSeconds }))
@@ -488,17 +511,17 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     p.querySelector<HTMLButtonElement>('.tt-dur')?.focus()
   }
 
-  const weatherNote = (id: WeatherId) => `${WEATHERS.find((w) => w.id === id)!.note} Waktu berjalan pelan: sore ke malam (Kota Senja), malam ke pagi (Kota Neon), pagi ke siang (Kota Pelabuhan).`
+  const weatherNote = (id: WeatherId) => `${WEATHERS.find((w) => w.id === id)!.note} ${t('Waktu berjalan pelan: sore ke malam (Kota Senja), malam ke pagi (Kota Neon), pagi ke siang (Kota Pelabuhan).', 'Time passes slowly: evening to night (Dusk City), night to morning (Neon City), morning to noon (Harbor City).')}`
   const renderMaps = (p: HTMLElement) => {
-    p.innerHTML = `<h2>Pilih <span>Map</span></h2><p class="tt-lead">Kota di belakang menu langsung berganti sebagai pratinjau.</p>
+    p.innerHTML = `<h2>${t('Pilih <span>Map</span>', 'Choose <span>Map</span>')}</h2><p class="tt-lead">${t('Kota di belakang menu langsung berganti sebagai pratinjau.', 'The city behind the menu changes right away as a preview.')}</p>
       <div class="tt-cards">${MAPS.map(
-        (m) => `<button class="tt-card${m.id === s.map ? ' on' : ''}" data-map="${m.id}"><div class="art ${m.id}"></div><i class="pick">DIPILIH</i>${starChip(opts.missionStars(m.id))}
+        (m) => `<button class="tt-card${m.id === s.map ? ' on' : ''}" data-map="${m.id}"><div class="art ${m.id}"></div><i class="pick">${t('DIPILIH', 'SELECTED')}</i>${starChip(opts.missionStars(m.id))}
           <div class="info"><b>${m.name}</b><span>${m.blurb}</span></div></button>`,
       ).join('')}</div>
-      <div class="tt-row tt-weather"><label>Cuaca</label><div class="tt-seg">${WEATHERS.map(
+      <div class="tt-row tt-weather"><label>${t('Cuaca', 'Weather')}</label><div class="tt-seg">${WEATHERS.map(
         (w) => `<button data-weather="${w.id}" class="${w.id === s.weather ? 'on' : ''}">${w.name}</button>`,
       ).join('')}</div><p class="tt-wnote">${weatherNote(s.weather)}</p></div>
-      <button class="tt-back">← Kembali</button>`
+      <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
     for (const b of p.querySelectorAll<HTMLButtonElement>('[data-weather]')) {
       b.addEventListener('click', () => {
         s.weather = b.dataset.weather as WeatherId
@@ -522,78 +545,81 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
 
   const renderOptions = (p: HTMLElement) => {
     const tabs: [OptTab, string][] = [
-      ['audio', 'Suara'],
-      ['video', 'Grafis'],
-      ['gesture', 'Gestur'],
-      ['features', 'Fitur'],
-      ['controls', 'Kontrol'],
-      ['credits', 'Kredit'],
+      ['audio', t('Umum', 'General')],
+      ['video', t('Grafis', 'Graphics')],
+      ['gesture', t('Gestur', 'Gestures')],
+      ['features', t('Fitur', 'Features')],
+      ['controls', t('Kontrol', 'Controls')],
+      ['credits', t('Kredit', 'Credits')],
     ]
     let body = ''
     if (tab === 'credits') {
       body = creditsHtml()
     } else if (tab === 'audio') {
-      body = `<div class="tt-row"><label for="tt-vol">Volume suara <output>${Math.round(s.volume * 100)}%</output></label>
+      body = `<div class="tt-row"><label>Bahasa · Language</label><div class="tt-seg">${(['id', 'en'] as const)
+        .map((l) => `<button data-lang="${l}" class="${l === getLang() ? 'on' : ''}">${l === 'id' ? 'Indonesia' : 'English'}</button>`)
+        .join('')}</div></div>
+        <div class="tt-row"><label for="tt-vol">${t('Volume suara', 'Sound volume')} <output>${Math.round(s.volume * 100)}%</output></label>
         <input id="tt-vol" class="tt-range" type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}">
-        <p>0% = tanpa suara. Di dalam game, tombol M membisukan/menyalakan suara.</p></div>`
+        <p>${t('0% = tanpa suara. Di dalam game, tombol M membisukan/menyalakan suara.', '0% = no sound. In the game, M mutes and unmutes.')}</p></div>`
     } else if (tab === 'features') {
       body = FEATURE_INFO.map(
         (f) => `<div class="tt-row"><label class="tt-switch"><input type="checkbox" data-feature="${f.key}"${s.features[f.key] ? ' checked' : ''}> ${f.label}</label><p>${f.note}</p></div>`,
       ).join('')
     } else if (tab === 'video') {
-      body = `<div class="tt-row"><label>Kualitas grafis</label><div class="tt-seg">${(['low', 'medium', 'high'] as Quality[])
+      body = `<div class="tt-row"><label>${t('Kualitas grafis', 'Graphics quality')}</label><div class="tt-seg">${(['low', 'medium', 'high'] as Quality[])
         .map((q) => `<button data-q="${q}" class="${q === s.quality ? 'on' : ''}">${QUALITY[q].label}</button>`)
         .join('')}</div>
         <p>${qualityNote(s.quality)}</p></div>
-        <div class="tt-row"><label class="tt-switch"><input type="checkbox" data-auto-q${s.autoQuality ? ' checked' : ''}> Grafis otomatis</label>
-        <p>Kalau game mulai patah-patah, bayangan, efek cahaya, lalu resolusi diturunkan sendiri, dan naik lagi saat sudah lancar. Tidak pernah melebihi kualitas pilihanmu.</p></div>`
+        <div class="tt-row"><label class="tt-switch"><input type="checkbox" data-auto-q${s.autoQuality ? ' checked' : ''}> ${t('Grafis otomatis', 'Auto graphics')}</label>
+        <p>${t('Kalau game mulai patah-patah, bayangan, efek cahaya, lalu resolusi diturunkan sendiri, dan naik lagi saat sudah lancar. Tidak pernah melebihi kualitas pilihanmu.', 'If the game starts to stutter, shadows, glow and then resolution are lowered on their own, and raised again once it runs smoothly. Never above the quality you picked.')}</p></div>`
     } else if (tab === 'gesture') {
       const pct = Math.round(s.sensitivity * 100)
-      body = `<div class="tt-row"><label>Tangan yang dipakai</label><div class="tt-seg">${(['right', 'left'] as const)
-        .map((h) => `<button data-hand="${h}" class="${h === s.hand ? 'on' : ''}">${h === 'right' ? 'Kanan' : 'Kiri'}</button>`)
+      body = `<div class="tt-row"><label>${t('Tangan yang dipakai', 'Playing hand')}</label><div class="tt-seg">${(['right', 'left'] as const)
+        .map((h) => `<button data-hand="${h}" class="${h === s.hand ? 'on' : ''}">${h === 'right' ? t('Kanan', 'Right') : t('Kiri', 'Left')}</button>`)
         .join('')}</div>
-        <p>Tangan yang lain diabaikan kamera. Model tangan di layar ikut menyesuaikan.</p></div>
-        <div class="tt-row"><label for="tt-sens">Sensitivitas gestur <output>${pct}%</output></label>
+        <p>${t('Tangan yang lain diabaikan kamera. Model tangan di layar ikut menyesuaikan.', 'The camera ignores the other hand. The hand model on screen follows your choice.')}</p></div>
+        <div class="tt-row"><label for="tt-sens">${t('Sensitivitas gestur', 'Gesture sensitivity')} <output>${pct}%</output></label>
         <input id="tt-sens" class="tt-range" type="range" min="${SENSITIVITY_MIN * 100}" max="${SENSITIVITY_MAX * 100}" step="10" value="${pct}">
-        <p>Lebih tinggi = kibasan dan hentakan kecil/pelan sudah terhitung. Turunkan kalau sering memotong atau menembak tanpa sengaja.</p></div>
-        <div class="tt-row"><label>Kalibrasi tangan</label><button class="tt-act" data-recal>Kalibrasi ulang saat mulai</button>
-        <p class="tt-recal-note">Game akan meminta kamu menahan sign 2 detik untuk menyesuaikan dengan tanganmu. Di dalam game juga bisa dengan tombol C.</p></div>`
+        <p>${t('Lebih tinggi = kibasan dan hentakan kecil/pelan sudah terhitung. Turunkan kalau sering memotong atau menembak tanpa sengaja.', 'Higher = small or slow swings and flicks already count. Lower it if you often cut or shoot by accident.')}</p></div>
+        <div class="tt-row"><label>${t('Kalibrasi tangan', 'Hand calibration')}</label><button class="tt-act" data-recal>${t('Kalibrasi ulang saat mulai', 'Recalibrate at start')}</button>
+        <p class="tt-recal-note">${t('Game akan meminta kamu menahan sign 2 detik untuk menyesuaikan dengan tanganmu. Di dalam game juga bisa dengan tombol C.', 'The game will ask you to hold the sign for 2 seconds to fit your hand. In the game you can also press C.')}</p></div>`
     } else {
       body = `<div class="tt-keys">
-          <kbd>W / S</kbd><span>Maju / mundur</span>
-          <kbd>A / D</kbd><span>Putar badan</span>
-          <kbd>Q / E</kbd><span>Geser ke kiri / kanan</span>
-          <kbd>Shift</kbd><span>Tahan untuk lari · ketuk 2× untuk dash</span>
-          <kbd>Space</kbd><span>Loncat (tahan S saat mendarat: hentakan)</span>
-          <kbd>Z</kbd><span>Tahan untuk jongkok</span>
+          <kbd>W / S</kbd><span>${t('Maju / mundur', 'Forward / back')}</span>
+          <kbd>A / D</kbd><span>${t('Putar badan', 'Turn')}</span>
+          <kbd>Q / E</kbd><span>${t('Geser ke kiri / kanan', 'Strafe left / right')}</span>
+          <kbd>Shift</kbd><span>${t('Tahan untuk lari · ketuk 2× untuk dash', 'Hold to run · tap twice to dash')}</span>
+          <kbd>Space</kbd><span>${t('Loncat (tahan S saat mendarat: hentakan)', 'Jump (hold S as you land: stomp)')}</span>
+          <kbd>Z</kbd><span>${t('Tahan untuk jongkok', 'Hold to crouch')}</span>
           <kbd>1</kbd><span>Skill Corte Arcano</span>
           <kbd>2</kbd><span>Skill Bala Ígnea</span>
           <kbd>3</kbd><span>Skill Vacío Eterno</span>
           <kbd>4</kbd><span>Skill Alzar Lumen</span>
           <kbd>5</kbd><span>Skill Golpe Ventis</span>
-          <kbd>Esc</kbd><span>Menu jeda & pengaturan</span>
-          <kbd>P</kbd><span>Mode foto</span>
-          <kbd>C</kbd><span>Kalibrasi sign</span>
-          <kbd>M</kbd><span>Suara nyala / mati</span>
-          <kbd>B</kbd><span>Efek cahaya & bayangan</span>
-          <kbd>H</kbd><span>Panel debug tangan</span>
+          <kbd>Esc</kbd><span>${t('Menu jeda & pengaturan', 'Pause menu & settings')}</span>
+          <kbd>P</kbd><span>${t('Mode foto', 'Photo mode')}</span>
+          <kbd>C</kbd><span>${t('Kalibrasi sign', 'Calibrate sign')}</span>
+          <kbd>M</kbd><span>${t('Suara nyala / mati', 'Sound on / off')}</span>
+          <kbd>B</kbd><span>${t('Efek cahaya & bayangan', 'Glow & shadows')}</span>
+          <kbd>H</kbd><span>${t('Panel debug tangan', 'Hand debug panel')}</span>
         </div>
         <div class="tt-signs">
-          <div class="tt-sign">${PINCH_SVG}<b>Corte Arcano</b>Satukan ujung jempol dan telunjuk, tarik garis melintasi gedung (waktu melambat), lalu lepaskan untuk membelah.</div>
-          <div class="tt-sign">${GUN_SVG}<b>Bala Ígnea</b>Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.</div>
-          <div class="tt-sign">${HOLE_SVG}<b>Vacío Eterno</b>Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik untuk memanggil Vacío Eterno. Genggam tangan untuk meledakkannya. <em>Ofrenda al Vacío:</em> lempar benda ke dalamnya dengan Alzar Lumen atau Mantra Ganda, dan ledakannya makin besar.</div>
-          <div class="tt-sign">${LIFT_SVG}<b>Alzar Lumen</b>Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar. <em>Mantra Ganda:</em> begitu lepas, langsung dorong telapak ke kamera (½ detik) untuk melesatkan benda itu.</div>
-          <div class="tt-sign">${PUSH_SVG}<b>Golpe Ventis</b>Buka telapak ke arah kamera, lalu dorong cepat ke depan: gelombang kejut menghempas apa pun di depanmu.</div>
+          <div class="tt-sign">${PINCH_SVG()}<b>Corte Arcano</b>${t('Satukan ujung jempol dan telunjuk, tarik garis melintasi gedung (waktu melambat), lalu lepaskan untuk membelah.', 'Touch your thumb and index tips, draw a line across a building (time slows), then let go to split it.')}</div>
+          <div class="tt-sign">${GUN_SVG()}<b>Bala Ígnea</b>${t('Telunjuk lurus + jempol tegak, jari lain ditekuk. Hentakkan tangan sedikit ke atas untuk menembak.', 'Index straight + thumb up, other fingers curled. Flick your hand up a little to shoot.')}</div>
+          <div class="tt-sign">${HOLE_SVG()}<b>Vacío Eterno</b>${t(`Buka telapak, lima jari terbuka, tahan ${HOLE_CHARGE_S} detik untuk memanggil Vacío Eterno.`, `Open your palm, all five fingers spread, and hold ${HOLE_CHARGE_S} seconds to call the Vacío Eterno.`)} ${t('Genggam tangan untuk meledakkannya.', 'Close your hand to blast it.')} <em>Ofrenda al Vacío:</em> ${t('lempar benda ke dalamnya dengan Alzar Lumen atau Mantra Ganda, dan ledakannya makin besar.', 'throw things into it with Alzar Lumen or Mantra Ganda and the blast grows bigger.')}</div>
+          <div class="tt-sign">${LIFT_SVG()}<b>Alzar Lumen</b>${t('Arahkan ke benda, jepit jempol + telunjuk untuk mengangkatnya, gerakkan tangan, lalu lepas jepitan untuk melempar.', 'Aim at an object, pinch thumb + index to lift it, move your hand, then release the pinch to throw.')} <em>Mantra Ganda:</em> ${t('begitu lepas, langsung dorong telapak ke kamera (½ detik) untuk melesatkan benda itu.', 'right after letting go, push your palm at the camera (½ second) to launch the object.')}</div>
+          <div class="tt-sign">${PUSH_SVG()}<b>Golpe Ventis</b>${t('Buka telapak ke arah kamera, lalu dorong cepat ke depan: gelombang kejut menghempas apa pun di depanmu.', 'Open your palm toward the camera, then push forward quickly: a shockwave blasts whatever is in front of you.')}</div>
         </div>
-        <p class="tt-lead" style="margin-top:14px"><b style="color:var(--a)">Lluvia Astral</b> (mantra pamungkas): meter di bawah skor terisi dari poin. Saat penuh, angkat <b>kedua telapak tangan terbuka</b> ke kamera selama ±1 detik, dan hujan meteor rune jatuh ke kota di depanmu.</p>
-        <p class="tt-lead">Pakai tangan ${s.hand === 'left' ? 'kiri' : 'kanan'} (bisa diganti di tab Gestur), sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.</p>`
+        <p class="tt-lead" style="margin-top:14px"><b style="color:var(--a)">Lluvia Astral</b> ${t('(mantra pamungkas): meter di bawah skor terisi dari poin. Saat penuh, angkat', '(the ultimate spell): the meter under the score fills from points. When full, raise')} <b>${t('kedua telapak tangan terbuka', 'both open palms')}</b> ${t('ke kamera selama ±1 detik, dan hujan meteor rune jatuh ke kota di depanmu.', 'to the camera for about 1 second, and a rain of rune meteors falls on the city ahead.')}</p>
+        <p class="tt-lead">${t(`Pakai tangan ${s.hand === 'left' ? 'kiri' : 'kanan'} (bisa diganti di tab Gestur), sekitar 50–70 cm dari kamera, dengan cahaya yang cukup.`, `Use your ${s.hand === 'left' ? 'left' : 'right'} hand (change it in the Gestures tab), about 50–70 cm from the camera, in good light.`)}</p>`
     }
-    p.innerHTML = `<h2><span>Opsi</span></h2><p class="tt-lead">Tersimpan otomatis di browser ini.</p>
+    p.innerHTML = `<h2><span>${t('Opsi', 'Options')}</span></h2><p class="tt-lead">${t('Tersimpan otomatis di browser ini.', 'Saved automatically in this browser.')}</p>
       <div class="tt-tabs" role="tablist">${tabs.map(([id, l]) => `<button class="tt-tab${id === tab ? ' on' : ''}" data-tab="${id}" role="tab">${l}</button>`).join('')}</div>
-      ${body}<button class="tt-back">← Kembali</button>`
-    for (const t of p.querySelectorAll<HTMLButtonElement>('.tt-tab')) {
-      t.addEventListener('click', () => {
-        tab = t.dataset.tab as OptTab
+      ${body}<button class="tt-back">← ${t('Kembali', 'Back')}</button>`
+    for (const tb of p.querySelectorAll<HTMLButtonElement>('.tt-tab')) {
+      tb.addEventListener('click', () => {
+        tab = tb.dataset.tab as OptTab
         opts.onSound('move')
         renderOptions(p)
         p.querySelector<HTMLButtonElement>(`.tt-tab[data-tab="${tab}"]`)?.focus()
@@ -629,6 +655,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         changed()
       })
     }
+    for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-seg [data-lang]')) b.addEventListener('click', () => pickLang(b.dataset.lang as Lang))
     const autoQ = p.querySelector<HTMLInputElement>('[data-auto-q]')
     autoQ?.addEventListener('change', () => {
       s.autoQuality = autoQ.checked
@@ -646,7 +673,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     recal?.addEventListener('click', () => {
       opts.onRecalibrate()
       opts.onSound('select')
-      recal.textContent = 'Siap — kalibrasi saat mulai ✓'
+      recal.textContent = t('Siap — kalibrasi saat mulai ✓', 'Ready — calibrating at start ✓')
       recal.disabled = true
     })
     p.querySelector('.tt-back')!.addEventListener('click', back)
@@ -691,10 +718,20 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     }
   }
   addEventListener('keydown', onKey)
-  queueMicrotask(() => items[0].focus({ preventScroll: true }))
+  if (opts.startOn === 'options') {
+    open('options')
+    queueMicrotask(() => panel?.querySelector<HTMLButtonElement>('.tt-seg [data-lang].on')?.focus({ preventScroll: true }))
+  }  else queueMicrotask(() => items[0].focus({ preventScroll: true }))
 
   return {
     root,
+    /** Remove at once (no fade): the menu is being rebuilt. */
+    dispose: () => {
+      removeEventListener('keydown', onKey)
+      preview?.dispose()
+      preview = null
+      root.remove()
+    },
     close: () =>
       new Promise<void>((resolve) => {
         removeEventListener('keydown', onKey)
@@ -717,11 +754,11 @@ function skinCss(tone: number): string {
 }
 
 function starChip(m: { stars: number; total: number }): string {
-  return `<span class="stars" title="Misi selesai">★ ${m.stars}/${m.total}</span>`
+  return `<span class="stars" title="${t('Misi selesai', 'Missions done')}">★ ${m.stars}/${m.total}</span>`
 }
 
 function qualityNote(q: Quality): string {
   const p = QUALITY[q]
-  const parts = [p.bloom ? 'efek cahaya (bloom)' : 'tanpa bloom', p.shadows ? 'bayangan matahari' : 'tanpa bayangan', `${p.traffic} mobil di jalan`]
-  return `${parts.join(', ')}. ${q === 'high' ? 'Paling cantik; butuh GPU yang cukup.' : q === 'low' ? 'Paling ringan untuk laptop lama.' : 'Seimbang.'}`
+  const parts = [p.bloom ? t('efek cahaya (bloom)', 'glow (bloom)') : t('tanpa bloom', 'no bloom'), p.shadows ? t('bayangan matahari', 'sun shadows') : t('tanpa bayangan', 'no shadows'), t(`${p.traffic} mobil di jalan`, `${p.traffic} cars on the road`)]
+  return `${parts.join(', ')}. ${q === 'high' ? t('Paling cantik; butuh GPU yang cukup.', 'Prettiest; needs a decent GPU.') : q === 'low' ? t('Paling ringan untuk laptop lama.', 'Lightest, for older laptops.') : t('Seimbang.', 'Balanced.')}`
 }
