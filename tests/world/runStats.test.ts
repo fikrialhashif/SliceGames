@@ -45,3 +45,11 @@ test('durations read as m:ss, or h:mm:ss past an hour', () => {
   expect(formatDuration(65.7)).toBe('1:05')
   expect(formatDuration(3725)).toBe('1:02:05')
 })
+
+test('offerings are counted apart from the five spells', () => {
+  const s = new RunStats()
+  s.cast('offering')
+  s.cast('offering')
+  expect(s.offerings).toBe(2)
+  expect(s.casts).toEqual({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0 })
+})

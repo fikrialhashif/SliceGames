@@ -40,7 +40,7 @@ import { GunTrigger, isGunSign } from './tracking/gun'
 import { Leaves } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { SlowMo } from './world/slowmo'
-import { BlackholeField, holeSpot } from './combat/blackhole'
+import { BlackholeField, holeSpot, markOffering } from './combat/blackhole'
 import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
 import { HoleCaster, handPose, type HoleState } from './tracking/palm'
 import { loadRiggedHand } from './hand/riggedHand'
@@ -377,7 +377,7 @@ export async function startGame(
   const castSpell = (id: SpellId, t: number) => {
     runStats.cast(id)
     const name = spells.cast(id, t)
-    if (name) overlay.showSpell(name, id === 'combo')
+    if (name) overlay.showSpell(name, id === 'combo' || id === 'offering')
   }
   let liftAim: Vec2 | null = null
   const palmPush = new PalmPush()
@@ -622,6 +622,7 @@ export async function startGame(
     const fwd = camera.getWorldDirection(new THREE.Vector3())
     const obj = liftCombo.launch(world, fwd, strength, t)
     if (!obj) return
+    markOffering(obj.mesh, t)
     uses.push++
     castSpell('combo', t)
     shockFx.spawn(camera.position, fwd.setY(0).normalize(), 0.5 * strength)
@@ -773,7 +774,9 @@ export async function startGame(
       }
       if (g?.holding && g.at) liftAim = g.at
       if (g?.released && tk.held) {
-        liftCombo.thrown(tk.release(t), t)
+        const thrown = tk.release(t)
+        if (thrown) markOffering(thrown.mesh, t)
+        liftCombo.thrown(thrown, t)
         tutEvent('lift-throw')
         sound?.whoosh(1.5)
       }
@@ -888,9 +891,20 @@ export async function startGame(
     if (t >= blastAt) {
       // The implosion is over: blow out what is still caught.
       blastAt = Infinity
-      field.collapse(t)
+      const boost = field.blastBoost
+      const blast = field.collapse(t)
       overlay.flashScreen(1)
-      shake.kick(2.5)
+      shake.kick(2.5 * boost)
+      // Ofrenda al Vacío: a heavier hole also tears loose what stands around it.
+      for (const h of blast.torn) {
+        scored(h.size, t, h.kind)
+        dust.spawn(h.point, Math.min(12, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
+      }
+      const biggestTorn = blast.torn.reduce((a, h) => (h.size > (a?.size ?? 0) ? h : a), null as (typeof blast.torn)[number] | null)
+      if (biggestTorn) {
+        bigFall(biggestTorn.point, biggestTorn.size, t)
+        sound?.collapse(Math.min(45, 12 + biggestTorn.size))
+      }
       slowmo.burst()
       holeFovKick = 14
       rippleAge = 0
@@ -901,6 +915,14 @@ export async function startGame(
     const holeEvents = field.update(wdt, t)
     for (const sw of holeEvents.swallowed) {
       scored(sw.size * 0.5, t, null)
+      if (sw.offering) {
+        castSpell('offering', t)
+        holeFx.setWeight(field.blastBoost)
+        holeFovKick = Math.max(holeFovKick, 6)
+        shake.kick(0.5)
+        overlay.flashScreen(0.35)
+        sound?.ready()
+      }
       debris.spawn(sw.point, sw.color, Math.min(16, 4 + Math.round(sw.size / 3)))
       overlay.pulseCam(0.3 + sw.size / 40)
       if (t - lastSwallowSound > 0.12) {

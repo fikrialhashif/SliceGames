@@ -131,8 +131,9 @@ test('collapse throws what is still caught outward and hands it to the piece man
   f.spawn(new THREE.Vector3(0, 10, -26), 0)
   step(w, f, uprootDelay(20) + 0.3)
   expect(f.caught()).toBe(1)
-  const thrown = f.collapse(3)
-  expect(thrown).toBe(1)
+  const blast = f.collapse(3)
+  expect(blast.flung).toBe(1)
+  expect(blast.torn).toEqual([])
   expect(f.active).toBe(false)
   w.physics.step(1 / 60)
   const v = w.physics.velocity(b.mesh)!

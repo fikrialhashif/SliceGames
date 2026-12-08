@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { SKILLS } from '../../src/skills'
-import { COMBO_SPELL, SPELL_GAP_S, SpellAnnouncer, spellName } from '../../src/ui/spellText'
+import { COMBO_SPELL, OFFERING_SPELL, SPELL_GAP_S, SpellAnnouncer, spellName } from '../../src/ui/spellText'
 
 test('every skill is announced by its spell name, plus the Mantra Ganda combo', () => {
   for (const s of SKILLS) expect(spellName(s.id)).toBe(s.label)
@@ -29,4 +29,12 @@ test('turned off, nothing is announced', () => {
   const a = new SpellAnnouncer()
   a.enabled = false
   expect(a.cast('hole', 0)).toBeNull()
+})
+
+test('an offering to Vacío Eterno is announced every time', () => {
+  expect(spellName('offering')).toBe(OFFERING_SPELL)
+  expect(OFFERING_SPELL).toBe('Ofrenda al Vacío')
+  const a = new SpellAnnouncer()
+  expect(a.cast('offering', 0)).toBe('Ofrenda al Vacío')
+  expect(a.cast('offering', 0.4)).toBe('Ofrenda al Vacío')
 })

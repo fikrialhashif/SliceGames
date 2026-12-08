@@ -12,6 +12,8 @@ export class RunStats {
   playS = 0
   bestCombo = 0
   mantraGanda = 0
+  /** Things thrown into Vacío Eterno (Ofrenda al Vacío). */
+  offerings = 0
   readonly casts: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0 }
   readonly knocked: Knocked = { building: 0, tree: 0, other: 0 }
 
@@ -21,6 +23,7 @@ export class RunStats {
 
   cast(id: SpellId): void {
     if (id === 'combo') this.mantraGanda++
+    else if (id === 'offering') this.offerings++
     else this.casts[id]++
   }
 

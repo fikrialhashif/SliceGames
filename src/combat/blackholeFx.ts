@@ -172,6 +172,8 @@ export class BlackholeFx {
   readonly core: THREE.Mesh
   readonly seed = new THREE.Group()
   readonly blast = new THREE.Group()
+  /** Offerings make the hole heavier (1..2): it swells a little and its blast reaches further. */
+  private weight = 1
   readonly light: THREE.PointLight
   state: HoleFxState = 'off'
   private readonly body = new THREE.Group()
@@ -278,7 +280,11 @@ export class BlackholeFx {
 
   /** Radius of the black core right now (m). */
   coreSize(): number {
-    return CORE_RADIUS * this.body.scale.x
+    return CORE_RADIUS * this.body.scale.x * this.group.scale.x
+  }
+
+  setWeight(w: number): void {
+    this.weight = w
   }
 
   open(at: THREE.Vector3): void {
@@ -290,6 +296,9 @@ export class BlackholeFx {
     this.phaseAge = 0
     this.size = 0
     this.body.scale.setScalar(0.001)
+    this.weight = 1
+    this.group.scale.setScalar(1)
+    this.blast.scale.setScalar(1)
   }
 
   /** Start the collapse: implode, then blast. */
@@ -347,6 +356,9 @@ export class BlackholeFx {
     this.group.visible = shown
     const s = Math.max(0.001, this.size)
     this.body.scale.setScalar(s)
+    // Swell toward the weight's size over about half a second.
+    const swell = 1 + 0.25 * (this.weight - 1)
+    this.group.scale.setScalar(this.group.scale.x + (swell - this.group.scale.x) * Math.min(1, dt * 6))
     this.light.intensity = shown ? LIGHT_MAX * Math.min(1, this.size) * (0.9 + 0.1 * Math.sin(this.time * 5)) : this.state === 'blast' ? this.light.intensity : 0
     if (!shown) return
 
@@ -440,6 +452,7 @@ export class BlackholeFx {
     this.phaseAge = 0
     this.size = 0
     this.blast.position.copy(this.group.position)
+    this.blast.scale.setScalar(this.weight)
     this.blast.visible = true
   }
 

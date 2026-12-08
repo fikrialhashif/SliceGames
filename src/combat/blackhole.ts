@@ -16,6 +16,22 @@ const MAX_CAUGHT = 30
 const SWALLOW_S = 0.5
 /** Outward speed (m/s) of the collapse blast at the centre. */
 const BLAST_SPEED = 34
+/** Ofrenda al Vacío: something thrown in within OFFERING_S (s) of leaving the hand makes the blast heavier… */
+export const OFFERING_S = 6
+const OFFERING_BOOST = 0.25
+export const MAX_BLAST_BOOST = 2
+/** …and a heavier blast tears loose standing things this far (m) per offering, up to TEAR_RADIUS_MAX… */
+const TEAR_RADIUS_PER = 20
+const TEAR_RADIUS_MAX = 45
+/** Most things one blast tears loose (nearest first): keeps the physics and the frame time in check. */
+const MAX_BLAST_TORN = 30
+/** …if no bigger than this (m, box diagonal). */
+const TEAR_SIZE = 60
+
+/** Mark a thing as thrown by the player at `tSec` (Alzar Lumen, Mantra Ganda): swallowed soon after, it is an offering. */
+export function markOffering(mesh: THREE.Mesh, tSec: number): void {
+  mesh.userData.offeredAt = tSec
+}
 
 /** Point where the hole opens: HOLE_DISTANCE along the ray through screen point `p`, height clamped. */
 export function holeSpot(camera: THREE.PerspectiveCamera, p: Vec2): THREE.Vector3 {
@@ -50,7 +66,7 @@ export function uprootDelay(dist: number): number {
   return dist > PULL_RADIUS ? Infinity : 0.25 + Math.max(0, dist) / 16
 }
 
-export type Swallowed = { kind: string; point: THREE.Vector3; size: number; color: THREE.Color }
+export type Swallowed = { kind: string; point: THREE.Vector3; size: number; color: THREE.Color; offering: boolean }
 export type Uprooted = { kind: string; point: THREE.Vector3; size: number }
 export type FieldEvents = { swallowed: Swallowed[]; uprooted: Uprooted[] }
 
@@ -70,6 +86,8 @@ function colorOf(mesh: THREE.Mesh): THREE.Color {
 export class BlackholeField {
   readonly center = new THREE.Vector3()
   active = false
+  /** Offerings swallowed by this hole. */
+  offerings = 0
   private age = 0
   private pending: { obj: SliceWorld['objects'][number]; delay: number }[] = []
   private caughtList: Caught[] = []
@@ -86,6 +104,7 @@ export class BlackholeField {
     this.center.copy(at)
     this.active = true
     this.age = 0
+    this.offerings = 0
     this.caughtList = []
     const box = new THREE.Box3()
     this.pending = this.w.objects
@@ -95,13 +114,18 @@ export class BlackholeField {
       .sort((a, b) => a.delay - b.delay)
   }
 
+  /** How much harder the collapse blows, from the offerings (1..MAX_BLAST_BOOST). */
+  get blastBoost(): number {
+    return Math.min(MAX_BLAST_BOOST, 1 + OFFERING_BOOST * this.offerings)
+  }
+
   /** Bodies currently being pulled. */
   caught(): number {
     return this.caughtList.length
   }
 
   /** Advance by world `dt`; returns what was torn loose and what was swallowed this frame. */
-  update(dt: number, _tSec: number): FieldEvents {
+  update(dt: number, tSec: number): FieldEvents {
     const out: Swallowed[] = []
     const uprooted: Uprooted[] = []
     this.sink(dt)
@@ -130,7 +154,10 @@ export class BlackholeField {
       const p = this.tmp.copy(c.local).applyQuaternion(c.mesh.quaternion).add(c.mesh.position)
       const toHole = this.center.clone().sub(p)
       if (toHole.length() < CORE_RADIUS + 0.35 * c.size) {
-        out.push({ kind: c.mesh.userData.kind ?? 'piece', point: p.clone(), size: c.size, color: colorOf(c.mesh) })
+        const at = c.mesh.userData.offeredAt
+        const offering = typeof at === 'number' && tSec - at <= OFFERING_S
+        if (offering) this.offerings++
+        out.push({ kind: c.mesh.userData.kind ?? 'piece', point: p.clone(), size: c.size, color: colorOf(c.mesh), offering })
         this.swallow(c.mesh)
         return false
       }
@@ -141,9 +168,14 @@ export class BlackholeField {
     return { swallowed: out, uprooted }
   }
 
-  /** End the hole: fling what is still caught outward. Returns how many were thrown. */
-  collapse(tSec: number): number {
+  /**
+   * End the hole: fling what is still caught outward (harder with offerings,
+   * which also tear loose standing things around it). How many were flung,
+   * and what the heavier blast tore loose.
+   */
+  collapse(tSec: number): { flung: number; torn: Uprooted[] } {
     const { w } = this
+    const boost = this.blastBoost
     let n = 0
     for (const c of this.caughtList) {
       if (c.mesh.parent === null) continue
@@ -153,17 +185,49 @@ export class BlackholeField {
       if (d < 1e-3) dir.set(0, 1, 0)
       dir.normalize()
       const k = Math.max(0.35, 1 - d / (PULL_RADIUS * 1.5))
-      w.physics.push(c.mesh, dir.multiplyScalar(BLAST_SPEED * k).addScaledVector(UP, 6 * k), p)
+      w.physics.push(c.mesh, dir.multiplyScalar(BLAST_SPEED * boost * k).addScaledVector(UP, 6 * k), p)
       w.pieces.forget(c.mesh)
       w.pieces.add(c.mesh, tSec)
       n++
     }
+    const torn = boost > 1 ? this.tearAround(Math.min(TEAR_RADIUS_MAX, TEAR_RADIUS_PER * this.offerings), boost, tSec) : []
     for (const s of this.sinking) removePiece(w, s.mesh)
     this.sinking = []
     this.caughtList = []
     this.pending = []
     this.active = false
-    return n
+    return { flung: n, torn }
+  }
+
+  /** The heavier blast: standing things within `radius` are torn loose and thrown outward. */
+  private tearAround(radius: number, boost: number, tSec: number): Uprooted[] {
+    const { w } = this
+    const box = new THREE.Box3()
+    const size = new THREE.Vector3()
+    const near: { o: SliceWorld['objects'][number]; at: THREE.Vector3; d: number; span: number }[] = []
+    for (const o of w.objects) {
+      if (o.dynamic || !o.cuttable || o.mesh.userData.kind === 'ground' || o.mesh.parent === null) continue
+      box.setFromObject(o.mesh)
+      const at = box.getCenter(new THREE.Vector3())
+      const d = at.distanceTo(this.center)
+      const span = box.getSize(size).length()
+      if (d <= radius && span <= TEAR_SIZE) near.push({ o, at, d, span })
+    }
+    near.sort((a, b) => a.d - b.d)
+    const out: Uprooted[] = []
+    for (const { o, at, d, span } of near.slice(0, MAX_BLAST_TORN)) {
+      o.dynamic = true
+      o.mesh.userData.moving = false
+      w.physics.addDynamic(o.mesh)
+      w.pieces.add(o.mesh, tSec)
+      const dir = at.clone().sub(this.center).setY(0)
+      if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0)
+      dir.normalize()
+      const k = Math.max(0.35, 1 - d / radius)
+      w.physics.push(o.mesh, dir.multiplyScalar(BLAST_SPEED * 0.6 * boost * k).addScaledVector(UP, 8 * k), at.clone().add(new THREE.Vector3(0, span * 0.2, 0)))
+      out.push({ kind: o.mesh.userData.kind ?? 'piece', point: at.setY(0), size: span })
+    }
+    return out
   }
 
   private catch(mesh: THREE.Mesh): Caught {
