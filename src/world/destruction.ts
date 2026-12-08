@@ -11,8 +11,8 @@ const MAX_MULT = 5
 /** Destruction ratios announced with a banner, in order. */
 export const MILESTONES = [0.25, 0.5, 0.75] as const
 
-/** Kinds that do not count as the city: they drive around, or are the ground itself. */
-const NOT_CITY = new Set(['ground', 'car'])
+/** Kinds that do not count as the city: they drive or sail around, or are the ground itself. */
+const NOT_CITY = new Set(['ground', 'car', 'ship'])
 const tmpBox = new THREE.Box3()
 const tmpSize = new THREE.Vector3()
 

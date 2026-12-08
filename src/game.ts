@@ -129,6 +129,13 @@ export async function startGame(
       onStrike: (at) => lightningStrike(at),
       onThunder: (delay, loud) => sound?.thunder(delay, loud),
     },
+    // A felled crane drops its container: it falls free like any other piece.
+    onRelease: (o) => {
+      o.dynamic = true
+      o.mesh.userData.moving = false
+      physics.addDynamic(o.mesh)
+      world.pieces.add(o.mesh, frameT)
+    },
   })
   sound?.startRain(WEATHER_LOOK[settings.weather].rain)
   const shadows = new SunShadow(env.sun, env.sunDir, () => (renderer.shadowMap.needsUpdate = true))

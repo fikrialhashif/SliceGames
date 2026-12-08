@@ -55,3 +55,11 @@ test('a stopped clock does not move', () => {
   c.update(30)
   expect(c.phase).toBe(START_PHASE.neon)
 })
+
+test('Kota Pelabuhan starts on a clear morning, the sun still rising', () => {
+  const l = dayLook(START_PHASE.pelabuhan)
+  expect(l.daylight).toBe(1)
+  expect(l.golden).toBeLessThan(0.05)
+  expect(l.elevation).toBeGreaterThan(30)
+  expect(dayLook(START_PHASE.pelabuhan + 0.02).elevation).toBeGreaterThan(l.elevation)
+})

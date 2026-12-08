@@ -7,7 +7,7 @@ function memory() {
 }
 
 test('each map has its own list of 12 missions with unique ids, text and a bonus', () => {
-  for (const map of ['senja', 'neon'] as const) {
+  for (const map of ['senja', 'neon', 'pelabuhan'] as const) {
     const list = MISSIONS[map]
     expect(list).toHaveLength(12)
     expect(new Set(list.map((m) => m.id)).size).toBe(12)
@@ -88,4 +88,20 @@ test('with every mission done nothing is active and stars are full', () => {
   expect(b.active).toEqual([])
   expect(b.stars).toBe(12)
   expect(b.total).toBe(12)
+})
+
+test('Kota Pelabuhan has its own harbour missions: containers, ships, cranes', () => {
+  const b = new MissionBook('pelabuhan')
+  const all = MISSIONS.pelabuhan
+  expect(new Set(all.map((m) => m.id)).size).toBe(12)
+  expect(all.every((m) => m.id.startsWith('pelabuhan-'))).toBe(true)
+  const counts = (kind: string, by: 'slice' | 'gun' = 'slice') =>
+    all.filter((m) => m.count({ type: 'knock', kind, by }) > 0).map((m) => m.id)
+  expect(counts('container').length).toBeGreaterThan(0)
+  expect(counts('ship').length).toBeGreaterThan(0)
+  expect(counts('crane').length).toBeGreaterThan(0)
+  // The first active one moves with containers.
+  const before = b.active[0].progress
+  b.feed({ type: 'knock', kind: 'container', by: 'gun' })
+  expect(b.active[0].progress).toBe(before + 1)
 })

@@ -9,9 +9,13 @@ test('each map has its own song: a different tempo, key and sound', () => {
   const voices = (s: keyof typeof SONGS) => new Set(Array.from({ length: SONGS[s].bars }, (_, b) => barEvents(SONGS[s], b, 1).map((e) => e.voice)).flat())
   expect(voices('neon').has('arp')).toBe(true)
   expect(voices('senja').has('bell')).toBe(true)
+  // The harbour: its own key and tempo, between the two.
+  expect(new Set([SONGS.senja.bpm, SONGS.neon.bpm, SONGS.pelabuhan.bpm]).size).toBe(3)
+  expect(SONGS.pelabuhan.scale).not.toEqual(SONGS.senja.scale)
+  expect(SONGS.pelabuhan.scale).not.toEqual(SONGS.neon.scale)
 })
 
-for (const name of ['senja', 'neon'] as const) {
+for (const name of ['senja', 'neon', 'pelabuhan'] as const) {
   const song = SONGS[name]
   test(`${name}: melody and arpeggio stay in the key, everything fits inside its bar`, () => {
     const key = pitchClasses(song.scale)

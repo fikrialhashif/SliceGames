@@ -31,6 +31,7 @@ export interface Song {
 }
 
 const D_MAJOR = [62, 64, 66, 67, 69, 71, 73]
+const G_MAJOR = [67, 69, 71, 72, 74, 76, 78]
 const A_MINOR = [57, 59, 60, 62, 64, 65, 67]
 
 const DMAJ7 = [62, 66, 69, 73]
@@ -42,6 +43,8 @@ const AM = [57, 60, 64, 69]
 const FMAJ = [53, 57, 60, 65]
 const CMAJ = [55, 60, 64, 67]
 const GMAJ = [55, 59, 62, 67]
+const EM = [52, 55, 59, 64]
+const DMAJ = [54, 57, 62, 66]
 
 /** Golden-hour city: slow and warm, a plucked pentatonic tune over soft pads, bells and a gentle beat when things heat up. */
 const SENJA: Song = {
@@ -89,7 +92,30 @@ const NEON: Song = {
   bassRhythm: { at: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], dur: 0.4 },
 }
 
-export const SONGS: Record<MapId, Song> = { senja: SENJA, neon: NEON }
+/** Harbour morning: bright and bouncy, an oom-pah bass under a plucked tune; bells, a light arpeggio and drums join in. */
+const PELABUHAN: Song = {
+  bpm: 96,
+  bars: 8,
+  scale: G_MAJOR,
+  chords: [GMAJ, EM, CMAJ, DMAJ, GMAJ, CMAJ, DMAJ, GMAJ],
+  roots: [43, 40, 48, 38, 43, 48, 38, 43],
+  melody: [
+    [[0, 1, 74], [1, 0.5, 76], [1.5, 0.5, 74], [2, 1, 71], [3, 1, 67]],
+    [[0, 1, 71], [1, 1, 76], [2, 1.5, 79], [3.5, 0.5, 76]],
+    [[0, 1, 76], [1, 1, 72], [2, 1, 76], [3, 1, 79]],
+    [[0, 2, 78], [2, 1, 74], [3, 1, 69]],
+    [[0, 0.5, 74], [0.5, 0.5, 76], [1, 1, 79], [2, 1, 83], [3, 1, 81]],
+    [[0, 1.5, 79], [1.5, 0.5, 76], [2, 2, 72]],
+    [[0, 1, 74], [1, 1, 78], [2, 1, 81], [3, 1, 78]],
+    [[0, 3, 79], [3, 1, 74]],
+  ],
+  melodyVoice: 'pluck',
+  layers: { pad: 0, bass: 0, pluck: 0.15, bell: 0.4, arp: 0.6, kick: 0.35, hat: 0.5, snare: 0.7 },
+  drums: { kick: [0, 2], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
+  bassRhythm: { at: [0, 1, 2, 3], dur: 0.45 },
+}
+
+export const SONGS: Record<MapId, Song> = { senja: SENJA, neon: NEON, pelabuhan: PELABUHAN }
 
 const ARP_ORDER = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 2, 1]
 

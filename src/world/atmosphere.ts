@@ -17,6 +17,9 @@ export type AtmosphereHooks = {
   onThunder?: (delay: number, loud: number) => void
 }
 
+/** Self-lit tint of the clouds: warm dusk for the cities, a cool morning white for the harbor. */
+const CLOUD_TINT: Record<MapId, number> = { senja: 0x8a6a5c, neon: 0x8a6a5c, pelabuhan: 0x7c8898 }
+
 /** The parts of a map the atmosphere drives. */
 export type AtmosphereParts = {
   map: MapId
@@ -46,11 +49,13 @@ const DAY = lights(0xfff1de, 1.45, 0xdde9ff, 0x6b6656, 0.95)
 const NIGHT: Record<MapId, Lights> = {
   senja: lights(0x9fb0e8, 0.4, 0x3a4680, 0x15141f, 0.5),
   neon: lights(0xa8b8ff, 1.1, 0x8a7cff, 0x2a1834, 0.95),
+  pelabuhan: lights(0x9fb4ec, 0.4, 0x37508a, 0x121822, 0.5),
 }
 /** Where the light comes from at night (the neon moon sits there in its sky). */
 const MOON: Record<MapId, THREE.Vector3> = {
   senja: new THREE.Vector3(0.45, 0.68, -0.58).normalize(),
   neon: new THREE.Vector3(-0.55, 0.62, 0.56).normalize(),
+  pelabuhan: new THREE.Vector3(0.3, 0.7, -0.65).normalize(),
 }
 const SNOW_LIGHT = new THREE.Color(0xdfe8ff)
 const SNOW_GROUND = new THREE.Color(0xe9eef4)
@@ -184,6 +189,7 @@ export class Atmosphere {
       const m = p.mountains.material as THREE.MeshStandardMaterial
       m.emissiveIntensity = 0.55 * (0.12 + 0.88 * l.daylight) * (1 - 0.4 * w.cloud)
     }
+    CLOUD_MAT.emissive.setHex(CLOUD_TINT[p.map])
     CLOUD_MAT.emissiveIntensity = 0.6 * (0.1 + 0.9 * l.daylight) + flash * 0.5
     CLOUD_MAT.color.setHex(0xfff6ee).lerp(new THREE.Color(0x9a9ea6), w.cloud)
 

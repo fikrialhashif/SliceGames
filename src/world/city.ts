@@ -4,8 +4,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CITY_SIZE, FLOOR_HEIGHT, LOT_MARGIN, ROAD_SPACING, ROAD_WIDTH } from '../config'
 import { benchMesh, carMesh, CAR_SIZE, groundMesh, hydrantMesh, lampMesh, newGroundExtras, parkingPad } from './street'
 import type { Cuttable } from '../types'
+import { containerStackMesh, CRANE_X, craneMesh, lighthouseMesh, pierMesh, QUAY_Z, warehouseMesh } from './harbor'
 
-export type CityKind = 'ground' | 'building' | 'apartment' | 'tree' | 'prop' | 'car'
+export type CityKind = 'ground' | 'building' | 'apartment' | 'tree' | 'prop' | 'car' | 'container' | 'crane'
 
 /** Centre lines of the road grid (the same list for x- and z-roads); one runs through 0. */
 export function roadCentres(): number[] {
@@ -58,6 +59,13 @@ const PALETTE_NEON: Record<BuildingStyle, number[]> = {
   ruko: [0x9a8ea8, 0x8a9aa8, 0xa08aa0, 0x8896b0, 0x9c90a0, 0x8a8a9c],
   apartment: [0x828aa0, 0x8a7f98, 0x7a8898, 0x908aa4, 0x7c8494, 0x887c90],
 }
+/** Harbour town: sea-bleached whites, teal and sky blue, with terracotta and coral. */
+const PALETTE_HARBOR: Record<BuildingStyle, number[]> = {
+  office: [0xf2f4f2, 0xcfe3e6, 0xdfe9ee, 0xbcd8d6, 0xe8ecf0, 0xd8e4dc],
+  ruko: [0xf6f2e8, 0x8fc6d8, 0xf2a58e, 0x9fd4c2, 0xf4d58a, 0xc8dcf0],
+  apartment: [0xf0e6d2, 0xc97d5d, 0x7fb3b0, 0xe6d6b8, 0x9ab4c8, 0xd9a88a],
+}
+
 /** Neon tube colours: cyan, magenta, violet, amber, lime. */
 export const NEON_COLORS = [0x22e6ff, 0xff2bd6, 0x9b5cff, 0xffa62e, 0x6dff7a]
 const NEON_TUBES = NEON_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2.4 }))
@@ -164,7 +172,7 @@ function facadeMaterial(style: BuildingStyle, colorIdx: number, variant: number,
     let t = textureCache.get(tkey)
     if (!t) textureCache.set(tkey, (t = facadeTextures(style, 101 + variant * 7919 + style.length * 31, theme)))
     m = new THREE.MeshStandardMaterial({
-      color: (theme === 'neon' ? PALETTE_NEON : PALETTE)[style][colorIdx],
+      color: (theme === 'neon' ? PALETTE_NEON : theme === 'pelabuhan' ? PALETTE_HARBOR : PALETTE)[style][colorIdx],
       map: t.map,
       emissive: 0xffffff,
       emissiveMap: t.glow,
@@ -395,6 +403,26 @@ function treeMesh(rand: () => number, theme: MapId = 'senja'): THREE.Mesh {
   return new THREE.Mesh(mergeGeometries([trunk, crown], true)!, [theme === 'neon' ? TRUNK_NEON : TRUNK, crowns[Math.floor(rand() * crowns.length)]])
 }
 
+/** One port block (`size` m square from x0, z0): a warehouse, or rows of container stacks on a paved yard. */
+function harborYard(scene: THREE.Scene, out: Cuttable[], extras: ReturnType<typeof newGroundExtras>, x0: number, z0: number, size: number, rand: () => number): void {
+  const cx = x0 + size / 2
+  const cz = z0 + size / 2
+  parkingPad(extras, cx, cz, size - 0.4, size - 0.4, [])
+  if (rand() < 0.4) {
+    const m = warehouseMesh(rand, size * 0.9, size * 0.72, rand() < 0.5 ? -1 : 1)
+    m.position.set(cx, 0, cz)
+    place(scene, out, m, 'building', true)
+    return
+  }
+  const rows = 4
+  for (let r = 0; r < rows; r++) {
+    if (rand() < 0.15) continue
+    const m = containerStackMesh(rand)
+    m.position.set(cx + (rand() - 0.5) * 2, 0, z0 + 2 + (r * (size - 4)) / (rows - 1))
+    place(scene, out, m, 'container', true)
+  }
+}
+
 /**
  * Build a seeded low-poly city on a road grid and add it to `scene`.
  * Returns every object; the first is the (non-cuttable) ground with roads.
@@ -421,7 +449,9 @@ export function generateCity(seed: number, scene: THREE.Scene, theme: MapId = 's
       const x0 = roads[bi] + inset
       const z0 = roads[bj] + inset
       const lot = (roads[bi + 1] - roads[bi] - 2 * inset) / 2 // 2×2 sub-lots per block
-      for (let si = 0; si < 2; si++) {
+      // Kota Pelabuhan: the row of blocks by the water is the port's yard.
+      if (theme === 'pelabuhan' && bj === 0) harborYard(scene, out, extras, x0, z0, lot * 2, rand)
+      else for (let si = 0; si < 2; si++) {
         for (let sj = 0; sj < 2; sj++) {
           const cx = x0 + lot * (si + 0.5)
           const cz = z0 + lot * (sj + 0.5)
@@ -479,6 +509,20 @@ export function generateCity(seed: number, scene: THREE.Scene, theme: MapId = 's
       if (rand() < 0.6) prop(hydrantMesh(), 'hydrant', roads[bi + 1] - kerbLine, za - 8 + rand() * 4)
       if (rand() < 0.35) prop(benchMesh(), 'bench', roads[bi + 1] - kerbLine - 0.1, za + 6, Math.PI / 2)
     }
+  }
+  if (theme === 'pelabuhan') {
+    for (const x of CRANE_X) {
+      const crane = craneMesh()
+      crane.position.set(x, 0, QUAY_Z)
+      place(scene, out, crane, 'crane', true)
+    }
+    const lx = 86
+    const lz = QUAY_Z - 34
+    scene.add(pierMesh(lx, lz))
+    const light = lighthouseMesh()
+    light.position.set(lx, 0, lz)
+    light.userData.lighthouse = true
+    place(scene, out, light, 'building', true)
   }
   const ground = groundMesh(roads, extras, theme)
   ground.userData.kind = 'ground'

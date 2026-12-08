@@ -8,7 +8,7 @@ function memory() {
 
 const ctx = (life: LifeStats, extra: Partial<BadgeContext> = {}): BadgeContext => ({
   life,
-  missionStars: { senja: { stars: 0, total: 12 }, neon: { stars: 0, total: 12 } },
+  missionStars: { senja: { stars: 0, total: 12 }, neon: { stars: 0, total: 12 }, pelabuhan: { stars: 0, total: 12 } },
   challengeTop: 0,
   ...extra,
 })
@@ -69,10 +69,11 @@ test('using all five skills in one session earns Serba Bisa', () => {
 
 test('badges can come from missions and challenges too', () => {
   const book = new BadgeBook()
-  const got = book.check(ctx(new LifeStats(), { missionStars: { senja: { stars: 12, total: 12 }, neon: { stars: 3, total: 12 } }, challengeTop: 10000 }))
+  const got = book.check(ctx(new LifeStats(), { missionStars: { senja: { stars: 12, total: 12 }, neon: { stars: 3, total: 12 }, pelabuhan: { stars: 12, total: 12 } }, challengeTop: 10000 }))
   const ids = got.map((b) => b.id)
   expect(ids).toContain('senja-done')
   expect(ids).not.toContain('neon-done')
+  expect(ids).toContain('pelabuhan-done')
   expect(ids).toContain('challenge-10k')
 })
 

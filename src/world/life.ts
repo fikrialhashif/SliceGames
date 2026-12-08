@@ -41,10 +41,10 @@ export class Birds {
   private readonly phase: number[] = []
   private time = 0
 
-  constructor(scene: THREE.Scene, seed: number, flocks = 3, perFlock = 7) {
+  constructor(scene: THREE.Scene, seed: number, flocks = 3, perFlock = 7, color: THREE.ColorRepresentation = 0x2e2a33) {
     const rand = mulberry32(seed)
     this.perFlock = perFlock
-    const mat = new THREE.MeshLambertMaterial({ color: 0x2e2a33, side: THREE.DoubleSide })
+    const mat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })
     this.mesh = new THREE.InstancedMesh(birdGeometry(), mat, flocks * perFlock)
     this.mesh.frustumCulled = false
     for (let f = 0; f < flocks; f++) {

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { QUALITY } from '../../src/settings'
 import { buildEnvironment } from '../../src/world/environment'
+import { CLOUD_MAT } from '../../src/world/sky'
 
 const cam = () => {
   const c = new THREE.PerspectiveCamera()
@@ -81,4 +82,39 @@ test('switching weather on the menu preview swaps the rain for snow', () => {
   const falling = scene.children.filter((c) => c.renderOrder === 5 && c.visible)
   expect(falling).toHaveLength(1)
   expect(falling[0]).toBeInstanceOf(THREE.Points)
+})
+
+test('Kota Pelabuhan: morning light, the sea, ships and working cranes among the movers', () => {
+  const scene = new THREE.Scene()
+  const env = buildEnvironment('pelabuhan', scene, QUALITY.high, undefined, { weather: 'clear' })
+  run(env, 0.5)
+  expect(env.atmosphere.look.golden).toBeLessThan(0.05)
+  expect(env.atmosphere.look.daylight).toBe(1)
+  expect(scene.children.some((c) => c.userData.kind === 'sea')).toBe(true)
+  const kinds = env.movers.map((m) => m.mesh.userData.kind)
+  expect(kinds.filter((k) => k === 'ship').length).toBeGreaterThanOrEqual(3)
+  expect(kinds.filter((k) => k === 'container')).toHaveLength(3)
+  const ship = env.movers.find((m) => m.mesh.userData.kind === 'ship')!
+  const x = ship.mesh.position.x
+  run(env, 2)
+  expect(ship.mesh.position.x).not.toBe(x)
+})
+
+test('when a crane falls, its load is handed over to fall freely', () => {
+  const released: unknown[] = []
+  const env = buildEnvironment('pelabuhan', new THREE.Scene(), QUALITY.high, undefined, { weather: 'clear', onRelease: (o) => released.push(o) })
+  const crane = env.objects.find((o) => o.mesh.userData.kind === 'crane')!
+  crane.dynamic = true
+  run(env, 0.5)
+  expect(released).toHaveLength(1)
+})
+
+test('harbor morning clouds are a cool white, the dusk clouds stay warm', () => {
+  const harbor = buildEnvironment('pelabuhan', new THREE.Scene(), QUALITY.high, undefined, { weather: 'clear' })
+  run(harbor, 0.5)
+  const cool = CLOUD_MAT.emissive.clone()
+  expect(cool.b).toBeGreaterThanOrEqual(cool.r)
+  const senja = buildEnvironment('senja', new THREE.Scene(), QUALITY.high, undefined, { weather: 'clear' })
+  run(senja, 0.5)
+  expect(CLOUD_MAT.emissive.r).toBeGreaterThan(CLOUD_MAT.emissive.b)
 })

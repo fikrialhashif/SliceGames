@@ -9,6 +9,7 @@ import { mulberry32 } from './city'
 import { Atmosphere, type AtmosphereHooks, type AtmosphereParts } from './atmosphere'
 import { CycleSky } from './cycleSky'
 import type { WeatherId } from './weather'
+import { CraneWork, seaMeshes, Ships } from './harbor'
 
 export const CITY_SEED = 1337
 
@@ -34,7 +35,13 @@ export function buildEnvironment(
   scene: THREE.Scene,
   quality: QualityProfile,
   onMove: (mesh: THREE.Mesh) => void = () => {},
-  opts: { weather?: WeatherId; timeFlows?: boolean; hooks?: AtmosphereHooks } = {},
+  opts: {
+    weather?: WeatherId
+    timeFlows?: boolean
+    hooks?: AtmosphereHooks
+    /** A moving thing came loose (a crane's load when its crane falls): make it fall freely. */
+    onRelease?: (o: Cuttable) => void
+  } = {},
 ): Environment {
   const updates: ((dt: number, camera: THREE.Camera, player: THREE.Vector3) => void)[] = []
   let sunDir: THREE.Vector3
@@ -61,7 +68,8 @@ export function buildEnvironment(
     parts = { map, sun, hemi, sky, nightSky: night, fog: { near: 35, far: 210 } }
     updates.push((_, camera) => night.update(camera))
   } else {
-    sunDir = sunDirection(21, -55) // golden hour: low sun ahead-right of the starting view
+    // Kota Senja: golden hour, low sun ahead-right of the starting view. Kota Pelabuhan: the same land, by the sea.
+    sunDir = sunDirection(21, -55)
     const disc = sunDisc(sunDir, 420)
     const stars = starField(mulberry32(CITY_SEED + 7))
     sky.mesh.add(disc, stars)
@@ -74,7 +82,9 @@ export function buildEnvironment(
     const clouds = new Clouds(scene, CITY_SEED)
     hemi = new THREE.HemisphereLight(0xffe4c8, 0x5d5468, 1.15)
     sun = new THREE.DirectionalLight(0xffcf96, 2.7)
-    const birds = new Birds(scene, CITY_SEED)
+    // Gulls over the harbour, dark birds over the senja city.
+    const birds = map === 'pelabuhan' ? new Birds(scene, CITY_SEED, 4, 6, 0xf2f2ee) : new Birds(scene, CITY_SEED)
+    if (map === 'pelabuhan') for (const m of seaMeshes()) scene.add(m)
     parts = { map, sun, hemi, sky, sunDisc: disc, stars, mountains, fog: { near: 50, far: 230 } }
     updates.push((dt) => {
       clouds.update(dt)
@@ -105,6 +115,16 @@ export function buildEnvironment(
     traffic = new Traffic(scene, CITY_SEED, roadCentres(), quality.traffic, onMove)
   }
   movers.push(...traffic.objects)
+  if (map === 'pelabuhan') {
+    const ships = new Ships(scene, mulberry32(CITY_SEED + 11), 4, onMove)
+    const cranes = objects.filter((o) => o.mesh.userData.kind === 'crane')
+    const work = new CraneWork(scene, cranes, mulberry32(CITY_SEED + 13), onMove, opts.onRelease)
+    movers.push(...ships.objects, ...work.objects)
+    updates.push((dt) => {
+      ships.update(dt)
+      work.update(dt)
+    })
+  }
   const p = quality.shadows ? 1 : quality.bloom ? 0.7 : 0.4
   const atmosphere = new Atmosphere(scene, { ...parts, ground: objects[0].mesh }, opts.weather ?? 'clear', p, opts.hooks, opts.timeFlows ?? true)
   sunDir = atmosphere.lightDir

@@ -97,6 +97,20 @@ export const MISSIONS: Record<MapId, MissionDef[]> = {
     peak('neon-score', 'Dapatkan 12.000 poin dalam satu permainan', 12000, 2000, scoreOf),
     peak('neon-hole4', 'Robohkan 4 gedung dengan satu Vacío Eterno', 4, 2500, holeOf),
   ],
+  pelabuhan: [
+    knock('pelabuhan-containers', 'Robohkan 6 tumpukan kontainer', 6, 600, (k) => k === 'container'),
+    knock('pelabuhan-buildings', 'Robohkan 5 gedung atau gudang', 5, 600, isBuilding),
+    peak('pelabuhan-combo12', 'Capai combo 12', 12, 900, comboOf),
+    knock('pelabuhan-ship', 'Tenggelamkan 1 kapal', 1, 1200, (k) => k === 'ship'),
+    knock('pelabuhan-crane', 'Robohkan 1 derek pelabuhan', 1, 1200, (k) => k === 'crane'),
+    knock('pelabuhan-gun-containers', 'Robohkan 4 kontainer dengan Bala Ígnea', 4, 1000, (k) => k === 'container', 'gun'),
+    cast('pelabuhan-lift', 'Angkat 4 benda dengan Alzar Lumen', 4, 700, 'lift'),
+    { ...peak('pelabuhan-ratio', 'Hancurkan 55% kota dalam satu permainan', 55, 1700, ratioOf), unit: '%' },
+    knock('pelabuhan-ships3', 'Tenggelamkan 3 kapal', 3, 2000, (k) => k === 'ship'),
+    peak('pelabuhan-cut4', 'Satu tebasan Corte Arcano mengenai 4 benda', 4, 1600, cutOf),
+    peak('pelabuhan-score', 'Dapatkan 10.000 poin dalam satu permainan', 10000, 1800, scoreOf),
+    knock('pelabuhan-cranes3', 'Robohkan ketiga derek pelabuhan', 3, 2500, (k) => k === 'crane'),
+  ],
 }
 
 export type SavedMissions = { done: string[]; progress: Record<string, number> }

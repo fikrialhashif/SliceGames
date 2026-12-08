@@ -239,3 +239,22 @@ test('setCityGlow scales the lit windows from their built brightness, and back',
   setCityGlow(1)
   expect(lit.emissiveIntensity).toBeCloseTo(base)
 })
+
+test('Kota Pelabuhan: three cranes on the quay, container yards and warehouses by the water, a lighthouse', async () => {
+  const { CRANE_X, QUAY_Z } = await import('../../src/world/harbor')
+  const objects = generateCity(1337, new THREE.Scene(), 'pelabuhan')
+  const kind = (k: string) => objects.filter((o) => o.mesh.userData.kind === k)
+  const cranes = kind('crane')
+  expect(cranes.map((c) => c.mesh.position.x).sort((a, b) => a - b)).toEqual([...CRANE_X].sort((a, b) => a - b))
+  for (const c of cranes) expect(c.mesh.position.z).toBeCloseTo(QUAY_Z)
+  const containers = kind('container')
+  expect(containers.length).toBeGreaterThan(8)
+  // The block row by the water is a yard: containers and warehouses, no tall towers.
+  const byWater = objects.filter((o) => o.mesh.position.z < -60 && o.mesh.position.z > QUAY_Z && (o.mesh.userData.kind === 'apartment' || o.mesh.userData.style === 'office'))
+  expect(byWater).toHaveLength(0)
+  expect(objects.filter((o) => o.mesh.userData.style === 'warehouse').length).toBeGreaterThan(1)
+  expect(objects.filter((o) => o.mesh.userData.lighthouse)).toHaveLength(1)
+  // Still a city behind it, and nothing in the spawn.
+  expect(kind('building').length + kind('apartment').length).toBeGreaterThan(20)
+  for (const o of objects.slice(1)) expect(Math.hypot(o.mesh.position.x, o.mesh.position.z)).toBeGreaterThan(5)
+})

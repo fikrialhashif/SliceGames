@@ -3,7 +3,7 @@ import { isWeatherId, type WeatherId } from './world/weather'
 /** Player options chosen on the title screen; saved in localStorage. */
 
 export type Quality = 'low' | 'medium' | 'high'
-export type MapId = 'senja' | 'neon'
+export type MapId = 'senja' | 'neon' | 'pelabuhan'
 
 /** Optional extras, each switchable in Opsi and the pause menu. */
 export interface Features {
@@ -82,6 +82,7 @@ export interface MapInfo {
 export const MAPS: MapInfo[] = [
   { id: 'senja', name: 'Kota Senja', blurb: 'Kota tropis yang tenang saat matahari terbenam: ruko, taman, burung dan lalu lintas santai.' },
   { id: 'neon', name: 'Kota Neon', blurb: 'Metropolis malam penuh lampu neon, mobil terbang dari segala arah dan mobil sport yang melompat sambil berputar.' },
+  { id: 'pelabuhan', name: 'Kota Pelabuhan', blurb: 'Kota pelabuhan di pagi cerah: gudang, tumpukan kontainer, derek yang sibuk, kapal berlayar dan mercusuar di dermaga.' },
 ]
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))

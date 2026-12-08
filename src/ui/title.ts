@@ -35,6 +35,7 @@ export interface TitleOptions {
 const CSS = `
 .tt-root{position:fixed;inset:0;z-index:10;color:#f4f1ff;font:16px/1.45 system-ui,'Segoe UI',sans-serif;overflow:hidden;--a:#ffb347;--b:#ff5e3a;--glow:rgba(255,150,60,.55)}
 .tt-root[data-map=neon]{--a:#3ef2ff;--b:#ff38d4;--glow:rgba(120,90,255,.6)}
+.tt-root[data-map=pelabuhan]{--a:#3fd6c8;--b:#ff7a4a;--glow:rgba(60,190,210,.55)}
 .tj-backdrop{position:fixed;inset:0;z-index:0;display:block}
 .tt-shade{position:absolute;inset:0;pointer-events:none;background:
   linear-gradient(90deg,rgba(6,6,16,.86) 0%,rgba(6,6,16,.62) 32%,rgba(6,6,16,.05) 62%,rgba(6,6,16,.35) 100%),
@@ -123,7 +124,8 @@ const CSS = `
 .tt-badge em{margin-top:3px;font:700 11px system-ui,sans-serif;font-style:normal;color:#8c86a8;font-variant-numeric:tabular-nums}
 .tt-badge.on em{color:var(--a)}
 @media (max-width:520px){.tt-badges{grid-template-columns:repeat(2,1fr)}}
-.tt-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.tt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+@media (max-width:640px){.tt-cards{grid-template-columns:1fr}}
 .tt-weather .tt-seg button{padding:10px 4px;font-size:13px}
 .tt-card{position:relative;padding:0;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:#111;color:#fff;text-align:left;cursor:pointer;overflow:hidden;transition:transform .15s,border-color .15s}
 .tt-card:hover{transform:translateY(-3px)}
@@ -137,6 +139,11 @@ const CSS = `
   linear-gradient(90deg,transparent 0 6%,#ff38d4 6% 6.8%,transparent 6.8% 30%,#3ef2ff 30% 30.8%,transparent 30.8% 62%,#9b5cff 62% 62.8%,transparent 62.8% 84%,#3ef2ff 84% 84.8%,transparent 84.8%),
   linear-gradient(180deg,#161228,#0b0a1a);clip-path:polygon(0 40%,10% 40%,10% 10%,22% 10%,22% 55%,28% 55%,28% 0,40% 0,40% 35%,50% 35%,50% 20%,58% 20%,58% 50%,66% 50%,66% 5%,80% 5%,80% 45%,90% 45%,90% 25%,100% 25%,100% 100%,0 100%);filter:drop-shadow(0 0 6px #ff38d4)}
 .tt-card .art.neon::before{content:'';position:absolute;left:14%;top:18%;width:28px;height:8px;border-radius:4px;background:#3ef2ff;box-shadow:0 0 12px #3ef2ff,70px 14px 0 -1px #ff38d4,70px 14px 12px #ff38d4,130px -4px 0 -1px #fff,130px -4px 10px #9b5cff}
+.tt-card .art.pelabuhan{background:linear-gradient(180deg,#7fc4f0 0%,#cfe9f6 52%,#2f7fa6 53%,#1f5f84 72%,#5a5f66 73%,#3e434a 100%)}
+.tt-card .art.pelabuhan::after{content:'';position:absolute;left:6%;right:6%;bottom:27%;height:16%;background:
+  linear-gradient(90deg,#d8553a 0 16%,transparent 16% 18%,#2f86c4 18% 34%,transparent 34% 36%,#e8b13a 36% 52%,transparent 52% 54%,#3aa86a 54% 70%,transparent 70% 72%,#d8553a 72% 88%,transparent 88% 90%,#2f86c4 90% 100%);
+  clip-path:polygon(0 40%,34% 40%,34% 0,72% 0,72% 50%,100% 50%,100% 100%,0 100%)}
+.tt-card .art.pelabuhan::before{content:'';position:absolute;left:44%;top:8%;width:46%;height:52%;background:linear-gradient(#ff7a4a,#ff7a4a) 18% 0/7% 100% no-repeat,linear-gradient(#ff7a4a,#ff7a4a) 0 6%/100% 9% no-repeat,linear-gradient(#2a2f36,#2a2f36) 78% 15%/2% 45% no-repeat,linear-gradient(#e8b13a,#e8b13a) 73% 60%/14% 12% no-repeat}
 .tt-card .stars{position:absolute;left:8px;top:8px;z-index:1;padding:3px 9px;border-radius:999px;background:rgba(8,6,18,.72);border:1px solid rgba(255,255,255,.18);font:800 12px system-ui,sans-serif;letter-spacing:.04em;color:#ffd36a}
 .tt-card .info{padding:10px 12px 12px}
 .tt-card b{display:block;font-size:16px;letter-spacing:.04em}
@@ -422,7 +429,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     p.querySelector<HTMLButtonElement>('.tt-dur')?.focus()
   }
 
-  const weatherNote = (id: WeatherId) => `${WEATHERS.find((w) => w.id === id)!.note} Waktu berjalan pelan dari sore ke malam (Kota Senja) atau dari malam ke pagi (Kota Neon).`
+  const weatherNote = (id: WeatherId) => `${WEATHERS.find((w) => w.id === id)!.note} Waktu berjalan pelan: sore ke malam (Kota Senja), malam ke pagi (Kota Neon), pagi ke siang (Kota Pelabuhan).`
   const renderMaps = (p: HTMLElement) => {
     p.innerHTML = `<h2>Pilih <span>Map</span></h2><p class="tt-lead">Kota di belakang menu langsung berganti sebagai pratinjau.</p>
       <div class="tt-cards">${MAPS.map(

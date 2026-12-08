@@ -18,6 +18,7 @@ const MESSAGES: Record<WebcamError, string> = {
 const CSS = `
 .tj-hud{--a:#ffb347;--b:#ff5e3a;--ink:#f4f1ff;--mute:#9a94b8;--bad:#ff4d5e;--panel:rgba(12,10,26,.72);--line:rgba(255,255,255,.14);color:var(--ink);font:15px/1.4 system-ui,'Segoe UI',sans-serif}
 .tj-hud[data-map=neon]{--a:#3ef2ff;--b:#ff38d4}
+.tj-hud[data-map=pelabuhan]{--a:#3fd6c8;--b:#ff7a4a}
 .tj-panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 30% 20%,rgba(60,30,90,.55),transparent 60%),rgba(8,7,18,.92);color:var(--ink);font:16px/1.5 system-ui,sans-serif;z-index:10}
 .tj-card{max-width:460px;padding:28px 32px;text-align:center}
 .tj-card h1{margin:0 0 12px;font-size:40px;letter-spacing:.02em}
@@ -278,10 +279,12 @@ export function showError(reason: WebcamError, onRetry: () => void): void {
   showPanel(`<p>${MESSAGES[reason]}</p>`, { label: 'Coba lagi', onClick: onRetry })
 }
 
-/** Colour the HUD for the map being played (Senja warm, Neon cyan/magenta). */
+const ACCENT: Record<MapId, string> = { senja: '#ffb347', neon: '#3ef2ff', pelabuhan: '#3fd6c8' }
+
+/** Colour the HUD for the map being played (Senja warm, Neon cyan/magenta, Pelabuhan sea teal). */
 export function setTheme(map: MapId): void {
   ensureRoot().dataset.map = map
-  accent = map === 'neon' ? '#3ef2ff' : '#ffb347'
+  accent = ACCENT[map]
 }
 
 let consoleBox: HTMLDivElement | null = null

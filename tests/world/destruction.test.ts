@@ -25,7 +25,7 @@ test('standing volume counts what still stands: not falling pieces, cars, the gr
   expect(standingVolume(objs)).toBeCloseTo(41, 5)
   const falling = { ...box(2, 2, 2, 'building', 9), dynamic: true }
   const faded = { ...box(2, 2, 2, 'building', 12), cuttable: false }
-  expect(standingVolume([...objs, falling, faded, box(4, 2, 2, 'car', 20), box(100, 1, 100, 'ground')])).toBeCloseTo(41, 5)
+  expect(standingVolume([...objs, falling, faded, box(4, 2, 2, 'car', 20), box(40, 10, 10, 'ship', 50), box(100, 1, 100, 'ground')])).toBeCloseTo(41, 5)
 })
 
 test('the destruction meter rises as the city falls and announces each milestone once', () => {
