@@ -1,4 +1,17 @@
 import * as THREE from 'three'
+import type { QualityLevel } from '../render/autoQuality'
+
+/** Share of particles spawned at a graphics level: fewer when the graphics have been lowered. */
+export function effectDensity(l: QualityLevel): number {
+  if (l.pixelRatio <= 1 && !l.bloom) return 0.4
+  if (!l.bloom) return 0.6
+  return 1
+}
+
+/** `n` thinned by `density`, never to nothing. */
+function thin(n: number, density: number): number {
+  return n > 0 ? Math.max(1, Math.round(n * density)) : 0
+}
 
 const GRAVITY = 9.81
 const LIFE_MIN = 1.0
@@ -10,6 +23,8 @@ type Particle = { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin
 
 /** Small flat-shaded shards thrown from a cut, one InstancedMesh, no physics engine. */
 export class Debris {
+  /** 0..1: share of the asked-for pieces actually spawned (graphics level). */
+  density = 1
   private readonly mesh: THREE.InstancedMesh
   private readonly max: number
   private parts: Particle[] = []
@@ -28,6 +43,7 @@ export class Debris {
   }
 
   spawn(at: THREE.Vector3, color: THREE.Color, n: number): void {
+    n = thin(n, this.density)
     for (let i = 0; i < n; i++) {
       if (this.parts.length >= this.max) this.parts.shift()
       const dir = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 1.2, Math.random() * 2 - 1).normalize()
@@ -90,14 +106,15 @@ export class Debris {
 type Puff = { pos: THREE.Vector3; vel: THREE.Vector3; from: number; to: number; age: number; life: number }
 
 const DUST_COLOR = 0xc9bba4
-const DUST_LIFE_MIN = 1.4
-const DUST_LIFE_MAX = 2.2
+const DUST_LIFE_MIN = 2.6
+const DUST_LIFE_MAX = 3.6
 
 /**
  * Soft low-poly dust clouds (cut line, pieces hitting the ground): puffs
  * swell, drift up and outward, then shrink away. One translucent InstancedMesh.
  */
 export class Dust {
+  density = 1
   private readonly mesh: THREE.InstancedMesh
   private readonly max: number
   private puffs: Puff[] = []
@@ -105,9 +122,9 @@ export class Dust {
   private readonly q = new THREE.Quaternion()
   private readonly s = new THREE.Vector3()
 
-  constructor(scene: THREE.Scene, max = 160) {
+  constructor(scene: THREE.Scene, max = 220) {
     this.max = max
-    const mat = new THREE.MeshStandardMaterial({ color: DUST_COLOR, flatShading: true, transparent: true, opacity: 0.55, depthWrite: false })
+    const mat = new THREE.MeshStandardMaterial({ color: DUST_COLOR, flatShading: true, transparent: true, opacity: 0.62, depthWrite: false })
     this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat, max)
     this.mesh.count = 0
     this.mesh.frustumCulled = false
@@ -118,6 +135,7 @@ export class Dust {
   /** `n` puffs around `at`; `radius` (m) sets how big the cloud gets. */
   spawn(at: THREE.Vector3, n: number, radius: number): void {
     const r = Math.max(0.3, radius)
+    n = thin(n, this.density)
     for (let i = 0; i < n; i++) {
       if (this.puffs.length >= this.max) this.puffs.shift()
       const a = Math.random() * Math.PI * 2
@@ -138,7 +156,8 @@ export class Dust {
     for (const p of this.puffs) {
       p.age += dt
       p.pos.addScaledVector(p.vel, dt)
-      p.vel.multiplyScalar(Math.exp(-2 * dt))
+      // Slows quickly, then hangs in the air and settles.
+      p.vel.multiplyScalar(Math.exp(-2.4 * dt))
     }
     this.puffs = this.puffs.filter((p) => p.age < p.life)
     this.sync()
@@ -220,5 +239,122 @@ export class Shake {
       return this.v.set(0, 0, 0)
     }
     return this.v.set(Math.random() * 2 - 1, Math.random() * 2 - 1, 0).normalize().multiplyScalar(this.strength * (0.5 + 0.5 * Math.random()))
+  }
+}
+
+const GLASSY = new Set(['building', 'apartment'])
+
+/** Whether breaking a thing of `kind` sheds window glass. */
+export function isGlassy(kind: string): boolean {
+  return GLASSY.has(kind)
+}
+
+const GLASS_LIFE_MIN = 2.2
+const GLASS_LIFE_MAX = 3.4
+const GLASS_TINT = new THREE.Color(0xbfe4ff)
+
+type Shard = { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; size: number; age: number; life: number; phase: number; rest: boolean }
+
+/**
+ * Window glass from a broken building: thin shiny flakes that burst out,
+ * tumble and glint as they catch the light, then lie on the ground and fade.
+ * One InstancedMesh; brightness per flake through its instance colour.
+ */
+export class GlassShards {
+  density = 1
+  private readonly mesh: THREE.InstancedMesh
+  private readonly max: number
+  private shards: Shard[] = []
+  private readonly m = new THREE.Matrix4()
+  private readonly q = new THREE.Quaternion()
+  private readonly s = new THREE.Vector3()
+  private readonly c = new THREE.Color()
+
+  constructor(scene: THREE.Scene, max = 240) {
+    this.max = max
+    // Unlit: each flake's brightness is its glint (instance colour), so it sparkles whatever the light.
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, max)
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3)
+    this.mesh.count = 0
+    this.mesh.frustumCulled = false
+    scene.add(this.mesh)
+  }
+
+  /** `n` flakes from `at`, flung about `spread` m/s outward. */
+  spawn(at: THREE.Vector3, n: number, spread: number): void {
+    n = thin(n, this.density)
+    for (let i = 0; i < n; i++) {
+      if (this.shards.length >= this.max) this.shards.shift()
+      const dir = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 0.9 - 0.1, Math.random() * 2 - 1).normalize()
+      this.shards.push({
+        pos: at.clone().addScaledVector(dir, Math.random() * 1.5),
+        vel: dir.multiplyScalar(spread * (0.5 + Math.random())),
+        rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+        spin: new THREE.Vector3(Math.random() * 16 - 8, Math.random() * 16 - 8, Math.random() * 16 - 8),
+        size: 0.25 + Math.random() * 0.4,
+        age: 0,
+        life: GLASS_LIFE_MIN + Math.random() * (GLASS_LIFE_MAX - GLASS_LIFE_MIN),
+        phase: Math.random() * Math.PI * 2,
+        rest: false,
+      })
+    }
+    this.sync()
+  }
+
+  update(dt: number): void {
+    for (const p of this.shards) {
+      p.age += dt
+      if (p.rest) continue
+      p.vel.y -= GRAVITY * dt
+      // Flat flakes flutter: air drag slows them more than heavy debris.
+      p.vel.multiplyScalar(Math.exp(-0.6 * dt))
+      p.pos.addScaledVector(p.vel, dt)
+      if (p.pos.y <= 0.02) {
+        // Lands flat and stays.
+        p.pos.y = 0.02
+        p.rest = true
+        p.rot.set(-Math.PI / 2, 0, p.rot.z)
+        continue
+      }
+      p.rot.x += p.spin.x * dt
+      p.rot.y += p.spin.y * dt
+      p.rot.z += p.spin.z * dt
+    }
+    this.shards = this.shards.filter((p) => p.age < p.life)
+    this.sync()
+  }
+
+  count(): number {
+    return this.shards.length
+  }
+
+  heights(): number[] {
+    return this.shards.map((p) => p.pos.y)
+  }
+
+  /** Current brightness of each flake (for tests). */
+  brightness(): number[] {
+    return this.shards.map((p) => this.glint(p))
+  }
+
+  /** Bright when a tumbling flake turns its face to the light, dull on the ground. */
+  private glint(p: Shard): number {
+    if (p.rest) return 0.6
+    const turn = Math.abs(Math.sin(p.rot.x + p.phase) * Math.cos(p.rot.y))
+    return 0.55 + 1.6 * turn ** 4
+  }
+
+  private sync(): void {
+    this.shards.forEach((p, i) => {
+      const fade = Math.min(1, (p.life - p.age) / 0.5)
+      this.s.set(p.size * fade, p.size * 0.7 * fade, 1)
+      this.m.compose(p.pos, this.q.setFromEuler(p.rot), this.s)
+      this.mesh.setMatrixAt(i, this.m)
+      this.mesh.setColorAt(i, this.c.copy(GLASS_TINT).multiplyScalar(this.glint(p)))
+    })
+    this.mesh.count = this.shards.length
+    this.mesh.instanceMatrix.needsUpdate = true
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
   }
 }

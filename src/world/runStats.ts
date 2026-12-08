@@ -31,7 +31,7 @@ export class RunStats {
   hit(kind: string | null, combo: number): void {
     if (kind === null) {
       /* already counted when it fell */
-    } else if (kind === 'building') this.knocked.building++
+    } else if (kind === 'building' || kind === 'apartment') this.knocked.building++
     else if (kind === 'tree') this.knocked.tree++
     else this.knocked.other++
     this.bestCombo = Math.max(this.bestCombo, combo)

@@ -53,3 +53,9 @@ test('offerings are counted apart from the five spells', () => {
   expect(s.offerings).toBe(2)
   expect(s.casts).toEqual({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0 })
 })
+
+test('apartments count as buildings', () => {
+  const s = new RunStats()
+  s.hit('apartment', 1)
+  expect(s.knocked.building).toBe(1)
+})

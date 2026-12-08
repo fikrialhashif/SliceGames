@@ -29,7 +29,8 @@ import { camStatus } from './ui/camStatus'
 import * as overlay from './ui/overlay'
 import { QUALITY, type Settings } from './settings'
 import { buildEnvironment } from './world/environment'
-import { Debris, Dust, ImpactWatcher, Shake } from './world/effects'
+import { Debris, Dust, effectDensity, GlassShards, ImpactWatcher, isGlassy, Shake } from './world/effects'
+import { AlarmSlots, alarmVolume } from './audio/carAlarm'
 import { Highlighter } from './world/highlight'
 import { EnergyBolts } from './combat/bolts'
 import { GunFx } from './combat/gunFx'
@@ -123,6 +124,7 @@ export async function startGame(
       post.bloom = l.bloom
       shadows.enabled = l.shadows
     }
+    setDensity(effectDensity(l))
     if (down && !autoNoticeShown) {
       autoNoticeShown = true
       overlay.showBanner('Grafis diturunkan otomatis agar tetap lancar', undefined, 3000)
@@ -201,6 +203,26 @@ export async function startGame(
   const highlighter = new Highlighter()
   const debris = new Debris(scene)
   const dust = new Dust(scene)
+  const glass = new GlassShards(scene)
+  const alarms = new AlarmSlots()
+  /** Fewer particles at lower graphics levels. */
+  const setDensity = (k: number) => {
+    debris.density = dust.density = glass.density = k
+  }
+  setDensity(effectDensity(autoQ.level))
+  /** Extra detail when something breaks: window glass from buildings, an alarm from cars. */
+  const wrecked = (kind: string, point: THREE.Vector3, size: number, t: number) => {
+    if (isGlassy(kind)) {
+      const at = point.clone()
+      at.y = Math.max(at.y, 2) + Math.min(14, size * 0.25)
+      glass.spawn(at, Math.min(28, 6 + Math.round(size / 2)), 4 + Math.min(8, size / 5))
+    } else if (kind === 'car') {
+      // A car is known by where it is (4 m cells): the same wreck does not restart its alarm.
+      const id = `${Math.round(point.x / 4)},${Math.round(point.z / 4)}`
+      const vol = alarmVolume(point.distanceTo(camera.position))
+      if (vol > 0 && alarms.start(id, t)) sound?.carAlarm(vol)
+    }
+  }
   const runes = new RuneBursts(scene, makeRuneTextures())
   // Black hole (skill 3): open palm for HOLE_CHARGE_S summons it, a fist blows it up.
   const caster = new HoleCaster()
@@ -575,6 +597,7 @@ export async function startGame(
       if (r && r.effect !== 'ground') {
         uses.gun++
         scored(r.size, performance.now() / 1000, r.kind)
+        wrecked(r.kind, r.point, r.size, performance.now() / 1000)
         debris.spawn(r.point, r.color, big ? 24 : 10)
         if (r.kind === 'tree') leaves.spawn(r.point, big ? 30 : 8, 1.4)
         obstacles = obstacleBoxes(world.objects)
@@ -601,6 +624,7 @@ export async function startGame(
     if (tallest) bigFall(tallest.point, tallest.size, t)
     for (const h of shoved) {
       scored(h.size, t, h.kind)
+      wrecked(h.kind, h.point, h.size, t)
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
     }
     shake.kick(0.6 + 0.8 * strength)
@@ -640,6 +664,7 @@ export async function startGame(
     if (hits.length === 0) return
     for (const h of hits) {
       scored(h.size * 2, t, h.kind)
+      wrecked(h.kind, h.point, h.size, t)
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
     }
     const biggest = hits.reduce((a, h) => (h.size > a.size ? h : a))
@@ -765,6 +790,7 @@ export async function startGame(
           overlay.pulseCam(0.6)
           if (got.torn) {
             scored(got.size, t, String(hit.target.mesh.userData.kind ?? 'piece'))
+            wrecked(String(hit.target.mesh.userData.kind ?? 'piece'), hit.point, got.size, t)
             dust.spawn(hit.point.clone().setY(0), 6, Math.min(5, 1 + got.size * 0.15))
             shake.kick(Math.min(0.6, got.size / 40))
             obstacles = obstacleBoxes(world.objects)
@@ -804,6 +830,7 @@ export async function startGame(
           dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
           if (c.kind === 'tree') leaves.spawn(c.point, 30, 1.6)
           scored(c.size, t, c.kind)
+          wrecked(c.kind, c.point, c.size, t)
           if (c.size > biggest) {
             biggestAt.copy(c.point)
             biggestNormal.copy(c.normal)
@@ -898,6 +925,7 @@ export async function startGame(
       // Ofrenda al Vacío: a heavier hole also tears loose what stands around it.
       for (const h of blast.torn) {
         scored(h.size, t, h.kind)
+        wrecked(h.kind, h.point, h.size, t)
         dust.spawn(h.point, Math.min(12, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
       }
       const biggestTorn = blast.torn.reduce((a, h) => (h.size > (a?.size ?? 0) ? h : a), null as (typeof blast.torn)[number] | null)
@@ -932,6 +960,7 @@ export async function startGame(
     }
     for (const up of holeEvents.uprooted) {
       scored(up.size, t, up.kind)
+      wrecked(up.kind, up.point, up.size, t)
       dust.spawn(up.point, Math.min(12, 3 + Math.round(up.size / 3)), Math.min(6, 1 + up.size * 0.2))
       shake.kick(Math.min(0.6, up.size / 40))
       if (t - lastTearSound > 0.1) {
@@ -1012,6 +1041,7 @@ export async function startGame(
     }
     debris.update(wdt)
     dust.update(wdt)
+    glass.update(wdt)
     runes.update(dt, camera)
     holeFx.update(dt, camera)
     bolts.update(wdt)

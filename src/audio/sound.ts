@@ -3,6 +3,7 @@
 // piece hits the ground.
 
 import { SWIPE_MIN_SPEED } from '../config'
+import { ALARM_S, alarmLevel, alarmPitch } from './carAlarm'
 
 type LayerBase = { freqFrom: number; freqTo: number; gain: number; delay: number; attack: number; decay: number }
 /** Filtered noise; the filter sweeps freqFrom → freqTo over attack + decay. */
@@ -431,6 +432,38 @@ export class SlashSound {
   /** Bullet impact; `delay` (s) lets it land when the bolt arrives. */
   impact(big: boolean, delay = 0): void {
     this.play(gunImpactLayers(big, Math.random()), delay)
+  }
+
+  /** A car alarm for ALARM_S seconds at loudness `volume` (0..1, from its distance). */
+  carAlarm(volume: number): void {
+    if (volume <= 0) return
+    const ctx = this.ctx
+    const t0 = ctx.currentTime + 0.01
+    const a = ctx.createOscillator()
+    a.type = 'square'
+    const b = ctx.createOscillator()
+    b.type = 'sawtooth'
+    b.detune.value = 9
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.value = 1700
+    bp.Q.value = 0.9
+    const g = ctx.createGain()
+    g.gain.value = 0
+    const step = 0.02
+    for (let t = 0; t <= ALARM_S; t += step) {
+      const f = alarmPitch(t)
+      a.frequency.setValueAtTime(f, t0 + t)
+      b.frequency.setValueAtTime(f, t0 + t)
+      g.gain.setValueAtTime(alarmLevel(t) * 0.11 * volume, t0 + t)
+    }
+    a.connect(bp)
+    b.connect(bp)
+    bp.connect(g).connect(this.out)
+    for (const o of [a, b]) {
+      o.start(t0)
+      o.stop(t0 + ALARM_S + 0.05)
+    }
   }
 
   runeBoom(size: number): void {
