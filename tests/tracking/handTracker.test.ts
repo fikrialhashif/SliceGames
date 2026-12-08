@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { SWAP_HANDEDNESS } from '../../src/config'
+import { fromFourThree, toFourThree } from '../../src/tracking/frame'
 import { distinctHands, nextTimestamp, normalizeHandedness, pickHand, trackerOptions } from '../../src/tracking/handTracker'
 
 test('timestamp never goes backwards', () => {
@@ -54,4 +55,19 @@ test('two detections of the same hand count once; two separate hands stay two', 
   const other = { landmarks: at(0.7), handedness: 'Left' as const }
   expect(distinctHands([a, sameAgain])).toEqual([a])
   expect(distinctHands([a, other])).toEqual([a, other])
+})
+
+test('landmarks from a 16:9 webcam are mapped into the 4:3 frame the gestures were tuned for', () => {
+  // Same width; the 16:9 image is the middle band of a 4:3 one, so y squeezes by (4/3)/(16/9) = 0.75 about the centre.
+  const lm = [{ x: 0.2, y: 0, z: -0.1 }, { x: 0.8, y: 1, z: 0.05 }, { x: 0.5, y: 0.5, z: 0 }]
+  const out = toFourThree(lm, 16 / 9)
+  expect(out[0]).toEqual({ x: 0.2, y: 0.125, z: -0.1 })
+  expect(out[1].y).toBeCloseTo(0.875)
+  expect(out[2].y).toBeCloseTo(0.5)
+  // Shape-true: a square in the 16:9 picture (0.1 widths across, 0.1·16/9 heights down) is a square in the 4:3 frame (4 by 3 units).
+  const sq = toFourThree([{ x: 0.4, y: 0.4, z: 0 }, { x: 0.5, y: 0.4 + 0.1 * (16 / 9), z: 0 }], 16 / 9)
+  expect((sq[1].x - sq[0].x) * 4).toBeCloseTo((sq[1].y - sq[0].y) * 3)
+  // A 4:3 webcam is left alone, and the preview can map points back.
+  expect(toFourThree(lm, 4 / 3)).toEqual(lm)
+  expect(fromFourThree(out[1].y, 16 / 9)).toBeCloseTo(1)
 })

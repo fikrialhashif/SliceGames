@@ -1,5 +1,7 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import { HAND_MIN_CONFIDENCE, SWAP_HANDEDNESS } from '../config'
+import { videoAspect } from '../camera/webcam'
+import { toFourThree } from './frame'
 import type { Landmark } from '../types'
 import { acceptsHand, type PlayHand } from './playHand'
 
@@ -88,7 +90,7 @@ export class HandTracker {
     for (let i = 0; i < r.landmarks.length; i++) {
       const label = r.handedness[i]?.[0]?.categoryName
       if (label !== 'Left' && label !== 'Right') continue
-      hands.push({ landmarks: r.landmarks[i].map(({ x, y, z }) => ({ x, y, z })), handedness: normalizeHandedness(label, SWAP_HANDEDNESS) })
+      hands.push({ landmarks: toFourThree(r.landmarks[i], videoAspect(video.videoWidth, video.videoHeight)), handedness: normalizeHandedness(label, SWAP_HANDEDNESS) })
     }
     this.all = distinctHands(hands)
     this.last = pickHand(this.all, this.play)

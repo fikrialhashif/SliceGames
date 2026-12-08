@@ -1,4 +1,5 @@
-import type { WebcamError } from '../camera/webcam'
+import { videoAspect, type WebcamError } from '../camera/webcam'
+import { fromFourThree } from '../tracking/frame'
 import { acceptsHand, handWord, type PlayHand } from '../tracking/playHand'
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../tracking/calibration'
 import { GUN_THUMB_OUT } from '../config'
@@ -42,15 +43,15 @@ const CSS = `
 .tj-skill-n{font:inherit;white-space:nowrap}
 @media (max-width:980px){.tj-skill:not(.on) .tj-skill-n{display:none}.tj-skill:not(.on){padding-right:8px}}
 
-.tj-cam{position:relative;width:320px;height:240px;cursor:pointer;--ring:var(--a);--ring2:var(--b);--spin:3.2s;transition:width .3s cubic-bezier(.2,.9,.3,1.1),height .3s cubic-bezier(.2,.9,.3,1.1)}
-.tj-cam.small{width:192px;height:144px}
-.tj-cam-edge{position:absolute;inset:0;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.1);box-shadow:0 14px 40px -12px rgba(0,0,0,.7)}
-.tj-cam-edge::before{content:'';position:absolute;left:50%;top:50%;width:160%;aspect-ratio:1;margin:-80% 0 0 -80%;background:conic-gradient(from 0deg,transparent 0 50%,var(--ring) 72%,var(--ring2) 88%,transparent 100%);animation:tj-spin var(--spin) linear infinite;opacity:.55;transition:opacity .3s}
+.tj-cam{position:relative;width:320px;aspect-ratio:var(--ar,4/3);cursor:pointer;--ring:var(--a);--ring2:var(--b);--spin:6s;transition:width .3s cubic-bezier(.2,.9,.3,1.1)}
+.tj-cam.small{width:192px}
+.tj-cam-glow{position:absolute;inset:-6px;border-radius:22px;background:conic-gradient(from var(--ang,0deg),var(--ring),var(--ring2),var(--ring),var(--ring2),var(--ring));filter:blur(14px);opacity:.55;animation:tj-hue var(--spin) ease-in-out infinite alternate;transition:opacity .3s;pointer-events:none}
+.tj-cam-edge{position:absolute;inset:0;border-radius:16px;overflow:hidden;background:#07060f;box-shadow:0 14px 40px -12px rgba(0,0,0,.7)}
+.tj-cam-edge::before{content:'';position:absolute;left:50%;top:50%;width:160%;aspect-ratio:1;margin:-80% 0 0 -80%;background:conic-gradient(from 0deg,var(--ring),var(--ring2) 25%,#fff 32%,var(--ring2) 40%,var(--ring) 50%,var(--ring2) 75%,#fff 82%,var(--ring2) 90%,var(--ring));animation:tj-spin var(--spin) linear infinite}
 .tj-cam-view{position:absolute;inset:3px;border-radius:13px;overflow:hidden;background:#07060f}
 .tj-cam-view video,.tj-cam-view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .tj-cam-view canvas{pointer-events:none}
-.tj-cam-view::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,6,15,.55),transparent 28%,transparent 75%,rgba(7,6,15,.5)),repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 1px,transparent 1px 3px)}
-.tj-cam-scan{position:absolute;left:3px;right:3px;top:3px;height:36%;border-radius:13px 13px 0 0;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(255,255,255,.12) 85%,rgba(255,255,255,.35));opacity:0;animation:tj-scan 2.2s ease-in-out infinite}
+.tj-cam-view::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),inset 0 0 18px -6px var(--ring)}
 .tj-cam i{position:absolute;width:22px;height:22px;border:3px solid var(--ring);pointer-events:none;transition:transform .35s cubic-bezier(.2,1.4,.4,1),border-color .3s,opacity .3s;filter:drop-shadow(0 0 6px var(--ring))}
 .tj-cam i:nth-of-type(1){left:-7px;top:-7px;border-width:3px 0 0 3px;border-radius:8px 0 0 0;transform:translate(-6px,-6px)}
 .tj-cam i:nth-of-type(2){right:-7px;top:-7px;border-width:3px 3px 0 0;border-radius:0 8px 0 0;transform:translate(6px,-6px)}
@@ -66,21 +67,21 @@ const CSS = `
 .tj-cam-burst{position:absolute;inset:0;border-radius:16px;border:3px solid var(--ring);pointer-events:none;opacity:0}
 
 .tj-cam[data-mode=search]{--ring:#b9b4d6;--ring2:#6d6890;--spin:5s}
-.tj-cam[data-mode=search] .tj-cam-scan{opacity:1}
+.tj-cam[data-mode=search] .tj-cam-glow{opacity:.3}
 .tj-cam[data-mode=search] i{opacity:.55;animation:tj-breathe 1.8s ease-in-out infinite}
 .tj-cam[data-mode=search] .tj-cam-tag b{animation:tj-blink 1s steps(2) infinite}
 .tj-cam[data-mode=wrong]{--ring:var(--bad);--ring2:#ff9a5e;--spin:1.6s}
 .tj-cam[data-mode=wrong] .tj-cam-tag{border-color:var(--bad)}
-.tj-cam[data-mode=wrong] .tj-cam-edge::before{opacity:.9}
+.tj-cam[data-mode=wrong] .tj-cam-glow{opacity:.85}
 .tj-cam[data-mode=locked] i,.tj-cam[data-mode=ready] i,.tj-cam[data-mode=calib] i{transform:none}
-.tj-cam[data-mode=ready]{--spin:1.1s}
-.tj-cam[data-mode=ready] .tj-cam-edge::before{opacity:1;background:conic-gradient(from 0deg,var(--ring) 0 8%,transparent 22% 42%,var(--ring2) 50% 58%,transparent 72% 92%,var(--ring) 100%)}
+.tj-cam[data-mode=ready]{--spin:2.4s}
+.tj-cam[data-mode=ready] .tj-cam-glow{opacity:.95}
 .tj-cam[data-mode=ready] .tj-cam-edge{box-shadow:0 0 26px -4px var(--ring),0 14px 40px -12px rgba(0,0,0,.7)}
 .tj-cam[data-mode=ready] .tj-cam-tag{border-color:var(--ring)}
-.tj-cam[data-mode=calib] .tj-cam-edge::before{opacity:.9}
+.tj-cam[data-mode=calib] .tj-cam-glow{opacity:.75}
 
 @keyframes tj-spin{to{transform:rotate(360deg)}}
-@keyframes tj-scan{0%{transform:translateY(-100%)}100%{transform:translateY(190%)}}
+@keyframes tj-hue{to{filter:blur(14px) hue-rotate(40deg)}}
 @keyframes tj-breathe{50%{opacity:.15}}
 @keyframes tj-blink{50%{opacity:.2}}
 @keyframes tj-rise{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
@@ -206,8 +207,8 @@ const CSS = `
 .tj-count.go{font-size:110px}
 @keyframes tj-count-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
 @media (prefers-reduced-motion:reduce){.tj-timer.warn{animation:none}.tj-count{animation:none}}
-@media (max-width:760px){.tj-cam{width:200px;height:150px}.tj-cam.small{width:136px;height:102px}.tj-help{display:none}.tj-debug{bottom:240px}}
-@media (prefers-reduced-motion:reduce){.tj-cam-edge::before,.tj-cam-scan,.tj-cam i,.tj-cam-tag b,.tj-card p:first-child::before{animation:none!important}}
+@media (max-width:760px){.tj-cam{width:200px}.tj-cam.small{width:136px}.tj-help{display:none}.tj-debug{bottom:240px}}
+@media (prefers-reduced-motion:reduce){.tj-cam-edge::before,.tj-cam-glow,.tj-cam i,.tj-cam-tag b,.tj-card p:first-child::before{animation:none!important}}
 `
 
 // Back of a right hand pinching: thumb and index tips joined, the other three fingers up.
@@ -290,6 +291,8 @@ export function setTheme(map: MapId): void {
 let consoleBox: HTMLDivElement | null = null
 let cam: HTMLDivElement | null = null
 let camView: HTMLDivElement | null = null
+/** Width / height of the webcam picture shown in the frame. */
+let camAspect = 4 / 3
 let camTag: HTMLSpanElement | null = null
 let camBurst: HTMLDivElement | null = null
 let camMode: CamMode | null = null
@@ -307,7 +310,7 @@ function ensureConsole(): HTMLDivElement {
 const SHRINK = '<svg viewBox="0 0 12 12"><path d="M1 4h3V1M11 8H8v3M4 4 1 1M8 8l3 3"/></svg>'
 const GROW = '<svg viewBox="0 0 12 12"><path d="M1 4V1h3M11 8v3H8M1 1l3 3M11 11 8 8"/></svg>'
 
-/** Camera frame: animated edge, corner brackets that lock onto the hand, a status tag. Click to resize. */
+/** Camera frame: neon glow edge, corner brackets that lock onto the hand, a status tag. Click to resize. */
 function ensureCam(): HTMLDivElement {
   if (!cam) {
     cam = document.createElement('div')
@@ -315,7 +318,7 @@ function ensureCam(): HTMLDivElement {
     cam.tabIndex = 0
     cam.setAttribute('role', 'button')
     cam.setAttribute('aria-label', 'Kamera. Klik untuk mengubah ukuran')
-    cam.innerHTML = `<div class="tj-cam-edge"></div><div class="tj-cam-view"></div><div class="tj-cam-scan"></div>
+    cam.innerHTML = `<div class="tj-cam-glow"></div><div class="tj-cam-edge"></div><div class="tj-cam-view"></div>
 <div class="tj-cam-burst"></div><i></i><i></i><i></i><i></i>
 <div class="tj-cam-tag" aria-live="polite"><b></b><span></span></div><div class="tj-cam-size">${SHRINK}</div>`
     camView = cam.querySelector('.tj-cam-view')
@@ -364,7 +367,9 @@ export function pulseCam(strength = 1): void {
 /** Mirrored camera preview inside the frame, bottom-left. */
 export function attachPreview(video: HTMLVideoElement): void {
   video.className = ''
-  ensureCam()
+  const c = ensureCam()
+  camAspect = videoAspect(video.videoWidth, video.videoHeight)
+  c.style.setProperty('--ar', String(camAspect))
   camView!.prepend(video)
 }
 
@@ -408,8 +413,9 @@ function fingerState(r: number): 'lurus' | 'tekuk' | '?' {
 export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Right' } | null, signActive: boolean, play: PlayHand = 'right'): void {
   if (!skeleton) {
     skeleton = document.createElement('canvas')
+    // Same shape as the video, at twice the CSS size of the big frame: crisp lines on HiDPI screens.
     skeleton.width = 640
-    skeleton.height = 480
+    skeleton.height = Math.round(640 / camAspect)
     debug = document.createElement('div')
     debug.className = debugVisible ? 'tj-debug' : 'tj-debug tj-hidden'
     ensureCam()
@@ -425,7 +431,7 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
     return
   }
   const lm = hand.landmarks
-  const pt = (i: number) => [lm[i].x * W, lm[i].y * H] as const
+  const pt = (i: number) => [lm[i].x * W, fromFourThree(lm[i].y, camAspect) * H] as const
   const ratios = fingerRatios(lm)
   // Bone colour: per sign finger, green when in the wanted pose, red when not; palm/thumb white.
   const boneColour = new Map<string, string>()
