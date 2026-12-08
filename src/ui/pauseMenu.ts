@@ -39,7 +39,8 @@ const CSS = `
 .tj-pause-card{width:min(720px,94vw);max-height:calc(100vh - 24px);overflow:auto;padding:22px 26px 18px;border-radius:18px;background:rgba(16,13,32,.94);border:1px solid var(--line);border-top:3px solid var(--a);box-shadow:0 24px 60px -20px rgba(0,0,0,.8);color:var(--ink);font:15px/1.4 system-ui,'Segoe UI',sans-serif}
 .tj-pause-card h2{margin:0;font:900 26px/1.1 system-ui,sans-serif;letter-spacing:.02em}
 .tj-pause-card .sub{margin:4px 0 16px;color:var(--mute);font-size:13px}
-.tj-pause-card .tj-btn{width:100%;margin:0 0 18px}
+.tj-pause-card .tj-btn{width:100%;margin:0 0 8px}
+.tj-pause-results{display:block;width:100%;margin:0 0 18px}
 .tj-pause-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
 @media (max-width:700px){.tj-pause-cols{grid-template-columns:1fr}}
 .tj-switch{display:flex;align-items:flex-start;gap:10px;margin:0 0 10px;cursor:pointer}
@@ -88,6 +89,7 @@ export interface PauseMenuOptions {
   onFeature: (key: keyof Features, on: boolean) => void
   onPhoto: () => void
   onReplayTutorial: () => void
+  onResults: () => void
 }
 
 /** In-game settings: a gear button (top right) that pauses the game and opens a small menu. */
@@ -131,6 +133,7 @@ export class PauseMenu {
   <h2 id="tj-pause-title">Jeda</h2>
   <p class="sub">Game berhenti sementara.</p>
   <button class="tj-btn" data-resume>Lanjutkan</button>
+  <button class="tj-pause-act tj-pause-results" data-results>Lihat hasil</button>
   <div class="tj-pause-cols"><div>
   <p class="tj-pause-sec">Pengaturan</p>
   <div class="tj-pause-row"><label for="tj-p-vol">Volume suara <output>${vol}%</output></label>
@@ -185,6 +188,10 @@ export class PauseMenu {
       this.opts.onReplayTutorial()
     })
     p.querySelector('[data-resume]')!.addEventListener('click', () => this.close())
+    p.querySelector('[data-results]')!.addEventListener('click', () => {
+      this.close()
+      this.opts.onResults()
+    })
     p.querySelector('[data-recal]')!.addEventListener('click', () => {
       this.close()
       this.opts.onRecalibrate()

@@ -47,6 +47,8 @@ import { escapeAction, PauseMenu } from './ui/pauseMenu'
 import { GRAB_RANGE, Telekinesis } from './combat/lift'
 import { LiftCombo } from './combat/liftCombo'
 import { SpellAnnouncer, type SpellId } from './ui/spellText'
+import { RESULTS_AT, RunStats } from './world/runStats'
+import { ResultsScreen } from './ui/results'
 import { shockwave } from './combat/shockwave'
 import { ShockwaveFx } from './combat/shockwaveFx'
 import { PinchHold, type HoldState } from './tracking/pinch'
@@ -234,6 +236,25 @@ export async function startGame(
     sound?.setPaused(false)
     smoother.reset()
   }
+  const results = new ResultsScreen(overlay.addToHud, {
+    onOpen: () => {
+      paused = true
+      freeze()
+    },
+    onContinue: () => {
+      paused = false
+      unfreeze()
+    },
+    onRestart: () => hooks.restart(),
+    onQuit: () => hooks.toTitle(),
+  })
+  function showResults(auto: boolean): void {
+    if (score > best) {
+      best = score
+      saveBest(store, settings.map, score)
+    }
+    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto })
+  }
   const menu = new PauseMenu(overlay.addToHud, {
     volume: settings.volume,
     sensitivity: settings.sensitivity,
@@ -272,11 +293,16 @@ export async function startGame(
       hooks.saveSettings(settings)
     },
     onRecalibrate: () => startCalibration(),
+    onResults: () => showResults(false),
     onRestart: () => hooks.restart(),
     onQuit: () => hooks.toTitle(),
   })
 
   addEventListener('keydown', (e) => {
+    if (results.isOpen) {
+      if (e.code === 'Escape') results.close()
+      return
+    }
     if (photo) {
       if (e.code === 'KeyP' || e.code === 'Escape') setPhoto(false)
       else if (e.code === 'Enter') savePhoto()
@@ -328,6 +354,7 @@ export async function startGame(
   const spells = new SpellAnnouncer()
   spells.enabled = features.spellText
   const castSpell = (id: SpellId, t: number) => {
+    runStats.cast(id)
     const name = spells.cast(id, t)
     if (name) overlay.showSpell(name, id === 'combo')
   }
@@ -396,6 +423,10 @@ export async function startGame(
   }
   let score = 0
   let best = loadBest(store, settings.map)
+  // Results: what happened in this city, shown at RESULTS_AT or from the pause menu.
+  const prevBest = best
+  const runStats = new RunStats()
+  let resultsShown = false
   let ratio = 0
   let comboShown = false
   let nextMeasure = 0
@@ -486,8 +517,9 @@ export async function startGame(
     post.render(0)
   }
   /** Something `size` m across was destroyed at time t: combo, points, HUD. */
-  const scored = (size: number, t: number) => {
+  const scored = (size: number, t: number, kind: string | null) => {
     const c = combo.hit(t)
+    runStats.hit(kind, c.count)
     const gained = pointsFor(size, c.mult)
     score += gained
     overlay.showCombo(c.count, c.mult, gained)
@@ -521,7 +553,7 @@ export async function startGame(
       if (big && r) bigFall(r.point, r.size, performance.now() / 1000)
       if (r && r.effect !== 'ground') {
         uses.gun++
-        scored(r.size, performance.now() / 1000)
+        scored(r.size, performance.now() / 1000, r.kind)
         debris.spawn(r.point, r.color, big ? 24 : 10)
         if (r.kind === 'tree') leaves.spawn(r.point, big ? 30 : 8, 1.4)
         obstacles = obstacleBoxes(world.objects)
@@ -547,7 +579,7 @@ export async function startGame(
     const tallest = shoved.filter((h) => h.torn).reduce((a, h) => (h.size > (a?.size ?? 0) ? h : a), null as (typeof shoved)[number] | null)
     if (tallest) bigFall(tallest.point, tallest.size, t)
     for (const h of shoved) {
-      scored(h.size, t)
+      scored(h.size, t, h.kind)
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
     }
     shake.kick(0.6 + 0.8 * strength)
@@ -585,7 +617,7 @@ export async function startGame(
     const hits = liftCombo.update(world, t)
     if (hits.length === 0) return
     for (const h of hits) {
-      scored(h.size * 2, t)
+      scored(h.size * 2, t, h.kind)
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
     }
     const biggest = hits.reduce((a, h) => (h.size > a.size ? h : a))
@@ -614,6 +646,7 @@ export async function startGame(
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
     const t = now / 1000
+    runStats.tick(dt)
     let cutThisFrame = false
 
     player = updatePlayer(player, keys, dt)
@@ -709,7 +742,7 @@ export async function startGame(
           sound?.ready()
           overlay.pulseCam(0.6)
           if (got.torn) {
-            scored(got.size, t)
+            scored(got.size, t, String(hit.target.mesh.userData.kind ?? 'piece'))
             dust.spawn(hit.point.clone().setY(0), 6, Math.min(5, 1 + got.size * 0.15))
             shake.kick(Math.min(0.6, got.size / 40))
             obstacles = obstacleBoxes(world.objects)
@@ -746,7 +779,7 @@ export async function startGame(
           debris.spawn(c.point, c.color, Math.min(24, 8 + Math.round(c.size / 3)))
           dust.spawn(c.point, 4, Math.min(3, 0.8 + c.size / 20))
           if (c.kind === 'tree') leaves.spawn(c.point, 30, 1.6)
-          scored(c.size, t)
+          scored(c.size, t, c.kind)
           if (c.size > biggest) {
             biggestAt.copy(c.point)
             biggestNormal.copy(c.normal)
@@ -846,7 +879,7 @@ export async function startGame(
     }
     const holeEvents = field.update(wdt, t)
     for (const sw of holeEvents.swallowed) {
-      scored(sw.size * 0.5, t)
+      scored(sw.size * 0.5, t, null)
       debris.spawn(sw.point, sw.color, Math.min(16, 4 + Math.round(sw.size / 3)))
       overlay.pulseCam(0.3 + sw.size / 40)
       if (t - lastSwallowSound > 0.12) {
@@ -855,7 +888,7 @@ export async function startGame(
       }
     }
     for (const up of holeEvents.uprooted) {
-      scored(up.size, t)
+      scored(up.size, t, up.kind)
       dust.spawn(up.point, Math.min(12, 3 + Math.round(up.size / 3)), Math.min(6, 1 + up.size * 0.2))
       shake.kick(Math.min(0.6, up.size / 40))
       if (t - lastTearSound > 0.1) {
@@ -929,6 +962,10 @@ export async function startGame(
         saveBest(store, settings.map, score)
       }
       overlay.setScore(ratio, score, best)
+      if (!resultsShown && ratio >= RESULTS_AT) {
+        resultsShown = true
+        showResults(true)
+      }
     }
     debris.update(wdt)
     dust.update(wdt)

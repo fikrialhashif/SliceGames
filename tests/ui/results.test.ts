@@ -1,0 +1,48 @@
+import { expect, test } from 'vitest'
+import { resultsHtml } from '../../src/ui/results'
+import { RunStats } from '../../src/world/runStats'
+
+function stats(): RunStats {
+  const s = new RunStats()
+  s.playS = 187
+  s.cast('gun')
+  s.cast('gun')
+  s.cast('hole')
+  s.cast('combo')
+  s.hit('building', 12)
+  s.hit('tree', 3)
+  s.hit('car', 1)
+  return s
+}
+
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+test('the results show map, destruction, score, time, combo, Mantra Ganda and what fell', () => {
+  const t = text(resultsHtml({ map: 'senja', ratio: 0.913, score: 12345, prevBest: 20000, stats: stats(), auto: true }))
+  expect(t).toContain('Kota Senja')
+  expect(t).toContain('91%')
+  expect(t).toContain('12.345')
+  expect(t).toContain('Rekor 20.000')
+  expect(t).toContain('3:07')
+  expect(t).toMatch(/Combo tertinggi 12/)
+  expect(t).toMatch(/Mantra Ganda 1/)
+  expect(t).toMatch(/Gedung 1/)
+  expect(t).toMatch(/Pohon 1/)
+  expect(t).toMatch(/Lainnya 1/)
+  expect(t).not.toContain('Rekor baru')
+})
+
+test('every spell is listed with its uses and the favourite is marked', () => {
+  const html = resultsHtml({ map: 'neon', ratio: 0.4, score: 10, prevBest: 0, stats: stats(), auto: false })
+  expect(text(html)).toMatch(/Bala Ígnea 2/)
+  expect(text(html)).toMatch(/Corte Arcano 0/)
+  expect(html).toMatch(/class="fav"[^>]*>[^<]*<b>Bala Ígnea/)
+  expect(html.match(/class="fav"/g)).toHaveLength(1)
+})
+
+test('beating the old best says so; opened on its own it celebrates the city', () => {
+  const html = resultsHtml({ map: 'neon', ratio: 0.9, score: 500, prevBest: 400, stats: stats(), auto: true })
+  expect(text(html)).toContain('Rekor baru')
+  expect(text(html)).toContain('Kota Neon')
+  expect(text(html)).toMatch(/hancur/i)
+})
