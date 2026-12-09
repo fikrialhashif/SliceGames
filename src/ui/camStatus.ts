@@ -30,6 +30,7 @@ export function camStatus(s: CamInput): { mode: CamMode; text: string } {
     gun: [t('Buat pistol', 'Make a pistol'), t('Siap menembak', 'Ready to shoot')],
     lift: [t('Jepit untuk mengangkat', 'Pinch to lift'), t('Mengangkat', 'Lifting')],
     push: [t('Buka telapak tangan', 'Open your palm'), t('Dorong ke kamera!', 'Push toward the camera!')],
+    grieta: [t('Rapatkan dua telapak', 'Bring both palms together'), t('Tarik melebar, lalu dorong!', 'Pull apart, then push!')],
   }[s.skill]
   return s.sign ? { mode: 'ready', text: text[1] } : { mode: 'locked', text: text[0] }
 }

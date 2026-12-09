@@ -6,11 +6,11 @@ function memory() {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }
 }
 
-test('each map has its own list of 12 missions with unique ids, text and a bonus', () => {
+test('each map has its own list of 13 missions with unique ids, text and a bonus', () => {
   for (const map of ['senja', 'neon', 'pelabuhan'] as const) {
     const list = MISSIONS[map]
-    expect(list).toHaveLength(12)
-    expect(new Set(list.map((m) => m.id)).size).toBe(12)
+    expect(list).toHaveLength(13)
+    expect(new Set(list.map((m) => m.id)).size).toBe(13)
     for (const m of list) {
       expect(m.text.length).toBeGreaterThan(5)
       expect(m.bonus).toBeGreaterThan(0)
@@ -86,14 +86,14 @@ test('with every mission done nothing is active and stars are full', () => {
   const all = { done: MISSIONS.neon.map((m) => m.id), progress: {} }
   const b = new MissionBook('neon', all)
   expect(b.active).toEqual([])
-  expect(b.stars).toBe(12)
-  expect(b.total).toBe(12)
+  expect(b.stars).toBe(13)
+  expect(b.total).toBe(13)
 })
 
 test('Kota Pelabuhan has its own harbour missions: containers, ships, cranes', () => {
   const b = new MissionBook('pelabuhan')
   const all = MISSIONS.pelabuhan
-  expect(new Set(all.map((m) => m.id)).size).toBe(12)
+  expect(new Set(all.map((m) => m.id)).size).toBe(13)
   expect(all.every((m) => m.id.startsWith('pelabuhan-'))).toBe(true)
   const counts = (kind: string, by: 'slice' | 'gun' = 'slice') =>
     all.filter((m) => m.count({ type: 'knock', kind, by }) > 0).map((m) => m.id)
@@ -104,4 +104,20 @@ test('Kota Pelabuhan has its own harbour missions: containers, ships, cranes', (
   const before = b.active[0].progress
   b.feed({ type: 'knock', kind: 'container', by: 'gun' })
   expect(b.active[0].progress).toBe(before + 1)
+})
+
+test('Grieta Abisal has a mission on every map: throws, knocks, and the most from one blast', () => {
+  // Only active missions count: finish every other one first.
+  const only = (map: 'senja' | 'neon' | 'pelabuhan', id: string) => new MissionBook(map, { done: MISSIONS[map].map((m) => m.id).filter((x) => x !== id), progress: {} })
+  const senja = only('senja', 'senja-grieta')
+  for (let i = 0; i < 2; i++) senja.feed({ type: 'cast', spell: 'grieta' })
+  expect(senja.progressOf('senja-grieta')).toBe(2)
+  const neon = only('neon', 'neon-grieta')
+  neon.feed({ type: 'knock', kind: 'car', by: 'grieta' })
+  neon.feed({ type: 'knock', kind: 'car', by: 'gun' })
+  expect(neon.progressOf('neon-grieta')).toBe(1)
+  const port = only('pelabuhan', 'pelabuhan-grieta5')
+  port.feed({ type: 'grieta', things: 3 })
+  port.feed({ type: 'grieta', things: 2 })
+  expect(port.progressOf('pelabuhan-grieta5')).toBe(3)
 })

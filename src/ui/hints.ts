@@ -23,6 +23,8 @@ export type HintState = {
   astral?: 'ready' | number
   /** Hands the camera sees right now (shown with the Lluvia Astral hint). */
   handsSeen?: number
+  /** Grieta Abisal: where the cast is (idle = palms not joined yet). */
+  grieta?: 'idle' | 'joined' | 'growing' | 'cooldown'
 }
 
 /** Short on-screen instruction for what the player should do next, or null. */
@@ -34,6 +36,13 @@ export function hintFor(s: HintState): string | null {
     return t(`Lluvia Astral siap! Angkat kedua telapak tangan terbuka${seen}`, `Lluvia Astral ready! Raise both open palms${seen}`)
   }
   const play = s.playHand ?? 'right'
+  if (s.skill === 'grieta') {
+    if ((s.handsSeen ?? 0) < 2 && s.grieta !== 'growing') return t(`Angkat kedua tangan ke depan kamera · terlihat ${Math.min(2, s.handsSeen ?? 0)}/2`, `Raise both hands in front of the camera · ${Math.min(2, s.handsSeen ?? 0)}/2 seen`)
+    if (s.grieta === 'cooldown') return t('Grieta Abisal mengisi ulang…', 'Grieta Abisal recharging…')
+    if (s.grieta === 'joined') return t('Tarik kedua tangan melebar agar bola membesar', 'Pull your hands apart to grow the orb')
+    if (s.grieta === 'growing') return t('Dorong kedua tangan ke depan untuk melempar!', 'Push both hands forward to throw!')
+    return t('Rapatkan kedua telapak tangan', 'Bring both palms together')
+  }
   const wrong = s.hand !== 'none' && s.hand !== play
   if (s.hand === 'none') return t(`Angkat tangan ${handWord(play)} ke depan kamera`, `Raise your ${handWord(play)} hand in front of the camera`)
   if (s.hole?.phase === 'active') return t('Genggam tangan untuk meledakkan Vacío Eterno', 'Close your hand to blast the Vacío Eterno')

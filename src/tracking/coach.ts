@@ -55,6 +55,16 @@ const pinchRule = (lm: Landmark[]): Rule => ({
   ok: pinchRatio(lm) < PINCH_ON,
 })
 
+/** Both hands in view, both palms open (Lluvia Astral, Grieta Abisal). */
+function twoOpenRules(main: Landmark[], other: Landmark[] | undefined, th: Thresholds): Rule[] {
+  const two = !!other && other.length === 21
+  return [
+    { label: t('Dua tangan terlihat', 'Two hands in view'), fix: t('Tunjukkan tangan kedua', 'Show your second hand'), ok: two },
+    { label: t('Tangan pertama terbuka', 'First hand open'), fix: t('Tangan pertama belum terbuka', 'First hand is not open yet'), ok: palmPose(main, th) === 'open' },
+    { label: t('Tangan kedua terbuka', 'Second hand open'), fix: t('Tangan kedua belum terbuka', 'Second hand is not open yet'), ok: two && palmPose(other!, th) === 'open' },
+  ]
+}
+
 function result(rules: Rule[], next: string): Coaching {
   const bad = rules.find((x) => !x.ok)
   return { checks: rules.map(({ label, ok }) => ({ label, ok })), ready: !bad, hint: bad ? bad.fix : next }
@@ -83,17 +93,9 @@ export function coach(lesson: LessonId, hands: readonly Landmark[][], th: Thresh
       return result(openRules(main, th), t('Tahan telapak terbuka sampai penuh, lalu kepalkan', 'Hold your palm open until full, then make a fist'))
     case 'push':
       return result(openRules(main, th), t('Dorong tangan cepat ke depan', 'Push your hand forward quickly'))
-    case 'astral': {
-      const other = hands[1]
-      const two = !!other && other.length === 21
-      return result(
-        [
-          { label: t('Dua tangan terlihat', 'Two hands in view'), fix: t('Tunjukkan tangan kedua', 'Show your second hand'), ok: two },
-          { label: t('Tangan pertama terbuka', 'First hand open'), fix: t('Tangan pertama belum terbuka', 'First hand is not open yet'), ok: palmPose(main, th) === 'open' },
-          { label: t('Tangan kedua terbuka', 'Second hand open'), fix: t('Tangan kedua belum terbuka', 'Second hand is not open yet'), ok: two && palmPose(other, th) === 'open' },
-        ],
-        t('Tahan kedua telapak terbuka sampai rune muncul', 'Hold both palms open until the runes appear'),
-      )
-    }
+    case 'astral':
+      return result(twoOpenRules(main, hands[1], th), t('Tahan kedua telapak terbuka sampai rune muncul', 'Hold both palms open until the runes appear'))
+    case 'grieta':
+      return result(twoOpenRules(main, hands[1], th), t('Rapatkan kedua telapak, tarik melebar, lalu dorong ke depan', 'Bring your palms together, pull them apart, then push forward'))
   }
 }

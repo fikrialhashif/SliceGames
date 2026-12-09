@@ -59,18 +59,18 @@ test('a badge is earned once, when its condition is met', () => {
   expect(book.earned).toBe(1)
 })
 
-test('using all five skills in one session earns Serba Bisa', () => {
+test('using all six skills in one session earns Serba Bisa', () => {
   const l = new LifeStats()
   const book = new BadgeBook()
-  for (const s of ['slice', 'gun', 'hole', 'lift'] as const) l.feed({ type: 'cast', spell: s })
+  for (const s of ['slice', 'gun', 'hole', 'lift', 'push'] as const) l.feed({ type: 'cast', spell: s })
   expect(book.check(ctx(l)).map((b) => b.id)).not.toContain('all-skills')
-  l.feed({ type: 'cast', spell: 'push' })
+  l.feed({ type: 'cast', spell: 'grieta' })
   expect(book.check(ctx(l)).map((b) => b.id)).toContain('all-skills')
 })
 
 test('badges can come from missions and challenges too', () => {
   const book = new BadgeBook()
-  const got = book.check(ctx(new LifeStats(), { missionStars: { senja: { stars: 12, total: 12 }, neon: { stars: 3, total: 12 }, pelabuhan: { stars: 12, total: 12 } }, challengeTop: 10000 }))
+  const got = book.check(ctx(new LifeStats(), { missionStars: { senja: { stars: 13, total: 13 }, neon: { stars: 3, total: 13 }, pelabuhan: { stars: 13, total: 13 } }, challengeTop: 10000 }))
   const ids = got.map((b) => b.id)
   expect(ids).toContain('senja-done')
   expect(ids).not.toContain('neon-done')
@@ -104,7 +104,7 @@ test('the badge context is read from what is saved: mission stars and the best c
   st.setItem('tebas-jari.challenge.senja.60', '4200')
   st.setItem('tebas-jari.challenge.neon.120', '9100')
   const c = readBadgeContext(st, new LifeStats())
-  expect(c.missionStars.neon).toEqual({ stars: 2, total: 12 })
+  expect(c.missionStars.neon).toEqual({ stars: 2, total: 13 })
   expect(c.missionStars.senja.stars).toBe(0)
   expect(c.challengeTop).toBe(9100)
 })
@@ -135,10 +135,19 @@ test('Lulus Latihan: earned once every training lesson has passed', () => {
   const st = memory()
   const book = new BadgeBook()
   expect(readBadgeContext(st, new LifeStats()).trainingPassed).toBe(0)
-  st.setItem('tebas-jari.training', JSON.stringify(['slice', 'gun', 'hole', 'lift', 'push']))
-  expect(book.check(readBadgeContext(st, new LifeStats())).map((b) => b.id)).not.toContain('training-done')
   st.setItem('tebas-jari.training', JSON.stringify(['slice', 'gun', 'hole', 'lift', 'push', 'astral']))
+  expect(book.check(readBadgeContext(st, new LifeStats())).map((b) => b.id)).not.toContain('training-done')
+  st.setItem('tebas-jari.training', JSON.stringify(['slice', 'gun', 'hole', 'lift', 'push', 'grieta', 'astral']))
   const got = book.check(readBadgeContext(st, new LifeStats()))
   expect(got.map((b) => b.id)).toContain('training-done')
   expect(got.find((b) => b.id === 'training-done')!.name).toBe('Lulus Latihan')
+})
+
+test('Retakan Agung: one Grieta Abisal that knocks down 8 things', () => {
+  const l = new LifeStats()
+  const book = new BadgeBook()
+  l.feed({ type: 'grieta', things: 5 })
+  expect(book.check(ctx(l)).map((b) => b.id)).not.toContain('grieta-8')
+  l.feed({ type: 'grieta', things: 8 })
+  expect(book.check(ctx(l)).map((b) => b.id)).toContain('grieta-8')
 })

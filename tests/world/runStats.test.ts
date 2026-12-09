@@ -17,14 +17,14 @@ test('each cast is counted per spell; Mantra Ganda counted on its own', () => {
   s.cast('gun')
   s.cast('slice')
   s.cast('combo')
-  expect(s.casts).toEqual({ slice: 1, gun: 2, hole: 0, lift: 0, push: 0 })
+  expect(s.casts).toEqual({ slice: 1, gun: 2, hole: 0, lift: 0, push: 0, grieta: 0 })
   expect(s.mantraGanda).toBe(1)
   expect(favoriteSkill(s.casts)).toBe('gun')
 })
 
 test('no cast yet: no favourite; a tie goes to the skill listed first', () => {
-  expect(favoriteSkill({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0 })).toBeNull()
-  expect(favoriteSkill({ slice: 0, gun: 2, hole: 2, lift: 0, push: 0 })).toBe('gun')
+  expect(favoriteSkill({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, grieta: 0 })).toBeNull()
+  expect(favoriteSkill({ slice: 0, gun: 2, hole: 2, lift: 0, push: 0, grieta: 0 })).toBe('gun')
 })
 
 test('things knocked down are sorted into buildings, trees and the rest; best combo kept', () => {
@@ -51,7 +51,7 @@ test('offerings are counted apart from the five spells', () => {
   s.cast('offering')
   s.cast('offering')
   expect(s.offerings).toBe(2)
-  expect(s.casts).toEqual({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0 })
+  expect(s.casts).toEqual({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, grieta: 0 })
 })
 
 test('apartments count as buildings', () => {

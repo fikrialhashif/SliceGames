@@ -1,6 +1,6 @@
 import { MAPS, type MapId } from '../settings'
 import { CHALLENGE_DURATIONS, loadChallengeBest } from './challenge'
-import { loadMissions, MissionBook } from './missions'
+import { loadMissions, MissionBook, MISSIONS } from './missions'
 import type { SkillId } from '../skills'
 import type { MissionEvent } from './missions'
 import { WEATHERS, type WeatherId } from './weather'
@@ -20,6 +20,8 @@ export type LifeData = {
   bestCut: number
   /** Most buildings brought down by one Vacío Eterno. */
   bestHole: number
+  /** Most things knocked down by one Grieta Abisal. */
+  bestGrieta: number
   /** Best destruction in one city, percent. */
   bestRatio: number
   alarms: number
@@ -34,9 +36,9 @@ export type LifeData = {
   weathers: number
 }
 
-const emptyCasts = (): Record<SpellKey, number> => ({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, combo: 0, offering: 0, astral: 0 })
-const emptyLife = (): LifeData => ({ buildings: 0, trees: 0, cars: 0, casts: emptyCasts(), bestCombo: 0, bestCut: 0, bestHole: 0, bestRatio: 0, alarms: 0, playS: 0, allSkills: 0, stormKnocks: 0, nightKnocks: 0, weathers: 0 })
-const SKILL_IDS: readonly SkillId[] = ['slice', 'gun', 'hole', 'lift', 'push']
+const emptyCasts = (): Record<SpellKey, number> => ({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, grieta: 0, combo: 0, offering: 0, astral: 0 })
+const emptyLife = (): LifeData => ({ buildings: 0, trees: 0, cars: 0, casts: emptyCasts(), bestCombo: 0, bestCut: 0, bestHole: 0, bestGrieta: 0, bestRatio: 0, alarms: 0, playS: 0, allSkills: 0, stormKnocks: 0, nightKnocks: 0, weathers: 0 })
+const SKILL_IDS: readonly SkillId[] = ['slice', 'gun', 'hole', 'lift', 'push', 'grieta']
 
 /** Lifetime totals, fed the same events as the missions. */
 export class LifeStats {
@@ -74,6 +76,7 @@ export class LifeStats {
     } else if (e.type === 'combo') d.bestCombo = Math.max(d.bestCombo, e.count)
     else if (e.type === 'cut') d.bestCut = Math.max(d.bestCut, e.things)
     else if (e.type === 'hole') d.bestHole = Math.max(d.bestHole, e.buildings)
+    else if (e.type === 'grieta') d.bestGrieta = Math.max(d.bestGrieta, e.things)
     else if (e.type === 'ratio') d.bestRatio = Math.max(d.bestRatio, Math.floor(e.ratio * 100))
     else if (e.type === 'alarm') d.alarms++
   }
@@ -140,6 +143,7 @@ const ICON = {
   umbrella: '<path d="M3 12a9 9 0 0 1 18 0Z"/><path d="M12 12v6a2 2 0 0 1-4 0M12 3V2"/>',
   owl: '<path d="M5 20V9a7 7 0 0 1 14 0v11Z"/><circle cx="9.5" cy="10" r="2"/><circle cx="14.5" cy="10" r="2"/><path d="M11.5 13.5 12 15l.5-1.5M5 5l2 2M19 5l-2 2"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M17 7l4-4M18 3h3v3"/>',
+  orb: '<circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.5"/><path d="M3 7v10M21 7v10M12 3v2M12 19v2M5.5 5.5 7 7M17 17l1.5 1.5"/>',
   all: '<circle cx="12" cy="5" r="2"/><circle cx="19" cy="10" r="2"/><circle cx="16" cy="19" r="2"/><circle cx="8" cy="19" r="2"/><circle cx="5" cy="10" r="2"/>',
 }
 
@@ -180,15 +184,16 @@ export const BADGES: BadgeDef[] = [
   badge('ganda-25', ['Dalang Mantra', 'Spell Weaver'], ['Lakukan Mantra Ganda 25 kali', 'Cast Mantra Ganda 25 times'], 'silver', 'twin', 25, life((d) => d.casts.combo)),
   badge('offering-20', ['Ofrenda Setia', 'Faithful Ofrenda'], ['Lempar 20 benda ke Vacío', 'Throw 20 objects into the Vacío'], 'bronze', 'offering', 20, life((d) => d.casts.offering)),
   badge('astral-10', ['Pemanggil Bintang', 'Star Caller'], ['Panggil Lluvia Astral 10 kali', 'Call Lluvia Astral 10 times'], 'gold', 'star', 10, life((d) => d.casts.astral)),
-  badge('all-skills', ['Serba Bisa', 'Jack of All Spells'], ['Pakai kelima mantra dalam satu permainan', 'Use all five spells in one game'], 'bronze', 'all', 1, life((d) => d.allSkills)),
+  badge('all-skills', ['Serba Bisa', 'Jack of All Spells'], ['Pakai keenam mantra dalam satu permainan', 'Use all six spells in one game'], 'bronze', 'all', 1, life((d) => d.allSkills)),
+  badge('grieta-8', ['Retakan Agung', 'Great Rift'], ['Robohkan 8 benda dengan satu Grieta Abisal', 'Knock down 8 objects with one Grieta Abisal'], 'gold', 'orb', 8, life((d) => d.bestGrieta)),
   badge('combo-20', ['Rantai Dua Puluh', 'Chain of Twenty'], ['Capai combo 20', 'Reach a 20 combo'], 'bronze', 'chain', 20, life((d) => d.bestCombo)),
   badge('combo-40', ['Rantai Api', 'Chain of Fire'], ['Capai combo 40', 'Reach a 40 combo'], 'gold', 'flame', 40, life((d) => d.bestCombo)),
   badge('cut-6', ['Satu Tebasan', 'One Cut'], ['Satu tebasan Corte Arcano mengenai 6 benda', 'Hit 6 objects with one Corte Arcano cut'], 'silver', 'slashes', 6, life((d) => d.bestCut)),
   badge('hole-6', ['Lubang Rakus', 'Greedy Hole'], ['Robohkan 6 gedung dengan satu Vacío Eterno', 'Knock down 6 buildings with one Vacío Eterno'], 'gold', 'vortex', 6, life((d) => d.bestHole)),
   badge('ratio-90', ['Kota Rata', 'Flattened City'], ['Hancurkan 90% satu kota', 'Destroy 90% of one city'], 'bronze', 'flag', 90, life((d) => d.bestRatio)),
-  badge('senja-done', ['Senja Tuntas', 'Dusk Complete'], ['Selesaikan 12 misi Kota Senja', 'Finish all 12 Dusk City missions'], 'gold', 'sun', 12, (c) => c.missionStars.senja.stars),
-  badge('neon-done', ['Neon Tuntas', 'Neon Complete'], ['Selesaikan 12 misi Kota Neon', 'Finish all 12 Neon City missions'], 'gold', 'moon', 12, (c) => c.missionStars.neon.stars),
-  badge('pelabuhan-done', ['Pelabuhan Tuntas', 'Harbor Complete'], ['Selesaikan 12 misi Kota Pelabuhan', 'Finish all 12 Harbor City missions'], 'gold', 'anchor', 12, (c) => c.missionStars.pelabuhan.stars),
+  badge('senja-done', ['Senja Tuntas', 'Dusk Complete'], ['Selesaikan semua misi Kota Senja', 'Finish every Dusk City mission'], 'gold', 'sun', MISSIONS.senja.length, (c) => c.missionStars.senja.stars),
+  badge('neon-done', ['Neon Tuntas', 'Neon Complete'], ['Selesaikan semua misi Kota Neon', 'Finish every Neon City mission'], 'gold', 'moon', MISSIONS.neon.length, (c) => c.missionStars.neon.stars),
+  badge('pelabuhan-done', ['Pelabuhan Tuntas', 'Harbor Complete'], ['Selesaikan semua misi Kota Pelabuhan', 'Finish every Harbor City mission'], 'gold', 'anchor', MISSIONS.pelabuhan.length, (c) => c.missionStars.pelabuhan.stars),
   badge('challenge-10k', ['Pacu Waktu', 'Race the Clock'], ['Dapatkan 10.000 poin di Tantangan Waktu', 'Score 10,000 points in a Time Challenge'], 'silver', 'clock', 10000, (c) => c.challengeTop),
   badge('storm-25', ['Penunggang Badai', 'Storm Rider'], ['Biarkan petir merobohkan 25 benda', 'Let lightning knock down 25 objects'], 'silver', 'storm', 25, life((d) => d.stormKnocks)),
   badge('night-300', ['Penjaga Malam', 'Night Watch'], ['Robohkan 300 benda saat malam', 'Knock down 300 objects at night'], 'silver', 'owl', 300, life((d) => d.nightKnocks)),

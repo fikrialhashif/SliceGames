@@ -662,7 +662,7 @@ export function showHelp(): void {
     ['<kbd>Shift</kbd>', t('lari', 'run')],
     ['<kbd>Space</kbd>', t('loncat', 'jump')],
     ['<kbd>Z</kbd>', t('jongkok', 'crouch')],
-    ['<kbd>1</kbd>–<kbd>5</kbd>', 'skill'],
+    ['<kbd>1</kbd>–<kbd>6</kbd>', 'skill'],
     ['<kbd>M</kbd>', t('suara', 'sound')],
     ['<kbd>C</kbd>', t('kalibrasi', 'calibrate')],
     ['<kbd>B</kbd>', t('efek cahaya', 'glow')],
@@ -769,6 +769,7 @@ const SKILL_ICONS: Record<string, string> = {
   gun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
   lift: '<svg viewBox="0 0 24 24"><rect x="7" y="4" width="10" height="7" rx="1.5"/><path d="M12 13v7M8.5 16.5 12 13l3.5 3.5"/></svg>',
   push: '<svg viewBox="0 0 24 24"><path d="M4 12h5M14 6a8 8 0 0 1 0 12M17.5 3.5a12 12 0 0 1 0 17"/><path d="M6 9.5 8.5 12 6 14.5"/></svg>',
+  grieta: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><path d="M3 8.5v7M21 8.5v7M6 12H3.8M20.2 12H18"/></svg>',
   hole: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5M20.5 12a8.5 5 0 0 1-8.5 5M12 17a5 5 0 0 1-5-5M3.5 12a8.5 8.5 0 0 1 4-7.2"/></svg>',
 }
 

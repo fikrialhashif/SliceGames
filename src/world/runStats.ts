@@ -16,7 +16,7 @@ export class RunStats {
   offerings = 0
   /** Lluvia Astral casts. */
   astral = 0
-  readonly casts: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0 }
+  readonly casts: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0, grieta: 0 }
   readonly knocked: Knocked = { building: 0, tree: 0, other: 0 }
 
   tick(dt: number): void {

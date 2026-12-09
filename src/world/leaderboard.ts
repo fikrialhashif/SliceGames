@@ -26,7 +26,7 @@ export const boardKey = (map: MapId, mode: BoardMode): string => `${map}.${mode}
 
 const KEY = 'tebas-jari.leaderboard'
 const NAME_KEY = 'tebas-jari.playerName'
-const SKILL_IDS: readonly string[] = ['slice', 'gun', 'hole', 'lift', 'push']
+const SKILL_IDS: readonly string[] = ['slice', 'gun', 'hole', 'lift', 'push', 'grieta']
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 

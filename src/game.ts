@@ -22,7 +22,9 @@ import { CALIBRATION_KEY, Calibrator, DEFAULT_THRESHOLDS, parseThresholds, type 
 import { fingerRatios } from './tracking/sign'
 import { PinchCut, pinchPoint, pinchRatio } from './tracking/pinch'
 import { LandmarkSmoother } from './tracking/smoother'
-import { type HandPair, TwoHands } from './tracking/twoHands'
+import { bothHands, handGap, type HandPair, TwoHands } from './tracking/twoHands'
+import { GrietaCast, grietaRadius, grietaTarget, GRIETA_REACH } from './combat/grieta'
+import { GrietaFx } from './combat/grietaFx'
 import type { Landmark } from './types'
 import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
@@ -264,7 +266,7 @@ export async function startGame(
   overlay.showHelp()
   // Skills (1 slice, 2 gun, 3 black hole, 4 lift, 5 push); each counts its own successful uses for the hints.
   let skill: SkillId = 'slice'
-  const uses: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0 }
+  const uses: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0, grieta: 0 }
   const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ id: k.id, key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
   const gun = new GunTrigger(settings.sensitivity)
@@ -546,6 +548,11 @@ export async function startGame(
   const shockFx = new ShockwaveFx(scene)
   /** The landing slam's ground ring. */
   const stompFx = new ShockwaveFx(scene)
+  // Grieta Abisal (6): its cast, its orb, and where the orb is held.
+  const grieta = new GrietaCast()
+  const grietaFx = new GrietaFx(scene)
+  const orbAt = new THREE.Vector3()
+  const orbFwd = new THREE.Vector3()
   const slowmo = new SlowMo()
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
   const blade = new BladeTrail()
@@ -574,6 +581,7 @@ export async function startGame(
   gunFx.warmUp(true)
   shockFx.warmUp(true)
   stompFx.warmUp(true)
+  grietaFx.warmUp(true)
   renderer.compile(scene, camera)
   shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
@@ -594,6 +602,7 @@ export async function startGame(
   gunFx.warmUp(false)
   shockFx.warmUp(false)
   stompFx.warmUp(false)
+  grietaFx.warmUp(false)
   // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
   post.bloom = quality.bloom
   shadows.enabled = quality.shadows
@@ -687,8 +696,8 @@ export async function startGame(
   function showTraining(t: number, main: Landmark[] | null): void {
     if (!lessons || t < nextCoach) return
     nextCoach = t + 0.12
-    lessonId = tracker.all.length >= 2 ? 'astral' : skill
-    const hands = lessonId === 'astral' ? tracker.all.map((h) => h.landmarks) : main ? [main] : []
+    lessonId = skill === 'grieta' ? 'grieta' : tracker.all.length >= 2 ? 'astral' : skill
+    const hands = lessonId === 'astral' || lessonId === 'grieta' ? tracker.all.map((h) => h.landmarks) : main ? [main] : []
     const c = coach(lessonId, hands, thresholds)
     overlay.setTraining({
       lessons: LESSONS.map((l) => ({ id: l.id, title: l.title, count: lessons.count(l.id), goal: l.goal, passed: lessons.isPassed(l.id), current: l.id === lessonId })),
@@ -993,6 +1002,48 @@ export async function startGame(
     sound?.runeBoom(60)
     sound?.ready()
   }
+  // Grieta Abisal (6): an orb grown between both hands, hurled at the middle of the view.
+  function throwGrieta(size: number, t: number): void {
+    const hit = findHit(camera, { x: 0, y: 0 }, world.objects, GRIETA_REACH)
+    const dir = camera.getWorldDirection(new THREE.Vector3())
+    const to = grietaTarget(camera.position, dir, hit ? hit.point.distanceTo(camera.position) : null)
+    const from = orbAt.lengthSq() > 0 ? orbAt.clone() : camera.position.clone().addScaledVector(dir, 0.4)
+    grietaFx.launch(from, to, size)
+    uses.grieta++
+    castSpell('grieta', t)
+    tutEvent('grieta')
+    shake.kick(0.4 + 0.4 * size)
+    overlay.pulseCam(1)
+    holeFovKick = Math.max(holeFovKick, 4 * size)
+    sound?.whoosh(2 + 2 * size)
+  }
+  /** Orbs that reached their target this frame: the blast tears and throws what is around. */
+  function grietaHits(dt: number, t: number): void {
+    for (const { at, size } of grietaFx.update(dt, t)) {
+      const radius = grietaRadius(size)
+      const hits = meteorStrike(world, at, t, radius)
+      let biggest = hits[0]
+      for (const h of hits) {
+        scored(h.size, t, h.kind, 'grieta')
+        wrecked(h.kind, h.point, h.size, t)
+        if (h.size > biggest.size) biggest = h
+      }
+      mission({ type: 'grieta', things: hits.length })
+      grietaFx.blast(at, radius)
+      gunFx.impact(at.clone(), new THREE.Vector3(0, 1, 0), true, true)
+      dust.spawn(at.clone().setY(0), 10 + Math.round(10 * size), 4 + 5 * size)
+      debris.spawn(at, new THREE.Color(0x6a6058), 10 + Math.round(14 * size))
+      shake.kick(Math.max(0.3, 1.1 * size - camera.position.distanceTo(at) / 150))
+      overlay.flashScreen(0.25 + 0.35 * size, 'fire')
+      sound?.impact(true)
+      sound?.collapse(Math.min(40, 10 + 20 * size + (biggest?.size ?? 0)))
+      if (biggest) bigFall(biggest.point, biggest.size, t)
+      if (hits.length) {
+        obstacles = obstacleBoxes(world.objects)
+        shadowDirty = true
+      }
+    }
+  }
   /** Lightning hit the top of a building at `top`: it and what stands next to it are thrown down. */
   function lightningStrike(top: THREE.Vector3): void {
     const ground = top.clone().setY(0)
@@ -1110,8 +1161,10 @@ export async function startGame(
       const pose = result && smoothed ? handPose(smoothed, gestureLabel(result.handedness, playHand), thresholds) : null
       // Lluvia Astral: both palms open while its meter is full (the Vacío does not charge meanwhile).
       const poses = tracker.all.map((h) => palmPose(h.landmarks, thresholds))
-      const twoUp = astral.ready && poses.length >= 2
-      if (twoPalms.push(poses, astral.ready && !blocked, trackDt)) lluviaAstral(t)
+      // Grieta Abisal (skill 6) owns two open palms: Lluvia Astral waits for another skill.
+      const astralOn = astral.ready && skill !== 'grieta'
+      const twoUp = astralOn && poses.length >= 2
+      if (twoPalms.push(skill === 'grieta' ? [] : poses, astralOn && !blocked, trackDt)) lluviaAstral(t)
       hole = caster.push(pose, t, skill === 'hole' && !blocked && !twoUp)
       if (skill === 'hole') signActive = hole.phase === 'charging'
       if (hole.event === 'spawn') {
@@ -1159,6 +1212,12 @@ export async function startGame(
       // Brief dropouts (motion blur) keep the last hand on screen; longer ones reset.
       shown = hold.update(result ? smoothed : null, t)
       pair = twoHands.update(tracker.all, playHand, t)
+      // Grieta Abisal: join both palms, pull apart to grow the orb, push both forward to throw it.
+      const twoOpen = bothHands(pair) && palmPose(pair.play, thresholds) !== 'fist' && palmPose(pair.off, thresholds) !== 'fist'
+      const span = bothHands(pair) ? (handScale(pair.play) + handScale(pair.off)) / 2 : 0
+      const thrown = grieta.push({ gap: handGap(pair), open: twoOpen, scale: span }, t, skill === 'grieta' && !blocked)
+      if (skill === 'grieta') signActive = grieta.phase !== 'idle'
+      if (thrown) throwGrieta(thrown.size, t)
       if (hold.lost()) {
         smoother.reset()
         smoothed = null
@@ -1258,10 +1317,10 @@ export async function startGame(
       const aiming = skill === 'gun' && signActive && tip ? tip : null
       overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
-      const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && !blocked ? ('ready' as const) : undefined
+      const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && !blocked && skill !== 'grieta' ? ('ready' as const) : undefined
       // The training room keeps the meter full: its reminder would drown the skill hints, so it waits for two hands.
       const astralShown = training && tracker.all.length < 2 && twoPalms.progress === 0 ? undefined : astralHint
-      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralShown, handsSeen: tracker.all.length }))
+      overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralShown, handsSeen: tracker.all.length, grieta: grieta.phase === 'idle' && grieta.readiness(t) < 1 ? 'cooldown' : grieta.phase }))
       overlay.setAstral(astral.fill, astral.ready, twoPalms.progress)
       overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole, playHand }))
       overlay.drawHand(result, signActive, playHand, tracker.all.find((h) => h !== result) ?? null)
@@ -1272,7 +1331,15 @@ export async function startGame(
     hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
     const off = offShown()
     offHand.mirrored = (pair.offHandedness ?? (playHand === 'left' ? 'Right' : 'Left')) === 'Left'
-    offHand.update(off, off ? toScreen(off[8]) : { x: 0, y: 0 }, camera, false)
+    // Both hands' fingertips glow while a Grieta orb is held.
+    offHand.update(off, off ? toScreen(off[8]) : { x: 0, y: 0 }, camera, skill === 'grieta' && signActive)
+    // The Grieta orb sits between the two palms, a little in front of them.
+    if (grieta.phase !== 'idle' && shown && off) {
+      hand.joint(9).getWorldPosition(orbAt)
+      orbAt.lerp(offHand.joint(9).getWorldPosition(tipB), 0.5)
+      orbAt.addScaledVector(camera.getWorldDirection(orbFwd), 0.03)
+      grietaFx.hold(orbAt, Math.max(0.05, grieta.size), t)
+    } else grietaFx.hold(null, 0, t)
     if (features.skillMeter) {
       const gr = gun.readiness(t)
       const pr = palmPush.readiness(t)
@@ -1281,6 +1348,7 @@ export async function startGame(
         push: pr < 1 ? { fill: pr, state: 'cooldown' } : null,
         hole: hole.phase === 'charging' ? { fill: hole.progress, state: 'charging' } : hole.phase === 'active' ? { fill: 1, state: 'holding' } : null,
         lift: tk.held ? { fill: 1, state: 'holding' } : null,
+        grieta: grieta.readiness(t) < 1 ? { fill: grieta.readiness(t), state: 'cooldown' } : grieta.phase === 'growing' ? { fill: grieta.size, state: 'charging' } : null,
       })
     }
     const pistol = skill === 'gun' && signActive && !!shown
@@ -1418,6 +1486,7 @@ export async function startGame(
     }
     comboHits(t)
     meteorHits(t)
+    grietaHits(dt, t)
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.
     music?.setIntensity(Math.max(clock?.warning ? 0.75 : 0.15, Math.min(1, combo.current(t) / 10), field.active || meteors.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))

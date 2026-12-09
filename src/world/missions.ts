@@ -19,6 +19,8 @@ export type MissionEvent =
   | { type: 'cut'; things: number }
   /** One Vacío Eterno knocked down this many buildings by the time it blew. */
   | { type: 'hole'; buildings: number }
+  /** One Grieta Abisal blast knocked down this many things. */
+  | { type: 'grieta'; things: number }
   | { type: 'alarm' }
 
 export type MissionDef = {
@@ -74,6 +76,7 @@ const scoreOf = (e: MissionEvent) => (e.type === 'score' ? e.score : 0)
 const ratioOf = (e: MissionEvent) => (e.type === 'ratio' ? Math.floor(e.ratio * 100) : 0)
 const cutOf = (e: MissionEvent) => (e.type === 'cut' ? e.things : 0)
 const holeOf = (e: MissionEvent) => (e.type === 'hole' ? e.buildings : 0)
+const grietaOf = (e: MissionEvent) => (e.type === 'grieta' ? e.things : 0)
 const alarms = (id: string, goal: number, bonus: number): MissionDef => ({
   id,
   get text() {
@@ -100,6 +103,7 @@ export const MISSIONS: Record<MapId, MissionDef[]> = {
     peak('senja-score', ['Dapatkan 8.000 poin dalam satu permainan', 'Score 8,000 points in one game'], 8000, 1500, scoreOf),
     knock('senja-gun-buildings', ['Robohkan 5 gedung dengan Bala Ígnea', 'Knock down 5 buildings with Bala Ígnea'], 5, 1200, isBuilding, 'gun'),
     peak('senja-hole3', ['Robohkan 3 gedung dengan satu Vacío Eterno', 'Knock down 3 buildings with one Vacío Eterno'], 3, 2000, holeOf),
+    cast('senja-grieta', ['Lemparkan Grieta Abisal 3 kali', 'Throw Grieta Abisal 3 times'], 3, 1000, 'grieta'),
   ],
   neon: [
     knock('neon-buildings', ['Robohkan 5 gedung', 'Knock down 5 buildings'], 5, 500, isBuilding),
@@ -114,6 +118,7 @@ export const MISSIONS: Record<MapId, MissionDef[]> = {
     peak('neon-cut5', ['Satu tebasan Corte Arcano mengenai 5 benda', 'Hit 5 objects with one Corte Arcano cut'], 5, 1800, cutOf),
     peak('neon-score', ['Dapatkan 12.000 poin dalam satu permainan', 'Score 12,000 points in one game'], 12000, 2000, scoreOf),
     peak('neon-hole4', ['Robohkan 4 gedung dengan satu Vacío Eterno', 'Knock down 4 buildings with one Vacío Eterno'], 4, 2500, holeOf),
+    knock('neon-grieta', ['Robohkan 10 benda dengan Grieta Abisal', 'Knock down 10 objects with Grieta Abisal'], 10, 1200, () => true, 'grieta'),
   ],
   pelabuhan: [
     knock('pelabuhan-containers', ['Robohkan 6 tumpukan kontainer', 'Knock down 6 container stacks'], 6, 600, (k) => k === 'container'),
@@ -128,6 +133,7 @@ export const MISSIONS: Record<MapId, MissionDef[]> = {
     peak('pelabuhan-cut4', ['Satu tebasan Corte Arcano mengenai 4 benda', 'Hit 4 objects with one Corte Arcano cut'], 4, 1600, cutOf),
     peak('pelabuhan-score', ['Dapatkan 10.000 poin dalam satu permainan', 'Score 10,000 points in one game'], 10000, 1800, scoreOf),
     knock('pelabuhan-cranes3', ['Robohkan ketiga derek pelabuhan', 'Knock down all three harbor cranes'], 3, 2500, (k) => k === 'crane'),
+    peak('pelabuhan-grieta5', ['Robohkan 5 benda dengan satu Grieta Abisal', 'Knock down 5 objects with one Grieta Abisal'], 5, 2000, grietaOf),
   ],
 }
 

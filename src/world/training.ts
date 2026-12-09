@@ -20,6 +20,7 @@ export const LESSONS: Lesson[] = [
   { id: 'hole', title: 'Vacío Eterno', event: 'hole-blast', goal: 2, get text() { return t('Buka telapak tangan dan tahan sampai penuh, lalu kepalkan untuk meledakkan. Ledakkan 2 kali.', 'Open your palm and hold until it is full, then make a fist to blast. Blast 2 times.') } },
   { id: 'lift', title: 'Alzar Lumen', event: 'lift-throw', goal: 3, get text() { return t('Arahkan ke benda yang menyala, jepit untuk mengangkat, lalu lepas untuk melempar. Lempar 3 kali.', 'Aim at the glowing object, pinch to lift, then let go to throw. Throw 3 times.') } },
   { id: 'push', title: 'Golpe Ventis', event: 'push', goal: 3, get text() { return t('Buka telapak tangan menghadap kamera, lalu dorong cepat ke depan. Dorong 3 kali.', 'Open your palm toward the camera, then push forward quickly. Push 3 times.') } },
+  { id: 'grieta', title: 'Grieta Abisal', event: 'grieta', goal: 3, get text() { return t('Rapatkan kedua telapak, tarik melebar agar bola membesar, lalu dorong kedua tangan ke depan. Ledakkan 3 kali.', 'Bring both palms together, pull them apart to grow the orb, then push both hands forward. Blast 3 times.') } },
   { id: 'astral', title: 'Lluvia Astral', event: 'astral', goal: 1, get text() { return t('Angkat kedua tangan dengan telapak terbuka sampai rune muncul. Panggil hujan meteor 1 kali.', 'Raise both hands with open palms until the runes appear. Call the meteor rain once.') } },
 ]
 

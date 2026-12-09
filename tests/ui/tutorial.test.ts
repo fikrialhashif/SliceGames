@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS } from '../../src/ui/tutorial'
 
 test('the tutorial walks through every skill once, in key order', () => {
-  expect(TUTORIAL_STEPS.map((s) => s.skill)).toEqual(['slice', 'gun', 'hole', 'hole', 'lift', 'push'])
+  expect(TUTORIAL_STEPS.map((s) => s.skill)).toEqual(['slice', 'gun', 'hole', 'hole', 'lift', 'push', 'grieta'])
   for (const s of TUTORIAL_STEPS) expect(s.text.length).toBeGreaterThan(20)
 })
 
@@ -21,6 +21,9 @@ test('each step advances only on its own success; the rest is ignored', () => {
   t.feed('lift-throw')
   expect(t.done).toBe(false)
   t.feed('push')
+  expect(t.done).toBe(false)
+  expect(t.current?.skill).toBe('grieta')
+  t.feed('grieta')
   expect(t.done).toBe(true)
   expect(t.current).toBeNull()
   expect(t.feed('slice')).toBe(false)
@@ -46,5 +49,5 @@ test('finishing is remembered, so it only runs on the first game', () => {
 })
 
 test('tutorial steps are titled with the spell names', () => {
-  expect(TUTORIAL_STEPS.map((s) => s.title)).toEqual(['Corte Arcano', 'Bala Ígnea', 'Vacío Eterno', 'Ledakkan', 'Alzar Lumen', 'Golpe Ventis'])
+  expect(TUTORIAL_STEPS.map((s) => s.title)).toEqual(['Corte Arcano', 'Bala Ígnea', 'Vacío Eterno', 'Ledakkan', 'Alzar Lumen', 'Golpe Ventis', 'Grieta Abisal'])
 })

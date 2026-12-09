@@ -650,6 +650,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
           <kbd>3</kbd><span>Skill Vacío Eterno</span>
           <kbd>4</kbd><span>Skill Alzar Lumen</span>
           <kbd>5</kbd><span>Skill Golpe Ventis</span>
+          <kbd>6</kbd><span>Skill Grieta Abisal</span>
           <kbd>Esc</kbd><span>${t('Menu jeda & pengaturan', 'Pause menu & settings')}</span>
           <kbd>P</kbd><span>${t('Mode foto', 'Photo mode')}</span>
           <kbd>C</kbd><span>${t('Kalibrasi sign', 'Calibrate sign')}</span>

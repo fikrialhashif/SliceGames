@@ -3,7 +3,7 @@ import { HOLE_CHARGE_S } from '../tracking/palm'
 import { t } from '../i18n'
 
 /** Things the player pulled off, fed to the tutorial. */
-export type TutorialEvent = 'slice' | 'gun' | 'hole-open' | 'hole-blast' | 'lift-grab' | 'lift-throw' | 'push'
+export type TutorialEvent = 'slice' | 'gun' | 'hole-open' | 'hole-blast' | 'lift-grab' | 'lift-throw' | 'push' | 'grieta'
 
 export type TutorialStep = { skill: SkillId; title: string; text: string; until: TutorialEvent }
 
@@ -15,6 +15,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   { skill: 'hole', get title() { return t('Ledakkan', 'Blast') }, until: 'hole-blast', get text() { return t('Kepalkan tangan untuk meledakkan Vacío Eterno dan menghempas semua yang tertarik.', 'Make a fist to blast the Vacío Eterno and fling everything it pulled in.') } },
   { skill: 'lift', title: 'Alzar Lumen', until: 'lift-throw', get text() { return t('Tekan 4. Arahkan ke benda yang tersorot, jepit untuk mengangkat, ayunkan, lalu lepas untuk melempar.', 'Press 4. Aim at the highlighted object, pinch to lift it, swing, then let go to throw.') } },
   { skill: 'push', title: 'Golpe Ventis', until: 'push', get text() { return t('Tekan 5. Buka telapak ke arah kamera, lalu dorong cepat ke depan.', 'Press 5. Open your palm toward the camera, then push forward quickly.') } },
+  { skill: 'grieta', title: 'Grieta Abisal', until: 'grieta', get text() { return t('Tekan 6. Rapatkan kedua telapak, tarik melebar agar bola membesar, lalu dorong kedua tangan ke depan.', 'Press 6. Bring both palms together, pull them apart to grow the orb, then push both hands forward.') } },
 ]
 
 export class Tutorial {
