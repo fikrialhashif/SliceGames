@@ -10,6 +10,8 @@ import { ENERGY_COLORS, HOLE_COLORS, isUnlocked, SKIN_TONES, SLEEVE_COLORS, type
 import type { StylePreview } from './stylePreview'
 import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode, TRAINING } from '../world/challenge'
 import { fmt, getLang, type Lang, t } from '../i18n'
+import { boardHtml } from './boardPanel'
+import { boardKey, type BoardMode, type RunEntry } from '../world/leaderboard'
 
 export type MenuSound = 'move' | 'select' | 'start'
 
@@ -20,6 +22,8 @@ export interface TitleOptions {
   onStart: (mode: GameMode) => void
   /** Best score of a timed challenge on `map` lasting `seconds` (0 if never played). */
   challengeBest: (map: MapId, seconds: number) => number
+  /** Top-five runs of a board (see boardKey). */
+  leaderboard: (board: string) => RunEntry[]
   /** Training lessons passed, out of how many. */
   trainingProgress: () => { passed: number; total: number }
   /** Missions done on `map`, out of how many. */
@@ -103,6 +107,22 @@ const CSS = `
 .tt-row p{margin:6px 0 0;color:#9d97bb;font-size:13px}
 .tt-range{width:100%;accent-color:var(--a);height:6px}
 .tt-seg{display:flex;gap:6px}
+.tt-board-maps,.tt-board-modes{margin-bottom:8px}
+.tt-board-maps button,.tt-board-modes button{padding:8px 6px;font-size:13px}
+.tt-runs{list-style:none;margin:6px 0 14px;padding:0;display:grid;gap:6px}
+.tt-run{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.tt-run>div{flex:1;min-width:0}
+.tt-run p{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0}
+.tt-run-name{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt-run-name i{font-weight:600;color:#8f89ad}
+.tt-run strong{font:900 italic 20px/1 system-ui,sans-serif;color:var(--a);font-variant-numeric:tabular-nums}
+.tt-run small{display:block;margin-top:2px;color:#aaa4c6;font-size:12px}
+.tt-run-n{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.08);font:900 15px system-ui,sans-serif}
+.tt-run.p1 .tt-run-n{background:linear-gradient(135deg,#ffe07a,#e6a321);color:#2a1a00}
+.tt-run.p2 .tt-run-n{background:linear-gradient(135deg,#f2f4f8,#a9b0bd);color:#1c2028}
+.tt-run.p3 .tt-run-n{background:linear-gradient(135deg,#f0b27a,#a5642d);color:#2a1300}
+.tt-run.me{border-color:var(--a);box-shadow:0 0 22px -8px var(--glow)}
+.tt-run-empty{margin:10px 0 16px;padding:18px;border-radius:12px;border:1px dashed rgba(255,255,255,.18);color:#aaa4c6;text-align:center}
 .tt-seg button{flex:1;padding:12px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#ddd8f2;font:700 14px system-ui,sans-serif;cursor:pointer;transition:background .15s}
 .tt-seg button.on{border-color:var(--a);background:linear-gradient(180deg,var(--glow),rgba(255,255,255,.04));color:#fff;box-shadow:0 0 18px -6px var(--a)}
 .tt-act{padding:10px 18px;border-radius:10px;border:1px solid var(--a);background:transparent;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
@@ -251,7 +271,7 @@ const PUSH_SVG = () => `<svg viewBox="0 0 120 140" aria-label="${t('Contoh Golpe
 </svg>`
 
 type Screen = 'main' | 'start' | 'challenge' | 'maps' | 'collection' | 'options'
-type ColTab = 'style' | 'badges'
+type ColTab = 'style' | 'badges' | 'records'
 type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls' | 'credits'
 
 let styled = false
@@ -312,6 +332,9 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   let screen: Screen = 'main'
   let tab: OptTab = 'audio'
   let colTab: ColTab = 'style'
+  /** Rekor tab: which map and mode is shown (starts on the chosen map's free play). */
+  let boardMap: MapId = s.map
+  let boardMode: BoardMode = 'free'
   let started = false
 
   const changed = () => {
@@ -437,6 +460,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       [
         ['style', t('Gaya', 'Style')],
         ['badges', t('Lencana', 'Badges')],
+        ['records', t('Rekor', 'Records')],
       ] as [ColTab, string][]
     )
       .map(([id, l]) => `<button class="tt-tab${id === colTab ? ' on' : ''}" data-col="${id}" role="tab">${l}</button>`)
@@ -444,6 +468,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   const renderCollection = (p: HTMLElement) => {
     preview?.stop()
     if (colTab === 'style') renderStyle(p)
+    else if (colTab === 'records') renderRecords(p)
     else renderBadges(p)
     for (const tb of p.querySelectorAll<HTMLButtonElement>('.tt-tab[data-col]')) {
       tb.addEventListener('click', () => {
@@ -454,6 +479,34 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         p.querySelector<HTMLButtonElement>(`.tt-tab[data-col="${colTab}"]`)?.focus()
       })
     }
+  }
+
+  const renderRecords = (p: HTMLElement) => {
+    p.classList.add('wide')
+    const modes: [BoardMode, string][] = [['free', t('Main Bebas', 'Free Play')], ...CHALLENGE_DURATIONS.map((sec): [BoardMode, string] => [sec, t(`${sec} detik`, `${sec} s`)])]
+    const rows = opts.leaderboard(boardKey(boardMap, boardMode))
+    p.innerHTML = `<h2>${t('Kole<span>ksi</span>', 'Collec<span>tion</span>')}</h2>${colTabsHtml()}<p class="tt-lead">${t('5 permainan terbaik di perangkat ini, per map dan per mode.', 'The 5 best games on this device, per map and per mode.')}</p>
+      <div class="tt-seg tt-board-maps">${MAPS.map((m) => `<button data-board-map="${m.id}" class="${m.id === boardMap ? 'on' : ''}">${m.name}</button>`).join('')}</div>
+      <div class="tt-seg tt-board-modes">${modes.map(([id, l]) => `<button data-board-mode="${id}" class="${id === boardMode ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${boardHtml(rows)}
+      <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
+    const reopen = (sel: string) => {
+      opts.onSound('move')
+      renderCollection(p)
+      p.querySelector<HTMLButtonElement>(sel)?.focus()
+    }
+    for (const b of p.querySelectorAll<HTMLButtonElement>('[data-board-map]'))
+      b.addEventListener('click', () => {
+        boardMap = b.dataset.boardMap as MapId
+        reopen(`[data-board-map="${boardMap}"]`)
+      })
+    for (const b of p.querySelectorAll<HTMLButtonElement>('[data-board-mode]'))
+      b.addEventListener('click', () => {
+        const v = b.dataset.boardMode!
+        boardMode = v === 'free' ? 'free' : (Number(v) as ChallengeSeconds)
+        reopen(`[data-board-mode="${v}"]`)
+      })
+    p.querySelector('.tt-back')!.addEventListener('click', back)
   }
 
   const renderBadges = (p: HTMLElement) => {

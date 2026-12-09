@@ -64,3 +64,12 @@ test('free play results show the missions finished in this city and the map\'s s
   const plain = text(resultsHtml({ map: 'senja', ratio: 0.5, score: 100, prevBest: 0, stats: stats(), auto: false }))
   expect(plain).not.toContain('Misi')
 })
+
+test('a game in the top five shows its place and a name field holding the last name', () => {
+  const h = resultsHtml({ map: 'senja', ratio: 0.5, score: 900, prevBest: 0, stats: stats(), auto: true, rank: 2, name: 'Fikri' })
+  expect(text(h)).toContain('Papan rekor #2')
+  expect(h).toMatch(/<input[^>]*data-name[^>]*maxlength="12"[^>]*value="Fikri"/)
+  // Not in the top five (or training): no rank line.
+  expect(resultsHtml({ map: 'senja', ratio: 0.5, score: 900, prevBest: 0, stats: stats(), auto: true })).not.toContain('data-name')
+  expect(resultsHtml({ map: 'senja', ratio: 0.5, score: 9, prevBest: 0, stats: stats(), auto: true, rank: 1, name: '"><b>' })).toContain('value="&quot;&gt;&lt;b&gt;"')
+})

@@ -10,6 +10,7 @@ import { showTitle } from './ui/title'
 import { FREE_PLAY, type GameMode, loadChallengeBest } from './world/challenge'
 import { loadMissions, MissionBook } from './world/missions'
 import { LESSONS, loadTraining } from './world/training'
+import { Leaderboard } from './world/leaderboard'
 import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress } from './world/badges'
 import type { TitleBackdrop } from './ui/titleScene'
 
@@ -136,6 +137,7 @@ function showMenu(startOn?: 'options'): void {
     },
     challengeBest: (map, sec) => loadChallengeBest(storage, map, sec),
     styleProgress: () => readStyleProgress(storage),
+    leaderboard: (board) => new Leaderboard(storage).list(board),
     trainingProgress: () => ({ passed: loadTraining(storage).length, total: LESSONS.length }),
     badges: () => {
       const life = new LifeStats(loadLife(storage))

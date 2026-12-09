@@ -51,7 +51,8 @@ import { escapeAction, PauseMenu } from './ui/pauseMenu'
 import { GRAB_RANGE, Telekinesis } from './combat/lift'
 import { LiftCombo } from './combat/liftCombo'
 import { SpellAnnouncer, type SpellId } from './ui/spellText'
-import { RESULTS_AT, RunStats } from './world/runStats'
+import { favoriteSkill, RESULTS_AT, RunStats } from './world/runStats'
+import { boardKey, Leaderboard, loadName, saveName } from './world/leaderboard'
 import { ResultsScreen } from './ui/results'
 import { shockwave, STOMP_RADIUS, stompWave } from './combat/shockwave'
 import { ShockwaveFx } from './combat/shockwaveFx'
@@ -369,6 +370,29 @@ export async function startGame(
     sound?.setPaused(false)
     smoother.reset()
   }
+  // Local leaderboard: one row per game (keyed by its start time), never in training.
+  const board = training ? null : new Leaderboard(store)
+  const boardId = boardKey(settings.map, mode.kind === 'timed' ? mode.seconds : 'free')
+  const runAt = Date.now()
+  /** Put this game on the board (or raise its row); its place 1–5, or null. A challenge counts only once time is up. */
+  const recordRun = (): number | null => {
+    if (!board || (clock && !clock.over)) return null
+    return board.record(boardId, {
+      score,
+      at: runAt,
+      ratio,
+      combo: runStats.bestCombo,
+      fav: favoriteSkill(runStats.casts),
+      weather: settings.weather,
+      name: loadName(store),
+    })
+  }
+  /** Leaving the game (restart, menu, closing the tab) records free play first. */
+  const leave = (go: () => void) => () => {
+    recordRun()
+    go()
+  }
+  addEventListener('pagehide', () => recordRun())
   const results = new ResultsScreen(overlay.addToHud, {
     onOpen: () => {
       paused = true
@@ -378,8 +402,12 @@ export async function startGame(
       paused = false
       unfreeze()
     },
-    onRestart: () => hooks.restart(),
-    onQuit: () => hooks.toTitle(),
+    onRestart: leave(() => hooks.restart()),
+    onQuit: leave(() => hooks.toTitle()),
+    onName: (name) => {
+      saveName(store, name)
+      board?.setName(boardId, runAt, name)
+    },
   })
   function showResults(auto: boolean): void {
     if (score > best) {
@@ -389,7 +417,8 @@ export async function startGame(
     nextBadgeCheck = 0
     checkBadges(performance.now() / 1000)
     if (!training) saveLife(store, life)
-    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds, missions: missions ? { finished: missionsFinished, stars: missions.stars, total: missions.total } : undefined })
+    const rank = recordRun()
+    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds, rank, name: loadName(store), missions: missions ? { finished: missionsFinished, stars: missions.stars, total: missions.total } : undefined })
   }
   const menu = new PauseMenu(overlay.addToHud, {
     volume: settings.volume,
@@ -433,8 +462,8 @@ export async function startGame(
     },
     onRecalibrate: () => startCalibration(),
     onResults: () => showResults(false),
-    onRestart: () => hooks.restart(),
-    onQuit: () => hooks.toTitle(),
+    onRestart: leave(() => hooks.restart()),
+    onQuit: leave(() => hooks.toTitle()),
   })
 
   addEventListener('keydown', (e) => {

@@ -17,10 +17,19 @@ export type ResultsData = {
   challenge?: number
   /** Free play: missions finished in this city, and the map's stars. */
   missions?: { finished: number; stars: number; total: number }
+  /** Place on this map/mode's leaderboard (1–5), when the game made it. */
+  rank?: number | null
+  /** Name shown in the name field (the last one typed). */
+  name?: string
 }
 
 const CSS = `
 .tj-res .tj-pause-card{width:min(640px,94vw)}
+.tj-res-rank{display:flex;align-items:center;gap:12px;margin:-6px 0 14px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--a) 14%,transparent);border:1px solid color-mix(in srgb,var(--a) 50%,transparent)}
+.tj-res-rank b{font:900 italic 16px system-ui,sans-serif;color:var(--a);white-space:nowrap}
+.tj-res-rank label{display:flex;align-items:center;gap:8px;flex:1;color:var(--mute);font-weight:700;font-size:13px}
+.tj-res-rank input{flex:1;min-width:0;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--ink);font:700 15px system-ui,sans-serif}
+.tj-res-rank input:focus{outline:2px solid var(--a);outline-offset:1px}
 .tj-res-score{display:flex;align-items:baseline;gap:12px;margin:4px 0 14px}
 .tj-res-score b{font:800 44px/1 system-ui,sans-serif;background:linear-gradient(100deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
 .tj-res-score span{color:var(--mute);font-weight:700}
@@ -47,6 +56,7 @@ const CSS = `
 `
 
 const n = (v: number) => fmt(v)
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** The results card's content (title, stats, spells, what fell). */
 export function resultsHtml(d: ResultsData): string {
@@ -65,6 +75,11 @@ export function resultsHtml(d: ResultsData): string {
   <p class="sub">${d.auto ? t('Kota sudah porak-poranda. Lanjut menghancurkan sisanya, atau mulai kota baru.', 'The city is in ruins. Keep wrecking what is left, or start a new city.') : `${mapName} · ${t('game dijeda', 'game paused')}`}</p>`
   return `${head}
   <div class="tj-res-score"><b>${n(d.score)}</b>${newBest ? `<span class="new">${t('Rekor baru!', 'New record!')}</span>` : `<span>${t('Rekor', 'Best')} ${n(d.prevBest)}</span>`}</div>
+  ${
+    d.rank
+      ? `<div class="tj-res-rank"><b>★ ${t('Papan rekor', 'Leaderboard')} #${d.rank}</b><label>${t('Nama', 'Name')}<input data-name type="text" maxlength="12" autocomplete="nickname" spellcheck="false" placeholder="${t('Tulis namamu', 'Type your name')}" value="${esc(d.name ?? '')}"></label></div>`
+      : ''
+  }
   <div class="tj-res-grid">
     <div><small>${t('Kehancuran', 'Destruction')}</small><b>${pct}</b></div>
     <div><small>${t('Waktu', 'Time')}</small><b>${formatDuration(d.challenge ?? s.playS)}</b></div>
@@ -87,6 +102,8 @@ export interface ResultsOptions {
   onContinue: () => void
   onRestart: () => void
   onQuit: () => void
+  /** The player typed a name for this game's leaderboard row. */
+  onName?: (name: string) => void
 }
 
 /** Results card over the paused game: keep wrecking, a new city, or the main menu. */
@@ -134,6 +151,16 @@ export class ResultsScreen {
     p.querySelector('[data-continue]')?.addEventListener('click', () => this.close())
     p.querySelector('[data-restart]')!.addEventListener('click', () => this.opts.onRestart())
     p.querySelector('[data-quit]')!.addEventListener('click', () => this.opts.onQuit())
+    const name = p.querySelector<HTMLInputElement>('[data-name]')
+    if (name) {
+      // Typing must not reach the game's keys (WASD, M, Esc…).
+      name.addEventListener('keydown', (e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter' || e.key === 'Escape') name.blur()
+      })
+      name.addEventListener('keyup', (e) => e.stopPropagation())
+      name.addEventListener('input', () => this.opts.onName?.(name.value))
+    }
     this.panel = p
     this.mount(p)
     this.opts.onOpen()
