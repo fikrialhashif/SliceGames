@@ -1,4 +1,7 @@
 import * as THREE from 'three'
+import { toScreen } from '../slicing/cutPlane'
+import { palmCentre } from '../tracking/twoHands'
+import type { Landmark, Vec2 } from '../types'
 
 /**
  * Grieta Abisal (skill 6): bring both palms together, pull them apart to grow
@@ -99,4 +102,42 @@ export const GRIETA_SPEED = 80
 /** Where the orb explodes: `hitDist` along the aim if it hits something, else at the end of its reach. */
 export function grietaTarget(eye: THREE.Vector3, dir: THREE.Vector3, hitDist: number | null): THREE.Vector3 {
   return eye.clone().addScaledVector(dir.clone().normalize(), hitDist ?? GRIETA_REACH)
+}
+
+/** Hands cover the screen a little faster than the picture, so the edges are reachable. */
+const AIM_GAIN = 1.3
+const AIM_EDGE = 0.95
+
+/** Where the orb is aimed (screen NDC): the point between both palm centres, as the hands are seen on screen. */
+export function grietaAim(play: Landmark[], off: Landmark[]): Vec2 {
+  const a = palmCentre(play)
+  const b = palmCentre(off)
+  const s = toScreen({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: 0 })
+  const c = (v: number) => Math.max(-AIM_EDGE, Math.min(AIM_EDGE, v * AIM_GAIN)) + 0
+  return { x: c(s.x), y: c(s.y) }
+}
+
+/** The throw uses the aim from this long before the push fired (the push itself moves the hands). */
+export const AIM_LEAD_S = 0.3
+
+/** Recent aims, to throw where the player was aiming rather than where the push ended. */
+export class AimMemory {
+  private samples: { t: number; aim: Vec2 }[] = []
+
+  push(aim: Vec2, t: number): void {
+    this.samples.push({ t, aim })
+    // Keep a little more than the lead.
+    while (this.samples.length > 2 && t - this.samples[1].t > AIM_LEAD_S * 2) this.samples.shift()
+  }
+
+  /** The latest aim at least `lead` s before t, else the oldest kept, or null when empty. */
+  before(t: number, lead: number): Vec2 | null {
+    let pick = this.samples[0] ?? null
+    for (const s of this.samples) if (t - s.t >= lead) pick = s
+    return pick ? pick.aim : null
+  }
+
+  clear(): void {
+    this.samples = []
+  }
 }

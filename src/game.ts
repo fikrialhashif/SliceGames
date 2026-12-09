@@ -23,7 +23,7 @@ import { fingerRatios } from './tracking/sign'
 import { PinchCut, pinchPoint, pinchRatio } from './tracking/pinch'
 import { LandmarkSmoother } from './tracking/smoother'
 import { bothHands, handGap, type HandPair, TwoHands } from './tracking/twoHands'
-import { GrietaCast, grietaRadius, grietaTarget, GRIETA_REACH } from './combat/grieta'
+import { AIM_LEAD_S, AimMemory, GrietaCast, grietaAim, grietaRadius, grietaTarget, GRIETA_REACH } from './combat/grieta'
 import { GrietaFx } from './combat/grietaFx'
 import type { Landmark } from './types'
 import { startLoop } from './loop'
@@ -553,6 +553,10 @@ export async function startGame(
   const grietaFx = new GrietaFx(scene)
   const orbAt = new THREE.Vector3()
   const orbFwd = new THREE.Vector3()
+  /** Grieta aim on screen now, recent aims, and where the held orb would land. */
+  let grietaAimNow: Vec2 | null = null
+  const grietaAims = new AimMemory()
+  let grietaShot: { to: THREE.Vector3; hot: boolean } | null = null
   const slowmo = new SlowMo()
   const hold = new HandHold(SWIPE_LOSS_GRACE_S)
   const blade = new BladeTrail()
@@ -1002,12 +1006,18 @@ export async function startGame(
     sound?.runeBoom(60)
     sound?.ready()
   }
-  // Grieta Abisal (6): an orb grown between both hands, hurled at the middle of the view.
-  function throwGrieta(size: number, t: number): void {
-    const hit = findHit(camera, { x: 0, y: 0 }, world.objects, GRIETA_REACH)
-    const dir = camera.getWorldDirection(new THREE.Vector3())
-    const to = grietaTarget(camera.position, dir, hit ? hit.point.distanceTo(camera.position) : null)
-    const from = orbAt.lengthSq() > 0 ? orbAt.clone() : camera.position.clone().addScaledVector(dir, 0.4)
+  /** Where an orb aimed at screen point `aim` lands, and whether something breakable is there. */
+  function grietaGoal(aim: Vec2): { to: THREE.Vector3; hot: boolean } {
+    camera.updateMatrixWorld()
+    const eye = camera.getWorldPosition(new THREE.Vector3())
+    const dir = new THREE.Vector3(aim.x, aim.y, 0.5).unproject(camera).sub(eye).normalize()
+    const hit = findHit(camera, aim, world.objects, GRIETA_REACH)
+    return { to: grietaTarget(eye, dir, hit ? hit.point.distanceTo(eye) : null), hot: hit?.target.cuttable === true && hit.target.mesh.userData.kind !== 'ground' }
+  }
+  // Grieta Abisal (6): an orb grown between both hands, hurled where the hands hold it on screen.
+  function throwGrieta(size: number, t: number, aim: Vec2): void {
+    const to = grietaGoal(aim).to
+    const from = orbAt.lengthSq() > 0 ? orbAt.clone() : camera.position.clone().addScaledVector(camera.getWorldDirection(new THREE.Vector3()), 0.4)
     grietaFx.launch(from, to, size)
     uses.grieta++
     castSpell('grieta', t)
@@ -1215,9 +1225,14 @@ export async function startGame(
       // Grieta Abisal: join both palms, pull apart to grow the orb, push both forward to throw it.
       const twoOpen = bothHands(pair) && palmPose(pair.play, thresholds) !== 'fist' && palmPose(pair.off, thresholds) !== 'fist'
       const span = bothHands(pair) ? (handScale(pair.play) + handScale(pair.off)) / 2 : 0
+      // Aim: where the orb is between the hands on screen, as it was just before the push.
+      grietaAimNow = bothHands(pair) ? grietaAim(pair.play, pair.off) : null
+      if (grietaAimNow) grietaAims.push(grietaAimNow, t)
       const thrown = grieta.push({ gap: handGap(pair), open: twoOpen, scale: span }, t, skill === 'grieta' && !blocked)
       if (skill === 'grieta') signActive = grieta.phase !== 'idle'
-      if (thrown) throwGrieta(thrown.size, t)
+      if (thrown) throwGrieta(thrown.size, t, grietaAims.before(t, AIM_LEAD_S) ?? grietaAimNow ?? { x: 0, y: 0 })
+      if (thrown || grieta.phase === 'idle') grietaAims.clear()
+      grietaShot = grieta.phase === 'growing' && grietaAimNow ? grietaGoal(grietaAimNow) : null
       if (hold.lost()) {
         smoother.reset()
         smoothed = null
@@ -1315,7 +1330,8 @@ export async function startGame(
         signActive && skill === 'slice' ? inReach(camera, world.objects).map((o) => o.mesh) : skill === 'lift' ? (tk.held ? [tk.held.mesh] : canLift) : [],
       )
       const aiming = skill === 'gun' && signActive && tip ? tip : null
-      overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
+      if (grietaShot && grietaAimNow) overlay.drawCrosshair(grietaAimNow, grietaShot.hot)
+      else overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
       const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && !blocked && skill !== 'grieta' ? ('ready' as const) : undefined
       // The training room keeps the meter full: its reminder would drown the skill hints, so it waits for two hands.
@@ -1339,7 +1355,11 @@ export async function startGame(
       orbAt.lerp(offHand.joint(9).getWorldPosition(tipB), 0.5)
       orbAt.addScaledVector(camera.getWorldDirection(orbFwd), 0.03)
       grietaFx.hold(orbAt, Math.max(0.05, grieta.size), t)
-    } else grietaFx.hold(null, 0, t)
+      grietaFx.aim(grietaShot ? orbAt : null, grietaShot?.to ?? orbAt, grietaRadius(grieta.size), t)
+    } else {
+      grietaFx.hold(null, 0, t)
+      grietaFx.aim(null, orbAt, 0, t)
+    }
     if (features.skillMeter) {
       const gr = gun.readiness(t)
       const pr = palmPush.readiness(t)

@@ -58,11 +58,43 @@ export class GrietaFx {
   private readonly held: Orb
   private flights: Flight[] = []
   private blasts: Blast[] = []
+  /** Aim guide: a thin line from the orb to the target, and a ring on the ground as wide as the blast. */
+  private readonly line: THREE.Line
+  private readonly ring: THREE.Mesh
 
   constructor(scene: THREE.Scene) {
     this.scene = scene
     this.held = new Orb(this.geo)
     scene.add(this.held.group)
+    this.line = new THREE.Line(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage)),
+      new THREE.LineBasicMaterial({ color: HALO, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+    )
+    this.line.frustumCulled = false
+    this.ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: HALO, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+    )
+    this.ring.frustumCulled = false
+    this.line.visible = this.ring.visible = false
+    scene.add(this.line, this.ring)
+  }
+
+  /** Show where the held orb would go (null hides the guide): a line from `from` to `to`, and the blast's reach around `to`. */
+  aim(from: THREE.Vector3 | null, to: THREE.Vector3, radius: number, t: number): void {
+    if (!from) {
+      this.line.visible = this.ring.visible = false
+      return
+    }
+    const pos = this.line.geometry.attributes.position as THREE.BufferAttribute
+    pos.setXYZ(0, from.x, from.y, from.z)
+    pos.setXYZ(1, to.x, to.y, to.z)
+    pos.needsUpdate = true
+    // On the ground under the target: the blast reaches across, not up.
+    this.ring.position.set(to.x, 0.15, to.z)
+    this.ring.scale.setScalar(radius)
+    ;(this.ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.15 * Math.sin(t * 6)
+    this.line.visible = this.ring.visible = true
   }
 
   /** The orb between the hands (null hides it), size 0..1. */
@@ -80,6 +112,7 @@ export class GrietaFx {
     this.scene.add(orb.group)
     this.flights.push({ orb, from: from.clone(), to: to.clone(), size, age: 0, time: Math.max(0.12, from.distanceTo(to) / GRIETA_SPEED) })
     this.held.group.visible = false
+    this.line.visible = this.ring.visible = false
   }
 
   /** A blast shell at `at` widening to `radius` (m). */
@@ -126,5 +159,6 @@ export class GrietaFx {
   /** Show or hide the held orb (for compiling its shader up front). */
   warmUp(on: boolean): void {
     this.held.group.visible = on
+    this.line.visible = this.ring.visible = on
   }
 }

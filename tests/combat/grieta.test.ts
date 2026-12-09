@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { expect, test } from 'vitest'
-import { GRIETA_COOLDOWN_S, GrietaCast, grietaRadius, grietaTarget, JOIN_GAP, LOSS_S, WIDE_GAP } from '../../src/combat/grieta'
+import { AIM_LEAD_S, AimMemory, GRIETA_COOLDOWN_S, GrietaCast, grietaAim, grietaRadius, grietaTarget, JOIN_GAP, LOSS_S, WIDE_GAP } from '../../src/combat/grieta'
 
 const DT = 1 / 30
 type F = { gap: number | null; open: boolean; scale: number }
@@ -88,4 +88,34 @@ test('grietaRadius grows with the orb; grietaTarget explodes where the aim hits,
   expect(grietaTarget(eye, dir, 30).z).toBeCloseTo(-30)
   const far = grietaTarget(eye, dir, null)
   expect(far.z).toBeLessThan(-50)
+})
+
+test('grietaAim: the point between both palms on screen (mirrored like the hand), reaching the edges a little before the hands do', () => {
+  const palm = (x: number, y: number) => Array.from({ length: 21 }, () => ({ x, y, z: 0 }))
+  // Palms either side of the picture centre: aim at the middle of the screen.
+  expect(grietaAim(palm(0.4, 0.5), palm(0.6, 0.5))).toEqual({ x: 0, y: 0 })
+  // Both hands toward the picture's left = the player's right (selfie view): aim right, and up when raised.
+  const a = grietaAim(palm(0.2, 0.3), palm(0.3, 0.3))
+  expect(a.x).toBeGreaterThan(0.5)
+  expect(a.y).toBeGreaterThan(0.4)
+  // Never off screen.
+  const edge = grietaAim(palm(0, 0), palm(0, 0))
+  expect(edge.x).toBeLessThanOrEqual(0.95)
+  expect(edge.y).toBeLessThanOrEqual(0.95)
+})
+
+test('AimMemory gives the aim from just before the push, so pushing does not move it', () => {
+  const m = new AimMemory()
+  m.push({ x: 0.5, y: 0.1 }, 0)
+  m.push({ x: 0.5, y: 0.1 }, 0.5)
+  // The push itself drifts the hands.
+  m.push({ x: 0.3, y: -0.2 }, 0.6)
+  m.push({ x: 0.1, y: -0.4 }, 0.7)
+  expect(m.before(0.7, AIM_LEAD_S)).toEqual({ x: 0.5, y: 0.1 })
+  // Nothing old enough: the oldest it has.
+  const n = new AimMemory()
+  n.push({ x: 0.2, y: 0 }, 1)
+  expect(n.before(1, AIM_LEAD_S)).toEqual({ x: 0.2, y: 0 })
+  n.clear()
+  expect(n.before(1, AIM_LEAD_S)).toBeNull()
 })
