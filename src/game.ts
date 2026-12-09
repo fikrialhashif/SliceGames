@@ -22,6 +22,7 @@ import { CALIBRATION_KEY, Calibrator, DEFAULT_THRESHOLDS, parseThresholds, type 
 import { fingerRatios } from './tracking/sign'
 import { PinchCut, pinchPoint, pinchRatio } from './tracking/pinch'
 import { LandmarkSmoother } from './tracking/smoother'
+import { type HandPair, TwoHands } from './tracking/twoHands'
 import type { Landmark } from './types'
 import { startLoop } from './loop'
 import { BladeTrail } from './ui/bladeTrail'
@@ -222,6 +223,13 @@ export async function startGame(
   hand.mirrored = playHand === 'left'
   tracker.play = playHand
   scene.add(hand.group)
+  // The other hand, shown whenever the camera sees both (no skill effects yet: ready for two-hand skills).
+  const offHand = new HandModel()
+  scene.add(offHand.group)
+  const twoHands = new TwoHands(SWIPE_LOSS_GRACE_S)
+  let pair: HandPair = { play: null, off: null, offHandedness: null }
+  /** The off hand as drawn: only beside a shown playing hand (alone, a hand already drives the main model). */
+  const offShown = () => (shown ? pair.off : null)
   /** Saved progress (best scores, missions, badges, unlocked colours). */
   const store: Pick<Storage, 'getItem' | 'setItem'> = (() => {
     try {
@@ -233,17 +241,19 @@ export async function startGame(
   // Gaya: energy, sleeve, skin and Vacío colours (anything still locked plays as the default).
   const style = effectiveStyle(settings.style, readStyleProgress(store))
   applyStyle(style, hand)
+  applyStyle(style, offHand)
   const rainbow = styleCycles(style)
   // Realistic textured hand; the procedural hand stands in until it has loaded (or if it fails).
   loadRiggedHand(`${import.meta.env.BASE_URL}models/hand/`)
-    .then((m) =>
-      hand.useRigged(m.skin, {
-        wristHalfWidth: m.meta.wristHalfWidth,
-        wristHalfDepth: m.meta.wristHalfDepth,
-        map: m.map,
-        normalMap: m.normalMap,
-      }),
-    )
+    .then((m) => {
+      for (const h of [hand, offHand])
+        h.useRigged(m.skin, {
+          wristHalfWidth: m.meta.wristHalfWidth,
+          wristHalfDepth: m.meta.wristHalfDepth,
+          map: m.map,
+          normalMap: m.normalMap,
+        })
+    })
     .catch((e) => console.warn('Model tangan gagal dimuat, pakai tangan prosedural:', e))
   const energy = new EnergyBlade()
   scene.add(energy.group)
@@ -555,6 +565,7 @@ export async function startGame(
   const samples = [Highlighter.warmUpSample(), fadeWarmUpSample()]
   scene.add(...samples)
   hand.group.visible = true
+  offHand.group.visible = true
   energy.group.visible = true
   runes.warmUp(true)
   skyRunes.warmUp(true)
@@ -574,6 +585,7 @@ export async function startGame(
   post.setLens(null)
   scene.remove(...samples)
   hand.group.visible = false
+  offHand.group.visible = false
   energy.group.visible = false
   runes.warmUp(false)
   skyRunes.warmUp(false)
@@ -755,6 +767,8 @@ export async function startGame(
     camera.updateMatrixWorld()
     if (photoHand && shown) hand.update(shown, toScreen(shown[8]), camera, false)
     hand.group.visible = photoHand && !!shown
+    const off = photoHand ? offShown() : null
+    offHand.update(off, off ? toScreen(off[8]) : { x: 0, y: 0 }, camera, false)
     post.render(0)
   }
   /** Something `size` m across was destroyed at time t: combo, points, HUD. */
@@ -1144,6 +1158,7 @@ export async function startGame(
       }
       // Brief dropouts (motion blur) keep the last hand on screen; longer ones reset.
       shown = hold.update(result ? smoothed : null, t)
+      pair = twoHands.update(tracker.all, playHand, t)
       if (hold.lost()) {
         smoother.reset()
         smoothed = null
@@ -1249,12 +1264,15 @@ export async function startGame(
       overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralShown, handsSeen: tracker.all.length }))
       overlay.setAstral(astral.fill, astral.ready, twoPalms.progress)
       overlay.setCamStatus(camStatus({ hand: handSeen, sign: signActive, skill, calibrating: calibrator !== null, hole, playHand }))
-      overlay.drawHand(result, signActive, playHand)
+      overlay.drawHand(result, signActive, playHand, tracker.all.find((h) => h !== result) ?? null)
       showTraining(t, result && acceptsHand(result.handedness, playHand) ? smoothed : null)
     }
 
     prof.mark('tracking')
     hand.update(shown, shown ? toScreen(shown[8]) : { x: 0, y: 0 }, camera, signActive)
+    const off = offShown()
+    offHand.mirrored = (pair.offHandedness ?? (playHand === 'left' ? 'Right' : 'Left')) === 'Left'
+    offHand.update(off, off ? toScreen(off[8]) : { x: 0, y: 0 }, camera, false)
     if (features.skillMeter) {
       const gr = gun.readiness(t)
       const pr = palmPush.readiness(t)
@@ -1463,6 +1481,7 @@ export async function startGame(
     // Cinematic swing: the view (and the hand in it) moves aside for a moment.
     camera.position.add(cs.offset)
     hand.group.position.add(cs.offset)
+    offHand.group.position.add(cs.offset)
     energy.group.position.add(cs.offset)
     // Gun recoil: a quick upward kick of the view and an FOV punch.
     const rc = recoil.update(dt)

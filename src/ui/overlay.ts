@@ -444,7 +444,12 @@ function fingerState(r: number): 'lurus' | 'tekuk' | '?' {
  * green when in the right pose and red when not, plus a readout of the
  * straightness ratios used by the sign classifier.
  */
-export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Right' } | null, signActive: boolean, play: PlayHand = 'right'): void {
+export function drawHand(
+  hand: { landmarks: Landmark[]; handedness: 'Left' | 'Right' } | null,
+  signActive: boolean,
+  play: PlayHand = 'right',
+  other: { landmarks: Landmark[] } | null = null,
+): void {
   if (!skeleton) {
     skeleton = document.createElement('canvas')
     // Same shape as the video, at twice the CSS size of the big frame: crisp lines on HiDPI screens.
@@ -460,6 +465,27 @@ export function drawHand(hand: { landmarks: Landmark[]; handedness: 'Left' | 'Ri
   const W = skeleton.width
   const H = skeleton.height
   ctx.clearRect(0, 0, W, H)
+  // The other hand: thin grey bones under the playing hand's coloured ones.
+  if (other) {
+    const o = other.landmarks
+    const op = (i: number) => [o[i].x * W, fromFourThree(o[i].y, camAspect) * H] as const
+    ctx.lineWidth = 3
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = 'rgba(200,205,215,.55)'
+    ctx.fillStyle = 'rgba(220,225,235,.7)'
+    ctx.beginPath()
+    for (const [a, b] of BONES) {
+      ctx.moveTo(...op(a))
+      ctx.lineTo(...op(b))
+    }
+    ctx.stroke()
+    for (let i = 0; i < 21; i++) {
+      const [x, y] = op(i)
+      ctx.beginPath()
+      ctx.arc(x, y, 3, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
   if (!hand) {
     debug!.textContent = t('Tangan tidak terlihat', 'No hand in view')
     return
