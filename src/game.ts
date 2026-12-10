@@ -64,7 +64,7 @@ import { PinchHold, type HoldState } from './tracking/pinch'
 import { handScale, PalmPush } from './tracking/push'
 import type { Vec2 } from './types'
 import { Cinematic } from './world/cinematic'
-import { type CutFrame, CutscenePlayer, endingShots, lluviaShots, markStorySeen, openingShots, storySeen, storyShots, type Shot } from './world/cutscene'
+import { type CutFrame, CutscenePlayer, dialogueShots, endingShots, lluviaShots, markStorySeen, openingShots, storySeen, storyShots, type Shot } from './world/cutscene'
 import { Silhouette } from './world/silhouette'
 import { CutsceneUi, FistSkip } from './ui/cutsceneUi'
 import { MusicPlayer, SONGS } from './audio/music'
@@ -85,12 +85,17 @@ import { coach } from './tracking/coach'
 import { fmt, t as tx } from './i18n'
 import { BattleDirector } from './npc/director'
 import type { Npc } from './npc/brain'
+import { Battle } from './npc/battle'
+import { chapter, chooseEnding, completeChapter, EcoCues, type EcoCue, ENDINGS, type Ending, GUARD_WAVES, GUARDS_AT, guardGates, loadStory, saveStory, StoryGoals, storySkills, unlockLabel, ECO, type Line, CHAPTERS } from './world/story'
+import { EcoLine, showCard, showChoice } from './ui/storyUi'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
 export interface GameMenuHooks {
   saveSettings: (s: Settings) => void
   toTitle: () => void
   restart: () => void
+  /** Start a game in another mode (the next story chapter). */
+  startMode: (m: GameMode) => void
 }
 
 /** Calibration measures the straight/bent finger ratios on this pose (used by the pistol sign). */
@@ -138,8 +143,11 @@ export async function startGame(
   const training = mode.kind === 'training'
   // Pertarungan: the Rune Ruins, wave after wave of enemies.
   const battleMode = mode.kind === 'battle' ? mode : null
-  const playMap = training ? 'senja' : battleMode ? 'reruntuhan' : settings.map
-  const weather = training ? 'clear' : settings.weather
+  // Mode Cerita: the chapter's map and weather, its skills, Eco and the goals.
+  const storyMode = mode.kind === 'story' ? mode : null
+  const story = storyMode ? chapter(storyMode.chapter) : null
+  const playMap = training ? 'senja' : story ? story.map : battleMode ? 'reruntuhan' : settings.map
+  const weather = training ? 'clear' : story ? (story.weather ?? 'clear') : settings.weather
   const env = buildEnvironment(playMap, scene, quality, (m) => physics.follow(m), {
     weather,
     timeFlows: !training,
@@ -274,8 +282,11 @@ export async function startGame(
   overlay.showHelp()
   // Skills (1 slice, 2 gun, 3 black hole, 4 lift, 5 push); each counts its own successful uses for the hints.
   let skill: SkillId = 'slice'
+  // Mode Cerita opens skills chapter by chapter (the epilogue has them all); Lluvia Astral only once freed.
+  const allowed: SkillId[] = story && !story.epilogue ? storySkills(story.id) : SKILLS.map((k) => k.id)
+  let lluviaOk = !story || story.lluvia
   const uses: Record<SkillId, number> = { slice: 0, gun: 0, hole: 0, lift: 0, push: 0, grieta: 0 }
-  const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ id: k.id, key: k.key, label: k.label, active: k.id === skill })))
+  const showSkills = () => overlay.setSkills(SKILLS.filter((k) => allowed.includes(k.id)).map((k) => ({ id: k.id, key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
   const gun = new GunTrigger(settings.sensitivity)
   const gunSign = new GunSignLatch()
@@ -300,8 +311,15 @@ export async function startGame(
   // Pertarungan: enemies, the player's health and the waves; null in every other mode.
   let battleEndAt = Infinity
   let heldNpc: Npc | null = null
-  const director = battleMode
-    ? new BattleDirector(scene, battleMode.difficulty, {
+  /** Chapter 3: the guards come once enough of the harbour is down; chapter 4 is the full battle. */
+  const guardsChapter = story?.goal.guards === true
+  let guardsOn = !guardsChapter
+  let guardsWon = false
+  let battleWon = false
+  const battleDiff = battleMode?.difficulty ?? storyMode?.difficulty ?? 'normal'
+  const fights = !!battleMode || guardsChapter || story?.goal.battle === true
+  const director = fights
+    ? new BattleDirector(scene, battleDiff, {
         scored: (size, t, kind, by) => scored(size, t, kind, by),
         mission: (e) => mission(e),
         sound,
@@ -309,11 +327,30 @@ export async function startGame(
         flash: (k) => overlay.flashScreen(k),
         dust: (at, n, spread) => dust.spawn(at, n, spread),
         debris: (at, color, n) => debris.spawn(at, color, n),
-        ended: () => {
+        ended: (won) => {
+          if (guardsChapter && won) {
+            guardsWon = true
+            ecoSay('guardsDown')
+            return
+          }
+          battleWon = won
           battleEndAt = frameT + 2.5
         },
-      })
+        wave: (n, _total, boss) => {
+          if (n === 3) ecoSay('wave3')
+          if (boss && story && !lluviaOk) {
+            lluviaOk = true
+            astral.add(Infinity)
+            ecoSay('beforeBoss')
+            overlay.showBanner(`✦ ${tx('Skill baru', 'New skill')}: Lluvia Astral`, undefined, 3200)
+          }
+        },
+        phase: (n) => {
+          if (n === 2) ecoSay('bossPhase2')
+        },
+      }, undefined, guardsChapter ? new Battle(battleDiff, Math.random, { waves: GUARD_WAVES, gates: guardGates(obstacleBoxes(world.objects)) }) : undefined)
     : null
+  if (guardsChapter) director?.show(false)
   /** Extra detail when something breaks: window glass from buildings, an alarm from cars. */
   const wrecked = (kind: string, point: THREE.Vector3, size: number, t: number) => {
     if (isGlassy(kind)) {
@@ -385,9 +422,9 @@ export async function startGame(
   const clock = mode.kind === 'timed' ? new ChallengeClock(mode.seconds) : null
   /** Best score for this map (and, in a challenge, this duration). */
   // Nothing from the training room counts toward records, missions or lifetime stats.
-  const loadRunBest = () => (training ? 0 : mode.kind === 'timed' ? loadChallengeBest(store, settings.map, mode.seconds) : loadBest(store, settings.map))
+  const loadRunBest = () => (training || story ? 0 : mode.kind === 'timed' ? loadChallengeBest(store, settings.map, mode.seconds) : loadBest(store, settings.map))
   const saveRunBest = (v: number) => {
-    if (training) return
+    if (training || story) return
     if (mode.kind === 'timed') saveChallengeBest(store, settings.map, mode.seconds, v)
     else saveBest(store, settings.map, v)
   }
@@ -409,7 +446,7 @@ export async function startGame(
     smoother.reset()
   }
   // Local leaderboard: one row per game (keyed by its start time), never in training.
-  const board = training ? null : new Leaderboard(store)
+  const board = training || story ? null : new Leaderboard(store)
   const boardId = boardKey(settings.map, mode.kind === 'timed' ? mode.seconds : mode.kind === 'battle' ? mode.difficulty : 'free')
   const runAt = Date.now()
   /** Put this game on the board (or raise its row); its place 1–5, or null. A challenge counts only once time is up. */
@@ -469,6 +506,7 @@ export async function startGame(
     features,
     challenge: clock?.seconds,
     training,
+    story: story ? `${story.epilogue ? tx('Epilog', 'Epilogue') : tx(`Babak ${story.id}`, `Chapter ${story.id}`)} · ${tx(story.title.id, story.title.en)}` : undefined,
     onOpen: () => {
       paused = true
       freeze()
@@ -544,7 +582,7 @@ export async function startGame(
     }
     if (paused) return
     const picked = skillForKey(e.code)
-    if (picked && picked !== skill) {
+    if (picked && picked !== skill && allowed.includes(picked)) {
       skill = picked
       signActive = false
       showSkills()
@@ -736,7 +774,7 @@ export async function startGame(
   if (clock) overlay.setTimer(formatTimer(clock.seconds))
 
   // First-game tutorial: one step per skill, ticked off as the player pulls each one off.
-  let tutorial: Tutorial | null = features.tutorial && !loadTutorialDone(store) ? new Tutorial() : null
+  let tutorial: Tutorial | null = features.tutorial && !story && !loadTutorialDone(store) ? new Tutorial() : null
   let tutTimer = 0
   const skipTut = () => {
     tutorial = null
@@ -863,7 +901,10 @@ export async function startGame(
     const gained = pointsFor(size, c.mult)
     score += gained
     // Lluvia Astral fills from points (not from its own meteors).
-    if (by !== 'astral') astral.add(gained)
+    if (by !== 'astral' && lluviaOk) astral.add(gained)
+    storyCombo = Math.max(storyCombo, c.count)
+    if (c.count >= 10) ecoSay('combo10')
+    if (kind === 'building') ecoSay('firstFall')
     overlay.showCombo(c.count, c.mult, gained)
     comboShown = c.count >= 2
     overlay.setScore(ratio, score, best)
@@ -1246,6 +1287,161 @@ export async function startGame(
 
   const prof = new FrameProfiler()
   let worstGap = 0
+  // ---- Mode Cerita ----
+  const storyProg = story ? loadStory(store) : null
+  const goals = story && !story.epilogue ? new StoryGoals(story.goal) : null
+  const cues = story ? new EcoCues(story) : null
+  const ecoLine = story ? new EcoLine() : null
+  let storyCombo = 0
+  let storyDone = false
+  const say = (l: Line) => tx(l.id, l.en)
+  const chapterName = (id: number) => (id === 5 ? tx('Epilog', 'Epilogue') : tx(`Babak ${id}`, `Chapter ${id}`))
+  function ecoSay(cue: EcoCue): void {
+    const l = cues?.fire(cue)
+    if (l) {
+      ecoLine?.say(say(l))
+      sound?.ready()
+    }
+  }
+  /** Every half second: Eco's cues on how far the city is gone, the guards, and the goals. */
+  function storyTick(): void {
+    if (!story || storyDone) return
+    if (ratio >= 0.25) ecoSay('ratio25')
+    if (ratio >= 0.5) ecoSay('ratio50')
+    if (guardsChapter && !guardsOn && ratio >= GUARDS_AT) {
+      guardsOn = true
+      director?.show(true)
+      ecoSay('guards')
+    }
+    if (!goals) return
+    const total = GUARD_WAVES[0].spawns.length
+    const g = goals.update({
+      ratio,
+      combo: storyCombo,
+      guards: guardsChapter ? { down: guardsWon ? total : Math.min(total, director?.defeated ?? 0), total } : null,
+      battle: story.goal.battle && director ? { wave: director.wave, total: director.battle.runner.total, won: director.battle.over === 'won' } : null,
+    })
+    overlay.setMissions(
+      g.parts.map((p) => ({ id: p.id, text: (p.done ? '✓ ' : '') + say(p.text), progress: p.progress, goal: p.goal, unit: p.unit })),
+      0,
+      0,
+      `${chapterName(story.id)} · ${say(story.title)}`,
+    )
+    // The battle chapter ends through the battle (with its pause after the last blow).
+    if (g.done && !story.goal.battle) finishChapter()
+  }
+  /** Stop the world behind a card. */
+  const holdStill = () => {
+    paused = true
+    freeze()
+  }
+  function storyOpening(): void {
+    if (!story) return
+    const eco = (lines: Line[], title: { title: string; sub?: string } | null, back: boolean) => dialogueShots(eyeNow(), facing(), title, lines.map(say), ECO, back)
+    if (story.epilogue) {
+      playCut(eco(story.opening, { title: chapterName(5), sub: say(story.title) }, false), () => void epilogueChoice())
+      return
+    }
+    const opening = eco(story.opening, { title: chapterName(story.id), sub: say(story.title) }, true)
+    if (story.id === 1) {
+      markStorySeen(store)
+      playCut(storyShots(eyeNow(), facing()), () => playCut(opening))
+    } else playCut(opening)
+  }
+  /** The chapter's goals are met (or its battle won): closing words, save, the card with what was freed. */
+  function finishChapter(): void {
+    if (!story || !storyProg || storyDone) return
+    storyDone = true
+    resultsShown = true
+    ecoLine?.hide()
+    overlay.setMissions(null)
+    const id = story.id
+    completeChapter(storyProg, id, score)
+    saveStory(store, storyProg)
+    saveLife(store, life)
+    checkBadges(performance.now() / 1000)
+    const card = () => {
+      holdStill()
+      const next = id < 4 ? CHAPTERS[id] : CHAPTERS[4]
+      showCard({
+        kicker: tx(`${chapterName(id)} selesai`, `${chapterName(id)} complete`),
+        title: say(story.title),
+        unlocks: story.unlocks.map(unlockLabel),
+        stats: [
+          { label: tx('Skor', 'Score'), value: fmt(score) },
+          { label: tx('Hancur', 'Destroyed'), value: `${Math.round(ratio * 100)}%` },
+          { label: tx('Combo terbaik', 'Best combo'), value: `×${storyCombo}` },
+        ],
+        buttons: [
+          { label: `${tx('Lanjut', 'Continue')}: ${chapterName(next.id)} · ${say(next.title)}`, act: () => hooks.startMode({ kind: 'story', chapter: next.id, difficulty: storyMode?.difficulty ?? 'normal' }) },
+          { label: tx('Ulangi babak', 'Replay chapter'), act: () => hooks.restart() },
+          { label: tx('Menu utama', 'Main menu'), act: () => hooks.toTitle() },
+        ],
+      })
+    }
+    if (story.closing.length) playCut(dialogueShots(eyeNow(), facing(), null, story.closing.map(say), ECO, false), card)
+    else card()
+  }
+  /** Fallen in a fight: try the chapter again or leave. */
+  function failChapter(): void {
+    if (!story) return
+    storyDone = true
+    ecoLine?.say(tx('Bangun… kita coba lagi.', "Get up… let's try again."))
+    holdStill()
+    showCard({
+      kicker: `${chapterName(story.id)} · ${say(story.title)}`,
+      title: tx('Kamu tumbang', 'You have fallen'),
+      text: director ? tx(`Gelombang ${director.wave} · ${director.defeated} musuh dikalahkan`, `Wave ${director.wave} · ${director.defeated} enemies defeated`) : undefined,
+      buttons: [
+        { label: tx('Ulangi babak', 'Retry chapter'), act: () => hooks.restart() },
+        { label: tx('Menu utama', 'Main menu'), act: () => hooks.toTitle() },
+      ],
+    })
+  }
+  /** The epilogue: the player chooses, the ending plays, the story is done. */
+  async function epilogueChoice(): Promise<void> {
+    if (!storyProg) return
+    holdStill()
+    const pick = (await showChoice(tx('Epilog', 'Epilogue'), tx('Apa pilihanmu?', 'What do you choose?'), [
+      { key: 'free', title: say(ENDINGS.free.title), text: say(ENDINGS.free.blurb) },
+      { key: 'seal', title: say(ENDINGS.seal.title), text: say(ENDINGS.seal.blurb) },
+    ])) as Ending
+    paused = false
+    unfreeze()
+    chooseEnding(storyProg, pick)
+    saveStory(store, storyProg)
+    // The sky answers: rune light everywhere (free) or a calm white flash as the seal closes.
+    const ahead = eyeNow().addScaledVector(facing(), 40)
+    if (pick === 'free') {
+      for (let i = 0; i < 7; i++) runes.spawn(ahead.clone().add(new THREE.Vector3((i - 3) * 9, 18 + (i % 3) * 6, (i % 2) * 8)), 6 + (i % 3) * 2, new THREE.Vector3(0, -1, 0), camera)
+      overlay.flashScreen(0.6, 'fire')
+      sound?.runeBoom(30)
+    } else {
+      overlay.flashScreen(0.9)
+      sound?.ready()
+    }
+    playCut(dialogueShots(eyeNow(), facing(), { title: tx('Akhir', 'The End'), sub: say(ENDINGS[pick].title) }, ENDINGS[pick].lines.map(say), ECO, true), () => {
+      nextBadgeCheck = 0
+      checkBadges(performance.now() / 1000)
+      holdStill()
+      const total = Object.values(storyProg.scores).reduce((a, v) => a + (v ?? 0), 0)
+      showCard({
+        kicker: tx('Tamat', 'The End'),
+        title: say(ENDINGS[pick].title),
+        text: tx('Terima kasih sudah memainkan Mode Cerita "Segel Kota".', 'Thank you for playing the "Sealed Cities" story.'),
+        stats: [
+          { label: tx('Babak selesai', 'Chapters'), value: `${storyProg.cleared.filter((c) => c <= 4).length}/4` },
+          { label: tx('Skor cerita', 'Story score'), value: fmt(total) },
+          { label: tx('Ending dilihat', 'Endings seen'), value: `${storyProg.endings.length}/2` },
+        ],
+        buttons: [
+          { label: tx('Menu utama', 'Main menu'), act: () => hooks.toTitle() },
+          { label: tx('Pilih ending lain', 'Choose another ending'), act: () => hooks.restart() },
+        ],
+      })
+    })
+  }
+
   const frame = (now: number) => {
     if (paused) {
       // Frozen: the last frame stays on screen; no tracking, physics or time passing.
@@ -1318,7 +1514,7 @@ export async function startGame(
       // Lluvia Astral: both palms open while its meter is full (the Vacío does not charge meanwhile).
       const poses = tracker.all.map((h) => palmPose(h.landmarks, thresholds))
       // Grieta Abisal (skill 6) owns two open palms: Lluvia Astral waits for another skill.
-      const astralOn = astral.ready && skill !== 'grieta'
+      const astralOn = astral.ready && skill !== 'grieta' && lluviaOk
       const twoUp = astralOn && poses.length >= 2
       if (twoPalms.push(skill === 'grieta' ? [] : poses, astralOn && !blocked, trackDt)) lluviaAstral(t)
       hole = caster.push(pose, t, skill === 'hole' && !blocked && !twoUp)
@@ -1508,7 +1704,7 @@ export async function startGame(
       if (grietaShot && grietaAimNow) overlay.drawCrosshair(grietaAimNow, grietaShot.hot)
       else overlay.drawCrosshair(aiming, !!aiming && findHit(camera, aiming, world.objects, GUN_RANGE)?.target.cuttable === true)
       const handSeen = !shown ? 'none' : handedness === 'Left' ? 'left' : 'right'
-      const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && !blocked && skill !== 'grieta' ? ('ready' as const) : undefined
+      const astralHint = twoPalms.progress > 0 ? twoPalms.progress : astral.ready && lluviaOk && !blocked && skill !== 'grieta' ? ('ready' as const) : undefined
       // The training room keeps the meter full: its reminder would drown the skill hints, so it waits for two hands.
       const astralShown = training && tracker.all.length < 2 && twoPalms.progress === 0 ? undefined : astralHint
       overlay.showHint(hintFor({ hand: handSeen, sign: signActive, cuts: uses[skill], calibrating: calibrator !== null, skill, hole, playHand, astral: astralShown, handsSeen: tracker.all.length, grieta: grieta.phase === 'idle' && grieta.readiness(t) < 1 ? 'cooldown' : grieta.phase }))
@@ -1693,12 +1889,14 @@ export async function startGame(
     env.atmosphere.flare = meteors.flare
     env.atmosphere.flareColor.copy(meteors.flareColor)
     grietaHits(dt, t)
-    if (director && !blocked) director.update(wdt, t, camera, mover.yaw, obstacles)
-    director?.show(!cut.active)
+    if (director && !blocked && guardsOn && !storyDone) director.update(wdt, t, camera, mover.yaw, obstacles)
+    director?.show(!cut.active && guardsOn)
     if (t >= battleEndAt && !resultsShown) {
       battleEndAt = Infinity
       resultsShown = true
-      endGame(true)
+      if (!story) endGame(true)
+      else if (battleWon) finishChapter()
+      else failChapter()
     }
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.
@@ -1727,7 +1925,8 @@ export async function startGame(
       }
       overlay.setScore(ratio, score, best)
       if (arenaSlots) refillArena(t)
-      if (!clock && !training && !director && !resultsShown && ratio >= RESULTS_AT) {
+      if (story) storyTick()
+      if (!clock && !training && !story && !director && !resultsShown && ratio >= RESULTS_AT) {
         resultsShown = true
         showResults(true)
       }
@@ -1828,7 +2027,8 @@ export async function startGame(
     }
   }
   // The very first game tells the story; every game opens with a sweep over the city.
-  if (cutsOn) {
+  if (story) storyOpening()
+  else if (cutsOn) {
     if (!storySeen(store)) {
       markStorySeen(store)
       playCut(storyShots(eyeNow(), facing()))

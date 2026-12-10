@@ -12,6 +12,7 @@ import { BATTLE_DIFFICULTIES, type BattleDifficulty, CHALLENGE_DURATIONS, type C
 import { DIFFICULTY_NAME } from './battleHud'
 import { fmt, getLang, type Lang, t } from '../i18n'
 import { boardHtml } from './boardPanel'
+import { CHAPTERS, chapterUnlocked, ENDINGS, type ChapterId, type StoryProgress } from '../world/story'
 import { boardKey, type BoardMode, type RunEntry } from '../world/leaderboard'
 
 export type MenuSound = 'move' | 'select' | 'start'
@@ -27,6 +28,8 @@ export interface TitleOptions {
   leaderboard: (board: string) => RunEntry[]
   /** Training lessons passed, out of how many. */
   trainingProgress: () => { passed: number; total: number }
+  /** Mode Cerita: chapters done, best scores, the ending chosen. */
+  storyProgress: () => StoryProgress
   /** Missions done on `map`, out of how many. */
   missionStars: (map: MapId) => { stars: number; total: number }
   /** Every badge with whether it is earned and how far along it is. */
@@ -138,6 +141,9 @@ const CSS = `
 .tt-mode span{color:#aaa4c6;font-size:13px}
 .tt-mode em{font:700 12px system-ui,sans-serif;font-style:normal;color:var(--a)}
 .tt-durs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.tt-chapters{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.tt-mode.locked{opacity:.45;cursor:not-allowed}
+.tt-mode em{font-style:normal}
 .tt-dur{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 8px 12px;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#fff;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
 .tt-dur b{font:900 italic 40px/1 system-ui,sans-serif}
 .tt-dur span{font:700 11px ui-monospace,monospace;letter-spacing:.2em;color:#aaa4c6;text-transform:uppercase}
@@ -275,7 +281,7 @@ const PUSH_SVG = () => `<svg viewBox="0 0 120 140" aria-label="${t('Contoh Golpe
   </g>
 </svg>`
 
-type Screen = 'main' | 'start' | 'challenge' | 'maps' | 'collection' | 'options'
+type Screen = 'main' | 'start' | 'story' | 'challenge' | 'maps' | 'collection' | 'options'
 type ColTab = 'style' | 'badges' | 'records'
 type OptTab = 'audio' | 'video' | 'gesture' | 'features' | 'controls' | 'credits'
 
@@ -301,10 +307,11 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       <div class="tt-sub">${t('Tebas gedung dan tembakkan energi — cukup dengan jarimu.', 'Slice buildings and fire energy — with nothing but your fingers.')}</div>
       <nav class="tt-menu" aria-label="${t('Menu utama', 'Main menu')}">
         <button class="tt-item" data-act="start"><small>01</small>${t('Mulai', 'Start')}</button>
-        <button class="tt-item" data-act="challenge"><small>02</small>${t('Tantangan Waktu', 'Time Challenge')}</button>
-        <button class="tt-item" data-act="maps"><small>03</small>${t('Pilih Map', 'Choose Map')}</button>
-        <button class="tt-item" data-act="collection"><small>04</small>${t('Koleksi', 'Collection')}</button>
-        <button class="tt-item" data-act="options"><small>05</small>${t('Opsi', 'Options')}</button>
+        <button class="tt-item" data-act="story"><small>02</small>${t('Cerita', 'Story')}</button>
+        <button class="tt-item" data-act="challenge"><small>03</small>${t('Tantangan Waktu', 'Time Challenge')}</button>
+        <button class="tt-item" data-act="maps"><small>04</small>${t('Pilih Map', 'Choose Map')}</button>
+        <button class="tt-item" data-act="collection"><small>05</small>${t('Koleksi', 'Collection')}</button>
+        <button class="tt-item" data-act="options"><small>06</small>${t('Opsi', 'Options')}</button>
       </nav>
       <div class="tt-chip">Map: <b class="tt-mapname"></b></div>
     </div>
@@ -378,6 +385,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     root.appendChild(panel)
     if (next === 'start') renderStart(panel)
     else if (next === 'maps') renderMaps(panel)
+    else if (next === 'story') renderStory(panel)
     else if (next === 'challenge') renderChallenge(panel)
     else if (next === 'collection') renderCollection(panel)
     else renderOptions(panel)
@@ -564,6 +572,54 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     }
     p.querySelector('.tt-back')!.addEventListener('click', back)
     p.querySelector<HTMLButtonElement>('.tt-mode')?.focus()
+  }
+
+  const renderStory = (p: HTMLElement) => {
+    const prog = opts.storyProgress()
+    const mapName = (id: MapId) => MAPS.find((m) => m.id === id)!.name
+    const done = (id: ChapterId) => prog.cleared.includes(id)
+    const ending = prog.ending ? `<em>✓ ${t('Ending', 'Ending')}: ${t(ENDINGS[prog.ending].title.id, ENDINGS[prog.ending].title.en)}</em>` : ''
+    p.classList.add('wide')
+    p.innerHTML = `<h2>${t('Mode <span>Cerita</span>', 'Story <span>Mode</span>')}</h2><p class="tt-lead">${t('Segel Kota: bebaskan rune-rune yang terkunci di bawah kota, dipandu Eco. Skill terbuka satu per satu.', 'Sealed Cities: free the runes locked beneath the cities, guided by Eco. Skills open up one by one.')}</p>
+      <div class="tt-modes tt-chapters">${CHAPTERS.map((c) => {
+        const open = chapterUnlocked(prog, c.id)
+        const head = c.epilogue ? t('Epilog', 'Epilogue') : t(`Babak ${c.id}`, `Chapter ${c.id}`)
+        const best = prog.scores[c.id]
+        const status = !open ? `🔒 ${t('Selesaikan babak sebelumnya', 'Finish the chapter before')}` : c.epilogue ? (ending || t('Pilihan menantimu', 'A choice awaits')) : done(c.id) ? `<em>✓ ${t('Selesai', 'Done')}${best ? ` · ${fmt(best)}` : ''}</em>` : t('Belum dimainkan', 'Not played yet')
+        return `<button class="tt-mode${open ? '' : ' locked'}" data-chapter="${c.id}"${open ? '' : ' disabled aria-disabled="true"'}><b>${head} · ${t(c.title.id, c.title.en)}</b><span>${mapName(c.map)}</span><span>${status}</span></button>`
+      }).join('')}</div>
+      <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
+    const pickDifficulty = () => {
+      p.innerHTML = `<h2>${t('Babak 4 · <span>Gerbang Terakhir</span>', 'Chapter 4 · <span>The Last Gate</span>')}</h2><p class="tt-lead">${t('Pilih tingkat kesulitan pertarungan.', 'Choose the battle difficulty.')}</p>
+        <div class="tt-modes">${BATTLE_DIFFICULTIES.map((d) => `<button class="tt-mode" data-diff="${d}"><b>⚔ ${DIFFICULTY_NAME[d]()}</b></button>`).join('')}</div>
+        <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
+      for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-mode')) {
+        b.addEventListener('focus', () => opts.onSound('move'))
+        b.addEventListener('click', () => {
+          const d = b.dataset.diff
+          if (isBattleDifficulty(d)) begin({ kind: 'story', chapter: 4, difficulty: d })
+        })
+      }
+      p.querySelector('.tt-back')!.addEventListener('click', () => {
+        opts.onSound('move')
+        renderStory(p)
+      })
+      p.querySelectorAll<HTMLButtonElement>('.tt-mode')[1]?.focus()
+    }
+    for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-mode')) {
+      b.addEventListener('focus', () => opts.onSound('move'))
+      b.addEventListener('click', () => {
+        const id = Number(b.dataset.chapter) as ChapterId
+        if (!chapterUnlocked(prog, id)) return
+        if (id === 4) {
+          opts.onSound('select')
+          pickDifficulty()
+        } else begin({ kind: 'story', chapter: id, difficulty: 'normal' })
+      })
+    }
+    p.querySelector('.tt-back')!.addEventListener('click', back)
+    const next = CHAPTERS.find((c) => chapterUnlocked(prog, c.id) && !done(c.id)) ?? CHAPTERS[0]
+    p.querySelector<HTMLButtonElement>(`[data-chapter="${next.id}"]`)?.focus()
   }
 
   const renderChallenge = (p: HTMLElement) => {
@@ -778,9 +834,9 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       back()
       return
     }
-    if (screen === 'start' && panel && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
+    if ((screen === 'start' || screen === 'story') && panel && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
       e.preventDefault()
-      const modes = [...panel.querySelectorAll<HTMLButtonElement>('.tt-mode')]
+      const modes = [...panel.querySelectorAll<HTMLButtonElement>('.tt-mode:not([disabled])')]
       const j = modes.indexOf(document.activeElement as HTMLButtonElement)
       modes[j < 0 ? 0 : (j + (e.code === 'ArrowDown' ? 1 : -1) + modes.length) % modes.length].focus()
       return

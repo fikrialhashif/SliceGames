@@ -1,6 +1,6 @@
 # Draf Cerita: "Segel Kota" (Mode Cerita)
 
-Status: draf untuk didiskusikan. Semua nama, kalimat dan tujuan masih bisa diubah.
+Status: sudah diterapkan di game (Mode Cerita). Kalimat dan tujuan masih bisa diubah.
 
 ## Latar
 

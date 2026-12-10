@@ -1,4 +1,5 @@
 import { MAPS, type MapId } from '../settings'
+import { type Ending, loadStory } from './story'
 import { CHALLENGE_DURATIONS, loadChallengeBest } from './challenge'
 import { loadMissions, MissionBook, MISSIONS } from './missions'
 import type { SkillId } from '../skills'
@@ -109,6 +110,8 @@ export type BadgeContext = {
   challengeTop: number
   /** Training lessons passed (out of LESSONS). */
   trainingPassed: number
+  /** Story endings seen. */
+  storyEndings?: Ending[]
 }
 
 export type BadgeTier = 'bronze' | 'silver' | 'gold'
@@ -209,6 +212,8 @@ export const BADGES: BadgeDef[] = [
   badge('reruntuhan-done', ['Reruntuhan Tuntas', 'Ruins Complete'], ['Selesaikan semua misi Reruntuhan Rune', 'Finish every Rune Ruins mission'], 'gold', 'rune', MISSIONS.reruntuhan.length, (c) => c.missionStars.reruntuhan.stars),
   badge('battle-win', ['Penjaga Lembah', 'Valley Warden'], ['Menangkan pertempuran di Reruntuhan Rune', 'Win the battle at Rune Ruins'], 'silver', 'shield', 1, life((d) => d.wins)),
   badge('battle-hard', ['Penakluk Raksasa', 'Colossus Breaker'], ['Menangkan pertempuran di tingkat Sulit', 'Win the battle on Hard'], 'gold', 'crown', 1, life((d) => d.hardWins)),
+  badge('story-free', ['Gema yang Utuh', 'The Whole Echo'], ['Bebaskan rune terakhir di akhir Mode Cerita', 'Free the last rune at the end of Story Mode'], 'gold', 'rune', 1, (c) => (c.storyEndings?.includes('free') ? 1 : 0)),
+  badge('story-seal', ['Penjaga Baru', 'New Keeper'], ['Segel kembali rune terakhir di akhir Mode Cerita', 'Seal the last rune again at the end of Story Mode'], 'gold', 'shield', 1, (c) => (c.storyEndings?.includes('seal') ? 1 : 0)),
   badge('defeat-200', ['Pemburu Monster', 'Monster Hunter'], ['Kalahkan 200 musuh', 'Defeat 200 enemies'], 'silver', 'sword', 200, life((d) => d.defeats)),
   badge('challenge-10k', ['Pacu Waktu', 'Race the Clock'], ['Dapatkan 10.000 poin di Tantangan Waktu', 'Score 10,000 points in a Time Challenge'], 'silver', 'clock', 10000, (c) => c.challengeTop),
   badge('storm-25', ['Penunggang Badai', 'Storm Rider'], ['Biarkan petir merobohkan 25 benda', 'Let lightning knock down 25 objects'], 'silver', 'storm', 25, life((d) => d.stormKnocks)),
@@ -308,7 +313,7 @@ export function readBadgeContext(s: Pick<Storage, 'getItem'>, life: LifeStats, l
     missionStars[m.id] = { stars: b.stars, total: b.total }
     for (const sec of CHALLENGE_DURATIONS) challengeTop = Math.max(challengeTop, loadChallengeBest(s, m.id, sec))
   }
-  return { life, missionStars, challengeTop, trainingPassed: loadTraining(s).length }
+  return { life, missionStars, challengeTop, trainingPassed: loadTraining(s).length, storyEndings: loadStory(s as Pick<Storage, 'getItem' | 'setItem'>).endings }
 }
 
 /** Stars over all maps and earned badges, for unlocking colours. */

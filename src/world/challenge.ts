@@ -10,8 +10,13 @@ export const BATTLE_DIFFICULTIES = ['easy', 'normal', 'hard'] as const
 export type BattleDifficulty = (typeof BATTLE_DIFFICULTIES)[number]
 export const isBattleDifficulty = (v: unknown): v is BattleDifficulty => typeof v === 'string' && (BATTLE_DIFFICULTIES as readonly string[]).includes(v)
 
-/** Free play, a timed challenge of `seconds`, the gesture training room, or Reruntuhan Rune's battle. */
-export type GameMode = { kind: 'free' } | { kind: 'timed'; seconds: ChallengeSeconds } | { kind: 'training' } | { kind: 'battle'; difficulty: BattleDifficulty }
+/** Free play, a timed challenge of `seconds`, the gesture training room, Reruntuhan Rune's battle, or a story chapter (1–4, 5 the epilogue). */
+export type GameMode =
+  | { kind: 'free' }
+  | { kind: 'timed'; seconds: ChallengeSeconds }
+  | { kind: 'training' }
+  | { kind: 'battle'; difficulty: BattleDifficulty }
+  | { kind: 'story'; chapter: 1 | 2 | 3 | 4 | 5; difficulty: BattleDifficulty }
 export const FREE_PLAY: GameMode = { kind: 'free' }
 export const TRAINING: GameMode = { kind: 'training' }
 

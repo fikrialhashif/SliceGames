@@ -233,6 +233,34 @@ export function storyShots(eye: THREE.Vector3, forward: THREE.Vector3): Shot[] {
   ]
 }
 
+/** Long enough to read a line: about 3 s, more for longer ones. */
+const readTime = (line: string) => Math.min(6.5, Math.max(3, 2.2 + line.length * 0.045))
+
+/**
+ * Mode Cerita: an optional title card, then one slow camera drift per spoken line (the speaker under it),
+ * then back to the eye (`back`) or held high over the city for the card that follows.
+ */
+export function dialogueShots(eye: THREE.Vector3, forward: THREE.Vector3, title: { title: string; sub?: string } | null, lines: readonly string[], speaker: string, back: boolean): Shot[] {
+  const { at } = frame(eye, forward)
+  const centre = at(40, 0, 4)
+  const shots: Shot[] = []
+  let k: CameraKey = { pos: at(-12, 18, 30), look: centre }
+  if (title) {
+    const next: CameraKey = { pos: at(-20, 6, 24), look: centre }
+    shots.push({ dur: 2.6, from: k, to: next, via: at(-22, 16, 30), caption: { title: title.title, sub: title.sub } })
+    k = next
+  }
+  lines.forEach((line, i) => {
+    // Alternate sides, slowly closing in on the street ahead.
+    const side = i % 2 === 0 ? -1 : 1
+    const next: CameraKey = { pos: at(-14 + i * 3, side * (10 - i), 18 - Math.min(10, i * 2.5)), look: centre }
+    shots.push({ dur: readTime(line), from: k, to: next, caption: { title: line, sub: speaker, story: true } })
+    k = next
+  })
+  if (back) shots.push({ dur: 1.5, from: k, to: 'eye' })
+  return shots
+}
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 const STORY_KEY = 'tebas-jari.storySeen'
 

@@ -63,7 +63,11 @@ export class Battle {
   private pendingDefeat: { npc: Npc; by: DamageSource }[] = []
   private hurtThisWave = false
 
-  constructor(difficulty: DifficultyId, rand: () => number = Math.random, opts: { waves?: Wave[] } = {}) {
+  private readonly gates: { x: number; z: number }[]
+
+  /** `gates`: where enemies come out (the first one for the boss); the ruins' gates by default. */
+  constructor(difficulty: DifficultyId, rand: () => number = Math.random, opts: { waves?: Wave[]; gates?: { x: number; z: number }[] } = {}) {
+    this.gates = opts.gates?.length ? opts.gates : RUIN_GATES
     this.difficulty = difficulty
     this.diff = DIFFICULTIES[difficulty]
     this.rand = rand
@@ -85,7 +89,8 @@ export class Battle {
   }
 
   private spawnAtGate(kind: EnemyKind): void {
-    const g = kind === 'boss' ? RUIN_GATES[0] : RUIN_GATES[Math.floor(this.rand() * RUIN_GATES.length) % RUIN_GATES.length]
+    const gs = this.gates
+    const g = kind === 'boss' ? gs[0] : gs[Math.floor(this.rand() * gs.length) % gs.length]
     this.place(kind, g.x + (this.rand() - 0.5) * 3, g.z + (this.rand() - 0.5) * 3)
   }
 

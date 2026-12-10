@@ -63,3 +63,15 @@ test('restarting a battle keeps its difficulty; a bad one falls back to free pla
   s.setItem('tebas-jari.autostart', 'battle:extreme')
   expect(takeAutostart(s)).toEqual({ kind: 'free' })
 })
+
+test('a story chapter restarts as the same chapter (and difficulty); junk falls back to free play', () => {
+  const s = memory()
+  requestAutostart(s, { kind: 'story', chapter: 4, difficulty: 'hard' })
+  expect(takeAutostart(s)).toEqual({ kind: 'story', chapter: 4, difficulty: 'hard' })
+  requestAutostart(s, { kind: 'story', chapter: 2, difficulty: 'normal' })
+  expect(takeAutostart(s)).toEqual({ kind: 'story', chapter: 2, difficulty: 'normal' })
+  s.setItem('tebas-jari.autostart', 'story:9:normal')
+  expect(takeAutostart(s)).toEqual({ kind: 'free' })
+  s.setItem('tebas-jari.autostart', 'story:3:weird')
+  expect(takeAutostart(s)).toEqual({ kind: 'story', chapter: 3, difficulty: 'normal' })
+})

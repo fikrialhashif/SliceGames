@@ -21,6 +21,10 @@ export interface DirectorHooks {
   debris(at: THREE.Vector3, color: THREE.Color, n: number): void
   /** The battle is over. */
   ended(won: boolean): void
+  /** A wave (1-based) started, out of `total`; `boss` when it brings the boss. */
+  wave?(n: number, total: number, boss: boolean): void
+  /** The boss reached phase 2 or 3. */
+  phase?(n: number): void
 }
 
 /** The parts of the HUD the director drives (a stand-in in tests). */
@@ -94,18 +98,21 @@ export class BattleDirector {
     for (const d of f.defeated) this.down(d.npc, d.by, t, camera)
     if (f.waveStarted !== null) {
       const total = b.runner.total
-      const bossWave = f.waveStarted === total
+      const bossWave = b.runner.hasBoss && f.waveStarted === total
+      const fights = b.runner.hasBoss ? total - 1 : total
+      this.hooks.wave?.(f.waveStarted, total, bossWave)
       s?.waveHorn(bossWave)
       if (bossWave) {
         this.hud.call(BOSS_NAME(), tx('Bos datang!', 'The boss is coming!'))
         setTimeout(() => s?.bossRoar(), 900)
-      } else this.hud.call(tx(`Gelombang ${f.waveStarted}`, `Wave ${f.waveStarted}`), tx(`dari ${total - 1}`, `of ${total - 1}`))
+      } else this.hud.call(tx(`Gelombang ${f.waveStarted}`, `Wave ${f.waveStarted}`), tx(`dari ${fights}`, `of ${fights}`))
     }
     if (f.waveCleared) {
       this.hooks.mission({ type: 'wave', wave: f.waveCleared.wave, unhurt: f.waveCleared.unhurt })
       if (!f.won) this.hud.call(tx('Gelombang bersih!', 'Wave cleared!'), f.waveCleared.unhurt ? tx('Tanpa terluka', 'Unhurt') : '')
     }
     if (f.phase !== null) {
+      this.hooks.phase?.(f.phase)
       s?.bossRoar()
       this.hooks.shake(0.6)
       this.hud.call(tx('Raksasa Rune mengamuk!', 'The Rune Colossus rages!'), tx('Ia memanggil bantuan', 'It calls for help'))
@@ -127,7 +134,7 @@ export class BattleDirector {
     this.hud.setBoss(boss ? boss.hp / boss.maxHp : null)
     this.hud.setHealth(b.health.hp, b.health.max)
     const left = b.npcs.filter((n) => n.state !== 'dead').length + b.runner.waiting
-    this.hud.setWave(b.over ? '' : waveLabel(this.wave, b.runner.total, left, b.runner.restLeft(t)))
+    this.hud.setWave(b.over ? '' : waveLabel(this.wave, b.runner.total, left, b.runner.restLeft(t), b.runner.hasBoss))
     this.view.update(b.npcs, b.projectiles, t, dt, camera)
   }
 

@@ -58,7 +58,8 @@ const CSS = `
 .tj-cut-cap.title{top:30%}
 .tj-cut-cap.title b{display:block;font:italic 600 clamp(30px,5vw,58px)/1.1 Georgia,'Times New Roman',serif;letter-spacing:.06em}
 .tj-cut-cap.title small{display:block;margin-top:8px;font:600 clamp(13px,1.6vw,18px)/1.3 system-ui,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#ffd39a}
-.tj-cut-cap.story{bottom:calc(11vh + 26px)}
+.tj-cut-cap.story{bottom:calc(11vh + 26px);width:auto;max-width:min(86vw,820px);display:flex;flex-direction:column-reverse;align-items:center;padding:10px 24px 12px;border-radius:14px;background:rgba(6,6,16,.58)}
+.tj-cut-cap.story small{font:800 12px system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#7dffe0;margin-bottom:2px}
 .tj-cut-cap.story b{font:italic 500 clamp(18px,2.4vw,28px)/1.45 Georgia,'Times New Roman',serif;letter-spacing:.02em}
 .tj-cut-skip{position:absolute;right:22px;bottom:calc(var(--bar) * 0.5 - 9px);font:600 12px system-ui,sans-serif;letter-spacing:.08em;color:rgba(255,255,255,.62);white-space:nowrap}
 `

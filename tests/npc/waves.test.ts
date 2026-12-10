@@ -71,3 +71,10 @@ test('no waves: nothing happens', () => {
   const r = new WaveRunner([])
   expect(r.update(100, 0)).toEqual({ spawn: [], started: null, cleared: null, won: false })
 })
+
+test('hasBoss: whether the plan ends on a boss wave', async () => {
+  const { WaveRunner, planWaves } = await import('../../src/npc/waves')
+  const { DIFFICULTIES } = await import('../../src/npc/roster')
+  expect(new WaveRunner(planWaves(DIFFICULTIES.normal)).hasBoss).toBe(true)
+  expect(new WaveRunner([{ boss: false, spawns: ['wolf'] }]).hasBoss).toBe(false)
+})

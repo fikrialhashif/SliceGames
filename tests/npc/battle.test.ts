@@ -155,3 +155,16 @@ test('lifted enemies follow the hand, and a hard throw hurts them on landing', (
   const { b: b2, n: golem } = one('golem', 0, -6)
   expect(b2.grab(golem)).toBe(false)
 })
+
+test('custom spawn points: enemies come out at the given gates instead of the ruins’ gates', () => {
+  const gates = [{ x: 100, z: 100 }]
+  const b = new Battle('normal', () => 0.5, { waves: [{ boss: false, spawns: ['wolf', 'soldier'] }], gates })
+  let n = 0
+  for (const f of run(b, 0, REST_S + 2)) {
+    for (const s of f.spawned) {
+      n++
+      expect(Math.hypot(s.x - 100, s.z - 100)).toBeLessThan(8)
+    }
+  }
+  expect(n).toBe(2)
+})

@@ -11,6 +11,7 @@ import { FREE_PLAY, type GameMode, loadChallengeBest } from './world/challenge'
 import { loadMissions, MissionBook } from './world/missions'
 import { LESSONS, loadTraining } from './world/training'
 import { Leaderboard } from './world/leaderboard'
+import { loadStory } from './world/story'
 import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress } from './world/badges'
 import type { TitleBackdrop } from './ui/titleScene'
 
@@ -93,6 +94,10 @@ async function start(mode: GameMode = FREE_PLAY): Promise<void> {
         requestAutostart(session, mode)
         location.reload()
       },
+      startMode: (m) => {
+        requestAutostart(session, m)
+        location.reload()
+      },
     })
   } catch (e) {
     console.error(e)
@@ -139,6 +144,7 @@ function showMenu(startOn?: 'options'): void {
     styleProgress: () => readStyleProgress(storage),
     leaderboard: (board) => new Leaderboard(storage).list(board),
     trainingProgress: () => ({ passed: loadTraining(storage).length, total: LESSONS.length }),
+    storyProgress: () => loadStory(storage),
     badges: () => {
       const life = new LifeStats(loadLife(storage))
       return new BadgeBook(loadBadges(storage)).view(readBadgeContext(storage, life))

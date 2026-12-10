@@ -16,3 +16,8 @@ test('hurt angle: ahead is 0, right is +90°, behind is 180°, whichever way the
   // Turned to face +x (yaw −90°): something at +x is ahead.
   expect(hurtAngle(-Math.PI / 2, p, { x: 5, z: 0 })).toBeCloseTo(0)
 })
+
+test('a fight without a boss counts every wave and never says boss', () => {
+  expect(waveLabel(1, 1, 6, 0, false)).toBe('Gelombang 1/1 · 6 musuh')
+  expect(waveLabel(1, 1, 0, 3, false)).toBe('Gelombang 1 dalam 3')
+})

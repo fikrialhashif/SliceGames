@@ -14,7 +14,7 @@ const AUTOSTART_KEY = 'tebas-jari.autostart'
 /** "Ulangi": the next page load goes straight into a fresh game in `mode`, skipping the title once. */
 export function requestAutostart(s: FlagStore, mode: GameMode = FREE_PLAY): void {
   try {
-    s.setItem(AUTOSTART_KEY, mode.kind === 'timed' ? `timed:${mode.seconds}` : mode.kind === 'training' ? 'training' : mode.kind === 'battle' ? `battle:${mode.difficulty}` : '1')
+    s.setItem(AUTOSTART_KEY, mode.kind === 'timed' ? `timed:${mode.seconds}` : mode.kind === 'training' ? 'training' : mode.kind === 'battle' ? `battle:${mode.difficulty}` : mode.kind === 'story' ? `story:${mode.chapter}:${mode.difficulty}` : '1')
   } catch {
     /* storage unavailable: the reload shows the title instead */
   }
@@ -27,6 +27,11 @@ export function takeAutostart(s: FlagStore): GameMode | null {
     if (v === null) return null
     s.removeItem(AUTOSTART_KEY)
     if (v === 'training') return TRAINING
+    const story = /^story:([1-5]):(\w+)$/.exec(v)
+    if (story) {
+      const d = story[2]
+      return { kind: 'story', chapter: Number(story[1]) as 1 | 2 | 3 | 4 | 5, difficulty: isBattleDifficulty(d) ? d : 'normal' }
+    }
     const diff = v.startsWith('battle:') ? v.slice(7) : null
     if (isBattleDifficulty(diff)) return { kind: 'battle', difficulty: diff }
     const secs = Number(v.startsWith('timed:') ? v.slice(6) : NaN)
@@ -102,6 +107,8 @@ export interface PauseMenuOptions {
   challenge?: number
   /** Ruang Latihan: no results, photo mode, tutorial or cinematic either. */
   training?: boolean
+  /** Mode Cerita: the chapter being played (its name shows; no results, restart replays the chapter). */
+  story?: string
 }
 
 /** In-game settings: a gear button (top right) that pauses the game and opens a small menu. */
@@ -141,14 +148,15 @@ export class PauseMenu {
     const sens = Math.round(this.sensitivity * 100)
     const ch = this.opts.challenge
     const tr = this.opts.training === true
+    const st = this.opts.story
     const off = !!ch || tr
     const p = document.createElement('div')
     p.className = 'tj-pause'
     p.innerHTML = `<div class="tj-pause-card" role="dialog" aria-modal="true" aria-labelledby="tj-pause-title">
   <h2 id="tj-pause-title">${t('Jeda', 'Paused')}</h2>
-  <p class="sub">${ch ? t(`Tantangan ${ch} detik · waktu ikut berhenti.`, `${ch}-second challenge · the clock is stopped too.`) : tr ? t('Ruang Latihan · berhenti sementara.', 'Training Room · paused.') : t('Game berhenti sementara.', 'The game is paused.')}</p>
+  <p class="sub">${st ? t(`${st} · berhenti sementara.`, `${st} · paused.`) : ch ? t(`Tantangan ${ch} detik · waktu ikut berhenti.`, `${ch}-second challenge · the clock is stopped too.`) : tr ? t('Ruang Latihan · berhenti sementara.', 'Training Room · paused.') : t('Game berhenti sementara.', 'The game is paused.')}</p>
   <button class="tj-btn" data-resume>${t('Lanjutkan', 'Resume')}</button>
-  ${off ? '' : `<button class="tj-pause-act tj-pause-results" data-results>${t('Lihat hasil', 'See results')}</button>`}
+  ${off || st ? '' : `<button class="tj-pause-act tj-pause-results" data-results>${t('Lihat hasil', 'See results')}</button>`}
   <div class="tj-pause-cols"><div>
   <p class="tj-pause-sec">${t('Pengaturan', 'Settings')}</p>
   <div class="tj-pause-row"><label for="tj-p-vol">${t('Volume suara', 'Sound volume')} <output>${vol}%</output></label>
@@ -158,7 +166,7 @@ export class PauseMenu {
     <p>${t('Lebih tinggi = hentakan tembak kecil sudah terhitung.', 'Higher = small shooting flicks already count.')}</p></div>
   <div class="tj-pause-acts">
     <button class="tj-pause-act" data-recal>${t('Kalibrasi ulang', 'Recalibrate')}</button>
-    <button class="tj-pause-act" data-restart>${ch ? t('Ulangi tantangan', 'Retry challenge') : tr ? t('Ulangi latihan', 'Restart training') : t('Ulangi kota', 'New city')}</button>
+    <button class="tj-pause-act" data-restart>${st ? t('Ulangi babak', 'Restart chapter') : ch ? t('Ulangi tantangan', 'Retry challenge') : tr ? t('Ulangi latihan', 'Restart training') : t('Ulangi kota', 'New city')}</button>
     <button class="tj-pause-act quit" data-quit>${t('Kembali ke Menu Utama', 'Back to Main Menu')}</button>
   </div>
   </div><div>

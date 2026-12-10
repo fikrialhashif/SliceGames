@@ -146,3 +146,19 @@ test('the story is told once: remembered after it has been seen', () => {
   markStorySeen(st)
   expect(storySeen(st)).toBe(true)
 })
+
+test('dialogueShots: a title card, then one shot per line (captioned, story style, speaker as sub), then back to the eye', async () => {
+  const { dialogueShots } = await import('../../src/world/cutscene')
+  const eye = new THREE.Vector3(0, 1.7, 0)
+  const fwd = new THREE.Vector3(0, 0, -1)
+  const lines = ['Satu baris pendek.', 'Baris kedua yang jauh lebih panjang dari baris pertama, supaya sempat dibaca dengan tenang.']
+  const shots = dialogueShots(eye, fwd, { title: 'Babak 1', sub: 'Bisikan Pertama' }, lines, 'Eco', true)
+  expect(shots[0].caption).toEqual({ title: 'Babak 1', sub: 'Bisikan Pertama' })
+  expect(shots.slice(1, 3).map((s) => s.caption)).toEqual(lines.map((l) => ({ title: l, sub: 'Eco', story: true })))
+  expect(shots[2].dur).toBeGreaterThan(shots[1].dur)
+  for (const s of shots) expect(s.dur).toBeGreaterThan(0)
+  expect(shots[shots.length - 1].to).toBe('eye')
+  const stay = dialogueShots(eye, fwd, null, lines, 'Eco', false)
+  expect(stay).toHaveLength(2)
+  expect(stay[stay.length - 1].to).not.toBe('eye')
+})

@@ -166,3 +166,14 @@ test('battles count toward lifetime defeats and wins, and their badges', () => {
   l.feed({ type: 'victory', difficulty: 'hard' })
   expect(new BadgeBook().check(ctx(l)).map((b) => b.id)).toContain('battle-hard')
 })
+
+test('the two story endings each give their own badge', () => {
+  const l = new LifeStats()
+  const none = new BadgeBook().check(ctx(l)).map((b) => b.id)
+  expect(none).not.toContain('story-free')
+  expect(none).not.toContain('story-seal')
+  const got = new BadgeBook().check(ctx(l, { storyEndings: ['seal'] })).map((b) => b.id)
+  expect(got).toContain('story-seal')
+  expect(got).not.toContain('story-free')
+  expect(new BadgeBook().check(ctx(l, { storyEndings: ['free', 'seal'] })).map((b) => b.id)).toEqual(expect.arrayContaining(['story-free', 'story-seal']))
+})

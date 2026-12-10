@@ -11,11 +11,12 @@ export const DIFFICULTY_NAME: Record<DifficultyId, () => string> = {
 export const BOSS_NAME = () => t('Raksasa Rune', 'Rune Colossus')
 
 /** The wave chip's text. `wave` 1-based (the last one is the boss), `rest` seconds left of a break. */
-export function waveLabel(wave: number, total: number, left: number, rest: number): string {
-  const boss = wave === total
+export function waveLabel(wave: number, total: number, left: number, rest: number, hasBoss = true): string {
+  const boss = hasBoss && wave === total
   if (rest > 0) return boss ? t(`Bos datang dalam ${Math.ceil(rest)}`, `Boss in ${Math.ceil(rest)}`) : t(`Gelombang ${wave} dalam ${Math.ceil(rest)}`, `Wave ${wave} in ${Math.ceil(rest)}`)
   if (boss) return t(`Pertarungan bos · ${left} musuh`, `Boss fight · ${left} enemies`)
-  return t(`Gelombang ${wave}/${total - 1} · ${left} musuh`, `Wave ${wave}/${total - 1} · ${left} enemies`)
+  const of = hasBoss ? total - 1 : total
+  return t(`Gelombang ${wave}/${of} · ${left} musuh`, `Wave ${wave}/${of} · ${left} enemies`)
 }
 
 /**

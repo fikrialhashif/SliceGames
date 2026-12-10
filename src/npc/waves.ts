@@ -71,6 +71,11 @@ export class WaveRunner {
     return this.waves.length
   }
 
+  /** The last wave brings the boss. */
+  get hasBoss(): boolean {
+    return this.waves[this.waves.length - 1]?.boss ?? false
+  }
+
   get current(): Wave | null {
     return this.waves[this.index] ?? null
   }

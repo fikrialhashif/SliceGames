@@ -962,7 +962,7 @@ let missIds = ''
 const missNum = (v: number, unit: string) => `${fmt(v)}${unit}`
 
 /** Mission panel under the score (null hides it): the active missions with progress bars, and the map's stars. */
-export function setMissions(list: { id: string; text: string; progress: number; goal: number; unit: string }[] | null, stars = 0, total = 0): void {
+export function setMissions(list: { id: string; text: string; progress: number; goal: number; unit: string }[] | null, stars = 0, total = 0, head?: string): void {
   if (!list || list.length === 0) {
     missBox?.remove()
     missBox = null
@@ -975,17 +975,18 @@ export function setMissions(list: { id: string; text: string; progress: number; 
     missBox.setAttribute('aria-label', t('Misi', 'Missions'))
     ensureRoot().appendChild(missBox)
   }
-  const ids = list.map((m) => m.id).join()
+  const star = head ? '' : `★ ${stars}/${total}`
+  const ids = list.map((m) => m.id).join() + (head ?? '')
   if (ids !== missIds) {
     const old = new Set(missIds.split(','))
     const fresh = missIds !== ''
     missIds = ids
-    missBox.innerHTML = `<div class="tj-miss-h">${t('Misi', 'Missions')} <span>★ ${stars}/${total}</span></div><ul>${list
+    missBox.innerHTML = `<div class="tj-miss-h">${head ?? t('Misi', 'Missions')} <span>${star}</span></div><ul>${list
       .map((m) => `<li${fresh && !old.has(m.id) ? ' class="new"' : ''}><p></p><div><span><i></i></span><small></small></div></li>`)
       .join('')}</ul>`
     missBox.querySelectorAll('li p').forEach((p, i) => (p.textContent = list[i].text))
   }
-  missBox.querySelector('.tj-miss-h span')!.textContent = `★ ${stars}/${total}`
+  missBox.querySelector('.tj-miss-h span')!.textContent = star
   const rows = missBox.querySelectorAll('li')
   list.forEach((m, i) => {
     const w = `${Math.floor((m.progress / m.goal) * 100)}%`
