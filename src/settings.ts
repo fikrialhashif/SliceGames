@@ -21,6 +21,8 @@ export interface Features {
   music: boolean
   /** The spell's name and a rune circle shown as a skill is cast. */
   spellText: boolean
+  /** Camera cutscenes: the story, the start and end of a game, Lluvia Astral. */
+  cutscene: boolean
 }
 
 /** Names and short notes of the features, for Opsi and the pause menu. */
@@ -29,11 +31,12 @@ export const FEATURE_INFO: { key: keyof Features; label: string; note: string }[
   { key: 'tutorial', get label() { return t('Tutorial', 'Tutorial') }, get note() { return t('Panduan langkah demi langkah tiap skill saat pertama main.', 'Step-by-step guide to each skill on your first game.') } },
   { key: 'photoMode', get label() { return t('Mode foto', 'Photo mode') }, get note() { return t('Tombol P membekukan layar tanpa HUD untuk menyimpan foto kehancuran.', 'P freezes the view without the HUD so you can save a photo of the destruction.') } },
   { key: 'cinematic', get label() { return t('Replay sinematik', 'Cinematic replay') }, get note() { return t('Saat gedung besar runtuh, waktu melambat dan kamera bergeser sejenak.', 'When a big building falls, time slows and the camera swings around for a moment.') } },
+  { key: 'cutscene', get label() { return t('Cutscene', 'Cutscenes') }, get note() { return t('Adegan kamera dengan bilah hitam: cerita di permainan pertama, pembuka dan penutup permainan, dan Lluvia Astral. Lewati dengan Spasi/Enter/Esc atau kepalkan tangan.', 'Camera scenes with black bars: the story on your first game, the start and end of a game, and Lluvia Astral. Skip with Space/Enter/Esc or a fist.') } },
   { key: 'spellText', get label() { return t('Tulisan mantra', 'Spell text') }, get note() { return t('Nama mantra muncul sebentar dengan lingkaran rune saat skill dipakai.', 'The spell name appears briefly with a rune circle as a skill is cast.') } },
   { key: 'music', get label() { return t('Musik latar', 'Background music') }, get note() { return t('Musik tiap map yang makin ramai saat combo tinggi atau Vacío Eterno terbuka.', 'Music for each map that grows busier on high combos or while a Vacío Eterno is open.') } },
 ]
 
-export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true, music: true, spellText: true }
+export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true, music: true, spellText: true, cutscene: true }
 
 export interface Settings {
   /** master volume 0..1 */

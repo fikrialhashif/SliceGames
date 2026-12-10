@@ -12,6 +12,7 @@ import { SunShadow } from './render/sunShadow'
 import { collide, obstacleBoxes } from './player/collision'
 import { Mover } from './player/movement'
 import { bindKeys } from './player/tankControls'
+import type { MoveKeys } from './player/movement'
 import { applySwipe, fadePiece, fadeWarmUpSample, removePiece, type SliceWorld } from './slicing/applySwipe'
 import { toScreen } from './slicing/cutPlane'
 import { PieceManager } from './slicing/pieceManager'
@@ -31,9 +32,9 @@ import { BladeTrail } from './ui/bladeTrail'
 import { hintFor } from './ui/hints'
 import { camStatus } from './ui/camStatus'
 import * as overlay from './ui/overlay'
-import { QUALITY, type Settings } from './settings'
+import { MAPS, QUALITY, type Settings } from './settings'
 import { buildEnvironment } from './world/environment'
-import { pickStrike, WEATHER_LOOK } from './world/weather'
+import { pickStrike, WEATHER_LOOK, WEATHERS } from './world/weather'
 import { Debris, Dust, effectDensity, GlassShards, ImpactWatcher, isGlassy, Shake } from './world/effects'
 import { AlarmSlots, alarmVolume } from './audio/carAlarm'
 import { Highlighter } from './world/highlight'
@@ -63,6 +64,9 @@ import { PinchHold, type HoldState } from './tracking/pinch'
 import { handScale, PalmPush } from './tracking/push'
 import type { Vec2 } from './types'
 import { Cinematic } from './world/cinematic'
+import { type CutFrame, CutscenePlayer, endingShots, lluviaShots, markStorySeen, openingShots, storySeen, storyShots, type Shot } from './world/cutscene'
+import { Silhouette } from './world/silhouette'
+import { CutsceneUi, FistSkip } from './ui/cutsceneUi'
 import { MusicPlayer, SONGS } from './audio/music'
 import { PhotoBar, photoFileName } from './ui/photoMode'
 import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type TutorialEvent } from './ui/tutorial'
@@ -421,6 +425,11 @@ export async function startGame(
       board?.setName(boardId, runAt, name)
     },
   })
+  /** The end of a game (time up, or Lihat hasil): the closing cutscene, then the results. */
+  function endGame(auto: boolean): void {
+    if (cutsOn) playCut(endingShots(eyeNow(), facing(), MAPS.find((m) => m.id === playMap)?.name ?? '', ratio), () => showResults(auto))
+    else showResults(auto)
+  }
   function showResults(auto: boolean): void {
     if (score > best) {
       best = score
@@ -473,12 +482,20 @@ export async function startGame(
       hooks.saveSettings(settings)
     },
     onRecalibrate: () => startCalibration(),
-    onResults: () => showResults(false),
+    onResults: () => endGame(false),
     onRestart: leave(() => hooks.restart()),
     onQuit: leave(() => hooks.toTitle()),
   })
 
   addEventListener('keydown', (e) => {
+    // A cutscene: Space, Enter or Esc skips it; nothing else reacts meanwhile.
+    if (cut.active && !paused) {
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+        e.preventDefault()
+        cut.skip(playT)
+      }
+      return
+    }
     if (results.isOpen) {
       if (e.code === 'Escape') results.close()
       return
@@ -553,6 +570,26 @@ export async function startGame(
   const grietaFx = new GrietaFx(scene)
   /** Lluvia Astral's summoning, meteors and impacts. */
   const meteors = new AstralFx(scene)
+  // Cutscenes (story, start, end, Lluvia Astral): the camera leaves the eye for a moment, black bars, no HUD.
+  const cut = new CutscenePlayer()
+  const cutUi = new CutsceneUi()
+  const fistSkip = new FistSkip()
+  const figure = new Silhouette(scene)
+  const cutsOn = features.cutscene && !training
+  /** What happens once the playing cutscene ends (played out or skipped). */
+  let afterCut: (() => void) | null = null
+  const cutSavedPos = new THREE.Vector3()
+  const cutSavedQuat = new THREE.Quaternion()
+  const cutLook = new THREE.Vector3()
+  /** Where the player stands and looks (flat), for planning a cutscene. */
+  const eyeNow = () => new THREE.Vector3(mover.x, mover.eye, mover.z)
+  const facing = () => new THREE.Vector3(-Math.sin(mover.yaw), 0, -Math.cos(mover.yaw))
+  function playCut(shots: Shot[], then: (() => void) | null = null): void {
+    cut.start(shots, playT)
+    afterCut = then
+    fistSkip.reset()
+    overlay.setHudVisible(false)
+  }
   const orbAt = new THREE.Vector3()
   const orbFwd = new THREE.Vector3()
   /** Fingertips of both hands (thumb to little finger), where the orb's threads start. */
@@ -592,6 +629,7 @@ export async function startGame(
   stompFx.warmUp(true)
   grietaFx.warmUp(true)
   meteors.warmUp(true)
+  figure.group.visible = true
   renderer.compile(scene, camera)
   shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
@@ -614,6 +652,7 @@ export async function startGame(
   stompFx.warmUp(false)
   grietaFx.warmUp(false)
   meteors.warmUp(false)
+  figure.group.visible = false
   // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
   post.bloom = quality.bloom
   shadows.enabled = quality.shadows
@@ -854,7 +893,7 @@ export async function startGame(
    * slam can knock things over and the view may shake.
    */
   function moveBody(dt: number, t: number, live: boolean): void {
-    const ev = mover.update(keys, dt, t)
+    const ev = mover.update(cut.active ? NO_KEYS : keys, dt, t)
     const p = collide(mover, PLAYER_RADIUS, obstacles)
     mover.x = p.x
     mover.z = p.z
@@ -1007,9 +1046,13 @@ export async function startGame(
     const { portals, from } = meteorPortals(plan, camera.position)
     lluvia = { at: playT, end: playT + rainEnd(plan), runes: [...portals] }
     meteors.launch(plan, playT, camera.position, from)
-    // The summoning: light gathers into the hands and climbs to the big rune.
+    // The summoning: light gathers into the hands and climbs to the big rune (seen from outside in the cutscene).
     const hands = hand.joint(9).getWorldPosition(new THREE.Vector3())
-    if (offHand.group.visible) hands.lerp(offHand.joint(9).getWorldPosition(tipB), 0.5)
+    if (cutsOn) {
+      playCut(lluviaShots(eyeNow(), facing()))
+      figure.show(eyeNow(), facing(), 1)
+      hands.copy(figure.hands())
+    } else if (offHand.group.visible) hands.lerp(offHand.joint(9).getWorldPosition(tipB), 0.5)
     else hands.copy(camera.position).addScaledVector(fwd, 0.5).add(new THREE.Vector3(0, -0.2, 0))
     const big = portals.find((p) => p.big) ?? portals[0]
     meteors.summon(hands, big.at, playT)
@@ -1181,7 +1224,7 @@ export async function startGame(
     if (rainbow) applyStyle(style, null, t)
     let cutThisFrame = false
     // Timed challenge: 3-2-1, then the clock runs (held while calibrating); time up ends the run.
-    if (clock && !calibrator) {
+    if (clock && !calibrator && !cut.active) {
       const ev = clock.update(dt)
       if (ev.say) {
         overlay.showCountdown(ev.say)
@@ -1191,12 +1234,12 @@ export async function startGame(
       if (ev.ended) {
         overlay.showBanner(null)
         sound?.ready()
-        showResults(true)
-        return
+        endGame(true)
+        if (!cut.active) return
       }
     }
     /** Skills are off while calibrating and outside a challenge's running time. */
-    const blocked = calibrator !== null || (clock !== null && !clock.live)
+    const blocked = calibrator !== null || (clock !== null && !clock.live) || cut.active
     stormLive = !blocked
 
     moveBody(dt, t, !blocked)
@@ -1226,6 +1269,8 @@ export async function startGame(
       }
       // Black hole gesture: charge with an open palm (skill 3), collapse with a fist (any skill).
       const pose = result && smoothed ? handPose(smoothed, gestureLabel(result.handedness, playHand), thresholds) : null
+      // A fist skips a cutscene.
+      if (cut.active && fistSkip.push(pose, playT)) cut.skip(playT)
       // Lluvia Astral: both palms open while its meter is full (the Vacío does not charge meanwhile).
       const poses = tracker.all.map((h) => palmPose(h.landmarks, thresholds))
       // Grieta Abisal (skill 6) owns two open palms: Lluvia Astral waits for another skill.
@@ -1256,7 +1301,7 @@ export async function startGame(
         blastAt = t + IMPLODE_S
         holeFovKick = -6
       }
-      if (calibrator) {
+      if (calibrator && !cut.active) {
         const st = calibrator.feed(result && acceptsHand(result.handedness, playHand) && smoothed ? fingerRatios(smoothed) : null, t)
         if (st.phase === 'collecting') {
           overlay.showBanner(calibrateText(), st.progress)
@@ -1653,7 +1698,40 @@ export async function startGame(
     }
     camera.updateMatrixWorld()
     prof.mark('efek')
+    // Cutscene: render from its camera instead (the player's view is put back right after).
+    let cutDone: CutFrame | null = null
+    const cutting = cut.active
+    if (cutting) {
+      cutLook.copy(camera.getWorldDirection(cutLook)).multiplyScalar(10).add(camera.position)
+      const cf = cut.update(playT, camera.position, cutLook)
+      cutSavedPos.copy(camera.position)
+      cutSavedQuat.copy(camera.quaternion)
+      camera.position.copy(cf.pos)
+      camera.quaternion.copy(cf.quat)
+      camera.updateMatrixWorld()
+      hand.group.visible = offHand.group.visible = energy.group.visible = false
+      if (cf.figure) figure.show(eyeNow(), facing(), lluvia && playT - lluvia.at < 3 ? Math.min(1, (playT - lluvia.at) / 0.4) : 0.3)
+      else figure.hide()
+      cutUi.show(cf)
+      if (cf.done) cutDone = cf
+    }
     post.render(dt)
+    if (cutting) {
+      camera.position.copy(cutSavedPos)
+      camera.quaternion.copy(cutSavedQuat)
+      camera.updateMatrixWorld()
+    }
+    if (cutDone) {
+      cutUi.hide()
+      figure.hide()
+      overlay.setHudVisible(true)
+      // Keys pressed to skip must not jump or dash once play resumes.
+      keys.jumpPresses = 0
+      keys.dashTaps = 0
+      const then = afterCut
+      afterCut = null
+      then?.()
+    }
     prof.mark('render')
     overlay.drawSlashes(now)
     prof.mark('overlay')
@@ -1670,8 +1748,18 @@ export async function startGame(
       fpsWindow = now
     }
   }
+  // The very first game tells the story; every game opens with a sweep over the city.
+  if (cutsOn) {
+    if (!storySeen(store)) {
+      markStorySeen(store)
+      playCut(storyShots(eyeNow(), facing()))
+    } else playCut(openingShots(eyeNow(), facing(), MAPS.find((m) => m.id === playMap)?.name ?? '', WEATHERS.find((w) => w.id === weather)?.name ?? ''))
+  }
   startLoop(frame)
 }
+
+/** No keys held: the body stands still during a cutscene. */
+const NO_KEYS: MoveKeys = { w: false, a: false, s: false, d: false, q: false, e: false, run: false, jump: false, crouch: false, dashTaps: 0, jumpPresses: 0 }
 
 const crownBox = new THREE.Box3()
 /** A point in the crown of a random standing tree within 35 m, or null. */
