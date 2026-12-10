@@ -64,6 +64,7 @@ import { PinchHold, type HoldState } from './tracking/pinch'
 import { handScale, PalmPush } from './tracking/push'
 import type { Vec2 } from './types'
 import { Cinematic } from './world/cinematic'
+import { CaptionVoice, Narrator } from './audio/narrator'
 import { type CutFrame, CutscenePlayer, dialogueShots, endingShots, lluviaShots, markStorySeen, openingShots, storySeen, storyShots, type Shot } from './world/cutscene'
 import { Silhouette } from './world/silhouette'
 import { CutsceneUi, FistSkip } from './ui/cutsceneUi'
@@ -82,7 +83,7 @@ import { ChallengeClock, formatTimer, type GameMode, loadChallengeBest, runFeatu
 import { LESSONS, type LessonId, loadTraining, saveTraining, TrainingBook } from './world/training'
 import { arenaLayout, arenaTarget, Refill } from './world/arena'
 import { coach } from './tracking/coach'
-import { fmt, t as tx } from './i18n'
+import { fmt, getLang, t as tx } from './i18n'
 import { BattleDirector } from './npc/director'
 import type { Npc } from './npc/brain'
 import { Battle } from './npc/battle'
@@ -419,6 +420,17 @@ export async function startGame(
   let paused = false
   // A timed challenge runs without tutorial, photo mode and cinematic (the saved choice stays).
   const features = runFeatures(settings.features, mode)
+  // Eco's voice (the browser's speech synthesis): story captions and his remarks; music and effects duck under it.
+  const narrator = new Narrator()
+  narrator.enabled = features.narration
+  narrator.volume = settings.narrationVolume
+  narrator.setLang(getLang())
+  narrator.onTalk = (talking) => {
+    music?.duck(talking)
+    sound?.setVolume(settings.volume * (talking ? 0.55 : 1))
+  }
+  const captionVoice = new CaptionVoice()
+  addEventListener('pagehide', () => narrator.stop())
   const clock = mode.kind === 'timed' ? new ChallengeClock(mode.seconds) : null
   /** Best score for this map (and, in a challenge, this duration). */
   // Nothing from the training room counts toward records, missions or lifetime stats.
@@ -431,6 +443,7 @@ export async function startGame(
   /** Stop time and sound, and drop anything half-done so it cannot fire the moment play resumes. */
   const freeze = () => {
     sound?.setPaused(true)
+    narrator.pause(true)
     caster.cancelCharge()
     pinch.cancel()
     grip.cancel()
@@ -443,6 +456,7 @@ export async function startGame(
   }
   const unfreeze = () => {
     sound?.setPaused(false)
+    narrator.pause(false)
     smoother.reset()
   }
   // Local leaderboard: one row per game (keyed by its start time), never in training.
@@ -524,6 +538,10 @@ export async function startGame(
       }
       if (key === 'skillMeter' && !on) overlay.setSkillMeters({})
       if (key === 'music') music?.setEnabled(on)
+      if (key === 'narration') {
+        narrator.enabled = on
+        if (!on) narrator.stop()
+      }
       if (key === 'spellText') spells.enabled = on
     },
     onPhoto: () => setPhoto(true),
@@ -533,7 +551,7 @@ export async function startGame(
     },
     onVolume: (v) => {
       settings.volume = v
-      sound?.setVolume(v)
+      sound?.setVolume(v * (narrator.speaking ? 0.55 : 1))
       hooks.saveSettings(settings)
     },
     onSensitivity: (v) => {
@@ -1299,8 +1317,12 @@ export async function startGame(
   function ecoSay(cue: EcoCue): void {
     const l = cues?.fire(cue)
     if (l) {
-      ecoLine?.say(say(l))
+      const text = say(l)
       sound?.ready()
+      // Spoken too, unless a cutscene is talking; the bubble then stays until he has finished.
+      const voiced = !cut.active && narrator.enabled && narrator.available
+      ecoLine?.say(text, voiced ? 20000 : 3800)
+      if (voiced) narrator.say(text, () => ecoLine?.say(text, 900))
     }
   }
   /** Every half second: Eco's cues on how far the city is gone, the guards, and the goals. */
@@ -1981,7 +2003,11 @@ export async function startGame(
     const cutting = cut.active
     if (cutting) {
       cutLook.copy(camera.getWorldDirection(cutLook)).multiplyScalar(10).add(camera.position)
+      // Hold a shot while Eco is still talking, so the line is never cut off.
+      if (narrator.speaking && cut.shotLeft(playT) < 0.4) cut.hold(dt)
       const cf = cut.update(playT, camera.position, cutLook)
+      const line = cf.done ? null : captionVoice.next(cf.caption)
+      if (line) narrator.say(line)
       cutSavedPos.copy(camera.position)
       cutSavedQuat.copy(camera.quaternion)
       camera.position.copy(cf.pos)
@@ -2000,6 +2026,8 @@ export async function startGame(
       camera.updateMatrixWorld()
     }
     if (cutDone) {
+      narrator.stop()
+      captionVoice.reset()
       cutUi.hide()
       figure.hide()
       overlay.setHudVisible(true)

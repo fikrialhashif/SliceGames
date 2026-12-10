@@ -162,3 +162,26 @@ test('dialogueShots: a title card, then one shot per line (captioned, story styl
   expect(stay).toHaveLength(2)
   expect(stay[stay.length - 1].to).not.toBe('eye')
 })
+
+test('shotLeft and hold: a shot can be held (for the narrator) without the cutscene moving on', () => {
+  const p = new CutscenePlayer()
+  const eye = new THREE.Vector3(0, 1.7, 0)
+  const look = new THREE.Vector3(0, 1.7, -10)
+  const a = { pos: new THREE.Vector3(0, 10, 10), look: new THREE.Vector3() }
+  const b = { pos: new THREE.Vector3(10, 10, 10), look: new THREE.Vector3() }
+  const cap1 = { title: 'satu', story: true }
+  const cap2 = { title: 'dua', story: true }
+  p.start([{ dur: 2, from: a, to: b, caption: cap1 }, { dur: 2, from: b, to: a, caption: cap2 }], 0)
+  expect(p.shotLeft(0.5)).toBeCloseTo(1.5)
+  // Held for 3 s at 1.6 s in: still the first shot, still fully shown.
+  let now = 1.6
+  for (let i = 0; i < 30; i++) {
+    p.hold(0.1)
+    now += 0.1
+  }
+  const f = p.update(now, eye, look)
+  expect(f.caption).toBe(cap1)
+  expect(p.shotLeft(now)).toBeCloseTo(0.4)
+  expect(p.update(now + 0.5, eye, look).caption).toBe(cap2)
+  expect(new CutscenePlayer().shotLeft(1)).toBe(Infinity)
+})

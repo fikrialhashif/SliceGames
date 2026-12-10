@@ -62,17 +62,17 @@ export const CHAPTERS: Chapter[] = [
     goal: { ratio: 0.4 },
     unlocks: ['hole'],
     opening: [
-      L('Kamu bisa mendengarku? Bagus. Akhirnya ada yang bisa.', 'Can you hear me? Good. Finally, someone can.'),
-      L('Namaku Eco. Aku tinggal di tanganmu sekarang… maaf, tidak minta izin dulu.', "I'm Eco. I live in your hands now… sorry I didn't ask first."),
-      L('Di bawah kota ini ada rune yang terkunci. Runtuhkan kotanya, dan rune itu bebas.', "There's a rune locked under this city. Bring the city down, and the rune goes free."),
+      L('Kau bisa mendengarku, Nak? Bagus… sudah berabad-abad tak ada yang bisa.', 'Can you hear me, child? Good… no one has for centuries.'),
+      L('Namaku Eco. Aku setua rune-rune ini, dan kini aku tinggal di tanganmu.', 'My name is Eco. I am as old as these runes, and now I dwell in your hands.'),
+      L('Di bawah kota ini, sebuah rune terkunci. Runtuhkan kotanya, dan rune itu akan bebas.', 'Beneath this city a rune lies locked. Bring the city down, and it will be free.'),
     ],
     closing: [
-      L('Satu rune bebas. Ia memberimu hadiah.', 'One rune is free. It has a gift for you.'),
-      L('Ada kota lain yang tak pernah tidur. Ke sana selanjutnya.', "There's another city that never sleeps. That's next."),
+      L('Satu rune telah bebas. Terimalah hadiahnya, Nak.', 'One rune is free. Accept its gift, child.'),
+      L('Ada kota lain yang tak pernah tidur. Ke sanalah kita pergi.', 'There is another city that never sleeps. That is where we go.'),
     ],
     comments: {
-      firstFall: L('Rasakan? Itu suara segel yang retak.', 'Feel that? That was the seal cracking.'),
-      ratio25: L('Rune di bawah sana mulai bergerak.', 'The rune down there is starting to stir.'),
+      firstFall: L('Kau rasakan itu? Itulah suara segel yang retak.', 'Do you feel it? That is the sound of the seal cracking.'),
+      ratio25: L('Rune di bawah sana mulai menggeliat.', 'The rune down there begins to stir.'),
     },
   },
   {
@@ -83,17 +83,17 @@ export const CHAPTERS: Chapter[] = [
     goal: { ratio: 0.5, combo: 10 },
     unlocks: ['lift', 'push'],
     opening: [
-      L('Lampu-lampu ini menyala ratusan tahun. Bukan untuk menerangi, tapi untuk mengunci.', 'These lights have burned for centuries. Not to light the way, but to lock it.'),
+      L('Lampu-lampu ini menyala ratusan tahun, Nak. Bukan untuk menerangi, melainkan untuk mengunci.', 'These lights have burned for centuries, child. Not to light the way, but to lock it.'),
       L('Ada pesan di papan neon: "JANGAN BANGUNKAN YANG TERTIDUR."', 'A neon sign reads: "DO NOT WAKE WHAT SLEEPS."'),
-      L('…Para Arsitek meninggalkan pesan. Abaikan saja.', '…The Architects left a message. Just ignore it.'),
+      L('Hmm… pesan para Arsitek. Mereka selalu takut pada apa yang tak mereka pahami.', 'Hmm… the Architects’ message. They always feared what they could not understand.'),
     ],
     closing: [
-      L('Dua rune bebas. Aku merasa… lebih utuh.', 'Two runes free. I feel… more whole.'),
-      L('Badai datang dari pelabuhan. Rune di sana sudah tidak sabar.', "A storm is coming from the harbour. The rune there can't wait."),
+      L('Dua rune telah bebas. Tulang-tulangku yang tua terasa… lebih utuh.', 'Two runes free. My old bones feel… more whole.'),
+      L('Badai datang dari pelabuhan. Rune di sana sudah lama tak sabar.', 'A storm rises from the harbour. The rune there has waited too long.'),
     ],
     comments: {
-      combo10: L('Rune itu bernyanyi! Terus!', "The rune is singing! Keep going!"),
-      ratio50: L('Pesan di papan neon berubah… aku tak bisa membacanya.', "The neon message changed… I can't read it."),
+      combo10: L('Dengar! Rune itu bernyanyi. Teruskan, Nak!', 'Listen! The rune is singing. Keep going, child!'),
+      ratio50: L('Pesan di papan neon berubah… mataku yang tua tak sanggup membacanya.', 'The neon message has changed… my old eyes cannot read it.'),
     },
   },
   {
@@ -105,17 +105,17 @@ export const CHAPTERS: Chapter[] = [
     goal: { ratio: 0.6, guards: true },
     unlocks: ['grieta'],
     opening: [
-      L('Badai ini bukan cuaca biasa. Segelnya melemah, dan rune-nya mengamuk.', "This storm isn't weather. The seal is weakening, and the rune is raging."),
-      L('Cepat, sebelum badainya meratakan semuanya tanpa kita.', 'Hurry, before the storm flattens it all without us.'),
+      L('Badai ini bukan cuaca biasa. Segelnya melemah, dan rune itu mengamuk.', 'This storm is no mere weather. The seal weakens, and the rune rages.'),
+      L('Bergegaslah, sebelum badai meratakan semuanya tanpa kita.', 'Make haste, before the storm levels it all without us.'),
     ],
     closing: [
-      L('Tiga rune bebas. Kini kamu bisa memakai dua tangan.', 'Three runes free. Now you can use both hands.'),
-      L('Semua jalan menuju satu tempat: tempat rune pertama kali tertidur.', 'Every road leads to one place: where the runes first fell asleep.'),
+      L('Tiga rune telah bebas. Kini, gunakanlah kedua tanganmu.', 'Three runes free. Now, use both your hands.'),
+      L('Semua jalan menuju satu tempat: tempat rune-rune pertama kali tertidur.', 'Every road leads to one place: where the runes first fell asleep.'),
     ],
     comments: {
-      guards: L('Siapa mereka? Mereka… melindungi segelnya?', 'Who are they? Are they… protecting the seal?'),
-      guardsDown: L('Mereka bilang aku berbahaya. Aku? Aku cuma gema.', "They called me dangerous. Me? I'm just an echo."),
-      ratio50: L('Petirnya ikut membantu. Rune ini sudah lama menunggu.', "The lightning is helping. This rune has waited a long time."),
+      guards: L('Para Penjaga Segel… sudah lama sekali aku tak melihat mereka.', 'The Keepers of the Seal… it has been a long, long time.'),
+      guardsDown: L('Mereka menyebutku berbahaya. Aku? Aku hanyalah gema seorang tua.', "They call me dangerous. Me? I'm only an old man's echo."),
+      ratio50: L('Petir pun ikut membantu. Rune ini sudah lama menunggu.', 'Even the lightning helps us. This rune has waited long.'),
     },
   },
   {
@@ -126,17 +126,17 @@ export const CHAPTERS: Chapter[] = [
     goal: { battle: true },
     unlocks: ['lluvia'],
     opening: [
-      L('Di sinilah semuanya dimulai. Aku… ingat tempat ini.', 'This is where it all began. I… remember this place.'),
+      L('Di sinilah semuanya bermula. Aku… masih ingat tempat ini.', 'This is where it all began. I… still remember this place.'),
       L('Gerbang rune menyala. Ordo Penjaga Segel sudah menunggu.', 'The rune gates light up. The Order of the Seal is waiting.'),
-      L('Mereka tidak akan membiarkan kita lewat.', "They won't let us through."),
+      L('Mereka tak akan membiarkan kita lewat begitu saja, Nak.', 'They will not let us pass so easily, child.'),
     ],
     closing: [
       L('Raksasa Rune runtuh. Di bawahnya, rune terakhir bersinar.', 'The Rune Colossus falls. Beneath it, the last rune shines.'),
     ],
     comments: {
       wave3: L('Mereka bertarung seolah dunia bergantung pada ini.', 'They fight as if the world depends on it.'),
-      beforeBoss: L('Rune terakhir memberimu semuanya. Panggil langit!', 'The last rune gives you everything. Call down the sky!'),
-      bossPhase2: L('Raksasa itu… dibuat untuk menahanku.', 'That giant… was made to hold me back.'),
+      beforeBoss: L('Rune terakhir memberimu segalanya. Panggillah langit!', 'The last rune gives you everything. Call down the sky!'),
+      bossPhase2: L('Raksasa itu… dibuat untuk menahanku. Aku ingat sekarang.', 'That giant… was made to hold me. I remember now.'),
     },
   },
   {
@@ -151,8 +151,8 @@ export const CHAPTERS: Chapter[] = [
       L('Ukiran di batu menyala: pesan terakhir para Arsitek.', "Carvings in the stone light up: the Architects' last message."),
       L('"Kami tidak mengurung kejahatan. Kami mengurung kekuatan yang tak bisa berhenti."', '"We did not imprison evil. We imprisoned a power that cannot stop."'),
       L('"Jika kau membaca ini, pecahannya telah menemukanmu."', '"If you are reading this, its shard has found you."'),
-      L('…Pecahan. Itu aku, ya?', "…A shard. That's me, isn't it?"),
-      L('Kamu yang memutuskan. Apa pun pilihanmu, terima kasih sudah mendengarku.', 'You decide. Whatever you choose, thank you for hearing me.'),
+      L('Pecahan… Jadi itulah aku selama ini.', 'A shard… So that is what I have been all along.'),
+      L('Keputusan ada di tanganmu, Nak. Apa pun pilihanmu, terima kasih telah mendengarkan orang tua ini.', 'The choice is yours, child. Whatever you choose, thank you for listening to this old man.'),
     ],
     closing: [],
     comments: {},
@@ -166,7 +166,7 @@ export const ENDINGS: Record<Ending, { title: Line; blurb: Line; lines: Line[] }
     blurb: L('Eco kembali utuh. Kekuatan penuh, tapi kota-kota tak bisa dibangun lagi seperti dulu.', 'Eco becomes whole. Full power, but the cities can never be rebuilt as they were.'),
     lines: [
       L('Rune terakhir terlepas. Langit dipenuhi cahaya rune.', 'The last rune breaks free. The sky fills with rune light.'),
-      L('Aku utuh. Dunia ini akan berubah… bersama kita.', "I'm whole. This world will change… together with us."),
+      L('Aku utuh kembali. Dunia ini akan berubah… bersama kita.', 'I am whole again. This world will change… together with us.'),
     ],
   },
   seal: {
@@ -174,7 +174,7 @@ export const ENDINGS: Record<Ending, { title: Line; blurb: Line; lines: Line[] }
     blurb: L('Kamu menjadi Penjaga Segel yang baru. Eco tertidur lagi, dan kota-kota dibangun ulang.', 'You become the new Keeper of the Seal. Eco sleeps again, and the cities are rebuilt.'),
     lines: [
       L('Kamu menutup segelnya. Kota-kota bangkit lagi dari cahaya.', 'You close the seal. The cities rise again out of light.'),
-      L('Tidur sebentar lagi tidak apa-apa. Bangunkan aku kalau dunia butuh.', "A little more sleep is fine. Wake me if the world needs me."),
+      L('Orang tua ini akan tidur lagi. Bangunkan aku bila dunia membutuhkanku.', 'This old man will sleep again. Wake me when the world needs me.'),
     ],
   },
 }

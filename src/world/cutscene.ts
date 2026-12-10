@@ -77,6 +77,22 @@ export class CutscenePlayer {
     this.playing = shots.length > 0
   }
 
+  /** Seconds left in the shot playing at `now` (Infinity when nothing plays or it is being skipped). */
+  shotLeft(now: number): number {
+    if (!this.playing || this.skipAt !== null) return Infinity
+    let at = Math.max(0, now - this.start0)
+    for (const s of this.shots) {
+      if (at < s.dur) return s.dur - at
+      at -= s.dur
+    }
+    return 0
+  }
+
+  /** Stand still for `dt` (the narrator is still talking): the shot neither moves on nor fades. */
+  hold(dt: number): void {
+    if (this.playing && this.skipAt === null) this.start0 += dt
+  }
+
   /** Cut it short: glide back to the eye. */
   skip(now: number): void {
     if (!this.playing || this.skipAt !== null) return

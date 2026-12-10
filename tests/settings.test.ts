@@ -3,7 +3,7 @@ import { DEFAULT_STYLE } from '../src/style'
 import { DEFAULT_FEATURES, DEFAULT_SETTINGS, MAPS, QUALITY, loadSettings, parseSettings, saveSettings, SETTINGS_KEY } from '../src/settings'
 
 test('defaults: full volume, high quality, normal sensitivity, golden-hour city', () => {
-  expect(DEFAULT_SETTINGS).toEqual({ volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear', lang: 'id' })
+  expect(DEFAULT_SETTINGS).toEqual({ volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear', lang: 'id', narrationVolume: 0.9 })
   expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS)
   expect(parseSettings('not json')).toEqual(DEFAULT_SETTINGS)
 })
@@ -20,16 +20,17 @@ test('stored values are kept, broken fields fall back and numbers are clamped', 
     style: DEFAULT_STYLE,
     weather: 'clear',
     lang: 'id',
+    narrationVolume: 0.9,
   })
   const s = parseSettings(JSON.stringify({ volume: 7, quality: 'ultra', sensitivity: 0.01, map: 'moon' }))
-  expect(s).toEqual({ volume: 1, quality: 'high', sensitivity: 0.5, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear', lang: 'id' })
+  expect(s).toEqual({ volume: 1, quality: 'high', sensitivity: 0.5, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear', lang: 'id', narrationVolume: 0.9 })
   expect(parseSettings(JSON.stringify({ volume: 'loud' })).volume).toBe(0.8)
 })
 
 test('settings round-trip through storage; a throwing storage gives the defaults', () => {
   const mem = new Map<string, string>()
   const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }
-  const saved = { volume: 0.5, quality: 'medium' as const, sensitivity: 1.2, map: 'neon' as const, features: { ...DEFAULT_FEATURES, cinematic: false }, autoQuality: false, hand: 'left' as const, style: { ...DEFAULT_STYLE, energy: 'ice' }, weather: 'storm' as const, lang: 'en' as const }
+  const saved = { volume: 0.5, quality: 'medium' as const, sensitivity: 1.2, map: 'neon' as const, features: { ...DEFAULT_FEATURES, cinematic: false }, autoQuality: false, hand: 'left' as const, style: { ...DEFAULT_STYLE, energy: 'ice' }, weather: 'storm' as const, lang: 'en' as const, narrationVolume: 0.4 }
   saveSettings(storage, saved)
   expect(mem.has(SETTINGS_KEY)).toBe(true)
   expect(loadSettings(storage)).toEqual(saved)
@@ -66,9 +67,9 @@ test('four maps to pick from, each with a name and a description', () => {
 
 test('extra features are all on by default; each can be switched off; junk falls back per feature', () => {
   expect(Object.values(DEFAULT_FEATURES).every((v) => v === true)).toBe(true)
-  expect(Object.keys(DEFAULT_FEATURES).sort()).toEqual(['cinematic', 'cutscene', 'music', 'photoMode', 'skillMeter', 'spellText', 'tutorial'])
+  expect(Object.keys(DEFAULT_FEATURES).sort()).toEqual(['cinematic', 'cutscene', 'music', 'narration', 'photoMode', 'skillMeter', 'spellText', 'tutorial'])
   const s = parseSettings(JSON.stringify({ features: { tutorial: false, photoMode: 'no', cinematic: false } }))
-  expect(s.features).toEqual({ skillMeter: true, tutorial: false, photoMode: true, cinematic: false, music: true, spellText: true, cutscene: true })
+  expect(s.features).toEqual({ skillMeter: true, tutorial: false, photoMode: true, cinematic: false, music: true, spellText: true, cutscene: true, narration: true })
   // Older saves without features get the defaults.
   expect(parseSettings(JSON.stringify({ volume: 0.2 })).features).toEqual(DEFAULT_FEATURES)
 })
@@ -86,4 +87,10 @@ test('the playing hand is right by default; left can be chosen', () => {
 test('weather is kept when known, else clear', () => {
   expect(parseSettings(JSON.stringify({ weather: 'snow' })).weather).toBe('snow')
   expect(parseSettings(JSON.stringify({ weather: 'hail' })).weather).toBe('clear')
+})
+
+test('narration volume: kept between 0 and 1, junk falls back', () => {
+  expect(parseSettings(JSON.stringify({ narrationVolume: 0.3 })).narrationVolume).toBe(0.3)
+  expect(parseSettings(JSON.stringify({ narrationVolume: 4 })).narrationVolume).toBe(1)
+  expect(parseSettings(JSON.stringify({ narrationVolume: 'x' })).narrationVolume).toBe(0.9)
 })

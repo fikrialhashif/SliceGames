@@ -23,6 +23,8 @@ export interface Features {
   spellText: boolean
   /** Camera cutscenes: the story, the start and end of a game, Lluvia Astral. */
   cutscene: boolean
+  /** Eco's voice reads the story aloud. */
+  narration: boolean
 }
 
 /** Names and short notes of the features, for Opsi and the pause menu. */
@@ -32,11 +34,12 @@ export const FEATURE_INFO: { key: keyof Features; label: string; note: string }[
   { key: 'photoMode', get label() { return t('Mode foto', 'Photo mode') }, get note() { return t('Tombol P membekukan layar tanpa HUD untuk menyimpan foto kehancuran.', 'P freezes the view without the HUD so you can save a photo of the destruction.') } },
   { key: 'cinematic', get label() { return t('Replay sinematik', 'Cinematic replay') }, get note() { return t('Saat gedung besar runtuh, waktu melambat dan kamera bergeser sejenak.', 'When a big building falls, time slows and the camera swings around for a moment.') } },
   { key: 'cutscene', get label() { return t('Cutscene', 'Cutscenes') }, get note() { return t('Adegan kamera dengan bilah hitam: cerita di permainan pertama, pembuka dan penutup permainan, dan Lluvia Astral. Lewati dengan Spasi/Enter/Esc atau kepalkan tangan.', 'Camera scenes with black bars: the story on your first game, the start and end of a game, and Lluvia Astral. Skip with Space/Enter/Esc or a fist.') } },
+  { key: 'narration', get label() { return t('Suara narasi', 'Narration voice') }, get note() { return t('Eco (suara pria tua) membacakan dialog cerita dan komentarnya. Memakai suara bawaan browser.', "Eco (an old man's voice) reads the story and his remarks aloud. Uses the browser's built-in voice.") } },
   { key: 'spellText', get label() { return t('Tulisan mantra', 'Spell text') }, get note() { return t('Nama mantra muncul sebentar dengan lingkaran rune saat skill dipakai.', 'The spell name appears briefly with a rune circle as a skill is cast.') } },
   { key: 'music', get label() { return t('Musik latar', 'Background music') }, get note() { return t('Musik tiap map yang makin ramai saat combo tinggi atau Vacío Eterno terbuka.', 'Music for each map that grows busier on high combos or while a Vacío Eterno is open.') } },
 ]
 
-export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true, music: true, spellText: true, cutscene: true }
+export const DEFAULT_FEATURES: Features = { skillMeter: true, tutorial: true, photoMode: true, cinematic: true, music: true, spellText: true, cutscene: true, narration: true }
 
 export interface Settings {
   /** master volume 0..1 */
@@ -56,10 +59,12 @@ export interface Settings {
   weather: WeatherId
   /** Language of every text (Opsi or the ID/EN button on the title). */
   lang: Lang
+  /** Eco's narration volume 0..1. */
+  narrationVolume: number
 }
 
 export const SETTINGS_KEY = 'tebas-jari.settings'
-export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear', lang: 'id' }
+export const DEFAULT_SETTINGS: Settings = { volume: 0.8, quality: 'high', sensitivity: 1, map: 'senja', features: DEFAULT_FEATURES, autoQuality: true, hand: 'right', style: DEFAULT_STYLE, weather: 'clear', lang: 'id', narrationVolume: 0.9 }
 export const SENSITIVITY_MIN = 0.5
 export const SENSITIVITY_MAX = 2
 
@@ -117,6 +122,7 @@ export function parseSettings(raw: string | null, firstLang: Lang = DEFAULT_SETT
     style: parseStyle(o.style),
     weather: isWeatherId(o.weather) ? o.weather : d.weather,
     lang: isLang(o.lang) ? o.lang : firstLang,
+    narrationVolume: clamp(num(o.narrationVolume, d.narrationVolume), 0, 1),
   }
 }
 

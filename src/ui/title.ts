@@ -12,6 +12,7 @@ import { BATTLE_DIFFICULTIES, type BattleDifficulty, CHALLENGE_DURATIONS, type C
 import { DIFFICULTY_NAME } from './battleHud'
 import { fmt, getLang, type Lang, t } from '../i18n'
 import { boardHtml } from './boardPanel'
+import { Narrator } from '../audio/narrator'
 import { CHAPTERS, chapterUnlocked, ENDINGS, type ChapterId, type StoryProgress } from '../world/story'
 import { boardKey, type BoardMode, type RunEntry } from '../world/leaderboard'
 
@@ -366,6 +367,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
   root.addEventListener('pointerdown', firstInteraction)
 
   let preview: StylePreview | null = null
+  let sample: Narrator | null = null
   const back = () => {
     preview?.stop()
     panel?.remove()
@@ -691,7 +693,11 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
         .join('')}</div></div>
         <div class="tt-row"><label for="tt-vol">${t('Volume suara', 'Sound volume')} <output>${Math.round(s.volume * 100)}%</output></label>
         <input id="tt-vol" class="tt-range" type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}">
-        <p>${t('0% = tanpa suara. Di dalam game, tombol M membisukan/menyalakan suara.', '0% = no sound. In the game, M mutes and unmutes.')}</p></div>`
+        <p>${t('0% = tanpa suara. Di dalam game, tombol M membisukan/menyalakan suara.', '0% = no sound. In the game, M mutes and unmutes.')}</p></div>
+        <div class="tt-row"><label for="tt-nvol">${t('Volume narasi (Eco)', 'Narration volume (Eco)')} <output>${Math.round(s.narrationVolume * 100)}%</output></label>
+        <input id="tt-nvol" class="tt-range" type="range" min="0" max="100" step="5" value="${Math.round(s.narrationVolume * 100)}">
+        <p>${t('Suara pria tua yang membacakan Mode Cerita (suara bawaan browser; nyalakan/matikan di tab Fitur).', "The old man's voice reading Story Mode (the browser's own voice; switch it on/off in the Features tab).")}</p>
+        <button class="tt-back tt-try">▶ ${t('Coba suara', 'Try the voice')}</button></div>`
     } else if (tab === 'features') {
       body = FEATURE_INFO.map(
         (f) => `<div class="tt-row"><label class="tt-switch"><input type="checkbox" data-feature="${f.key}"${s.features[f.key] ? ' checked' : ''}> ${f.label}</label><p>${f.note}</p></div>`,
@@ -763,6 +769,18 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       changed()
     })
     vol?.addEventListener('change', () => opts.onSound('select'))
+    const nvol = p.querySelector<HTMLInputElement>('#tt-nvol')
+    nvol?.addEventListener('input', () => {
+      s.narrationVolume = Number(nvol.value) / 100
+      nvol.previousElementSibling!.querySelector('output')!.textContent = `${nvol.value}%`
+      changed()
+    })
+    p.querySelector('.tt-try')?.addEventListener('click', () => {
+      const n = (sample ??= new Narrator())
+      n.setLang(getLang())
+      n.volume = s.narrationVolume
+      n.say(t('Kau bisa mendengarku, Nak? Bagus… sudah berabad-abad tak ada yang bisa.', 'Can you hear me, child? Good… no one has for centuries.'))
+    })
     const sens = p.querySelector<HTMLInputElement>('#tt-sens')
     sens?.addEventListener('input', () => {
       s.sensitivity = Number(sens.value) / 100

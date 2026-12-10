@@ -251,7 +251,19 @@ export class MusicPlayer {
   /** Music on or off (fades). */
   setEnabled(on: boolean): void {
     this.enabled = on
-    this.fade(on ? LEVEL : 0, on ? 2 : 0.8)
+    this.fade(on ? this.level() : 0, on ? 2 : 0.8)
+  }
+
+  /** Quieter while the narrator speaks. */
+  duck(on: boolean): void {
+    if (this.ducked === on) return
+    this.ducked = on
+    if (this.enabled) this.fade(this.level(), on ? 0.35 : 1.2)
+  }
+
+  private ducked = false
+  private level(): number {
+    return this.ducked ? LEVEL * 0.35 : LEVEL
   }
 
   stop(): void {
