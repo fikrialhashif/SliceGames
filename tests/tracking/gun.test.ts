@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { GUN_COOLDOWN_S } from '../../src/config'
-import { GunTrigger, isGunSign, thumbOut } from '../../src/tracking/gun'
+import { GUN_COOLDOWN_S, GUN_SIGN_GRACE_S } from '../../src/config'
+import { GunSignLatch, GunTrigger, isGunSign, thumbOut } from '../../src/tracking/gun'
 import { FIST, GUN_SIGN, OPEN_PALM, POINT_TUCKED, SLASH_SIGN } from '../fixtures/hands'
 
 test('gun sign: index straight + thumb cocked up, middle/ring/pinky curled, right hand only', () => {
@@ -97,4 +97,51 @@ test('readiness for the skill ring: 1 when ready, refilling during the cooldown 
   expect(g.readiness(at + 0.001)).toBeLessThan(0.1)
   expect(g.readiness(at + GUN_COOLDOWN_S / 2)).toBeCloseTo(0.5, 1)
   expect(g.readiness(at + GUN_COOLDOWN_S + 0.01)).toBe(1)
+})
+
+/** The pistol with the index bent `deg` degrees at its middle knuckle and tilted `tilt` degrees toward the camera. */
+function relaxed(deg: number, tilt = 0) {
+  const lm = GUN_SIGN.map((p) => ({ ...p }))
+  const bend = (pivot: number, ids: number[], a: number) => {
+    const o = lm[pivot]
+    const r = (a * Math.PI) / 180
+    for (const i of ids) {
+      const dy = lm[i].y - o.y
+      lm[i] = { x: lm[i].x, y: o.y + dy * Math.cos(r), z: o.z + dy * Math.sin(r) }
+    }
+  }
+  bend(5, [6, 7, 8], tilt)
+  bend(6, [7, 8], deg)
+  return lm
+}
+
+test('a relaxed pistol still reads: index slightly bent or pointing toward the camera', () => {
+  expect(isGunSign(relaxed(30), 'Right')).toBe(true)
+  expect(isGunSign(relaxed(0, 60), 'Right')).toBe(true)
+  expect(isGunSign(relaxed(20, 45), 'Right')).toBe(true)
+  expect(isGunSign(relaxed(25, 0), 'Right', { extend: 1.4, curl: 1.25 })).toBe(true)
+})
+
+test('a fist or a half-curled index is still not a pistol', () => {
+  expect(isGunSign(relaxed(90), 'Right')).toBe(false)
+  expect(isGunSign(FIST.map((p, i) => (i <= 4 ? GUN_SIGN[i] : p)), 'Right')).toBe(false)
+})
+
+test('the sign survives a brief tracking dropout, but not a real release', () => {
+  const latch = new GunSignLatch()
+  expect(latch.update(true, 0)).toBe(true)
+  expect(latch.update(false, 1 / 30)).toBe(true)
+  expect(latch.update(false, 2 / 30)).toBe(true)
+  expect(latch.update(true, 3 / 30)).toBe(true)
+  expect(latch.update(false, 3 / 30 + GUN_SIGN_GRACE_S + 0.01)).toBe(false)
+  expect(new GunSignLatch().update(false, 0)).toBe(false)
+})
+
+test('a one-frame dropout during the kick still fires the shot', () => {
+  const g = new GunTrigger()
+  const latch = new GunSignLatch()
+  const path = [...still(10, 0.2, -0.1), ...kick(4, 0.15, 0.2, -0.1), ...still(10, 0.2, 0.05)]
+  const raw = path.map((_, i) => i !== 11)
+  const shots = path.map((p, i) => g.push(p, i / FPS, latch.update(raw[i], i / FPS))).filter(Boolean)
+  expect(shots).toHaveLength(1)
 })

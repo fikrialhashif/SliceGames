@@ -74,6 +74,14 @@ export const BLADE_TRAIL_LIFE_S = 0.15
  * Folded into the palm it sits at ~0.4, cocked up at ~0.8–1.
  */
 export const GUN_THUMB_OUT = 0.6
+/**
+ * The pistol's index only has to be this straight (or the calibrated extend, if lower).
+ * A fully straight index reads ~1.33, so the shared SIGN_EXTEND_RATIO left almost no room
+ * for a relaxed finger or one pointing toward the camera; curled fingers read ~0.65–0.7.
+ */
+export const GUN_INDEX_EXTEND = 1.15
+/** The pistol sign stays on this long after the last frame that read it, bridging tracking flicker. */
+export const GUN_SIGN_GRACE_S = 0.15
 
 /** Gun skill: an upward kick of the fingertip of at least this many NDC units… */
 export const GUN_KICK_MIN = 0.08

@@ -43,7 +43,7 @@ import { GunFx } from './combat/gunFx'
 import { Recoil } from './combat/recoil'
 import { applyHit, findHit } from './combat/shoot'
 import { SKILLS, skillForKey, type SkillId } from './skills'
-import { GunTrigger, isGunSign } from './tracking/gun'
+import { GunSignLatch, GunTrigger, isGunSign } from './tracking/gun'
 import { Leaves } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { SlowMo } from './world/slowmo'
@@ -274,6 +274,7 @@ export async function startGame(
   const showSkills = () => overlay.setSkills(SKILLS.map((k) => ({ id: k.id, key: k.key, label: k.label, active: k.id === skill })))
   showSkills()
   const gun = new GunTrigger(settings.sensitivity)
+  const gunSign = new GunSignLatch()
   const gunFx = new GunFx(scene)
   const bolts = new EnergyBolts(scene, 12, (p) => gunFx.ember(p))
   const recoil = new Recoil()
@@ -1257,7 +1258,7 @@ export async function startGame(
       if (result) {
         smoothed = smoother.smooth(result.landmarks, t)
         handedness = result.handedness
-        if (skill === 'gun') signActive = isGunSign(smoothed, gestureLabel(result.handedness, playHand), thresholds)
+        if (skill === 'gun') signActive = gunSign.update(isGunSign(smoothed, gestureLabel(result.handedness, playHand), thresholds), t)
       }
       // Slice: join thumb + index (right hand) to draw a line, let go to cut along it.
       let stroke = null as ReturnType<PinchCut['push']> | null

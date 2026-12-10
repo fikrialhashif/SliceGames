@@ -58,6 +58,8 @@ test('Lluvia Astral needs two hands, both open', () => {
 })
 
 test('calibrated thresholds are used', () => {
-  // With an impossible "extended" bar the index can never count as straight.
-  expect(coach('gun', [GUN_SIGN], { extend: 99, curl: th.curl }).hint).toBe('Telunjuk belum lurus')
+  // An impossible "curled" bar: the other fingers can never count as curled.
+  expect(coach('gun', [GUN_SIGN], { extend: th.extend, curl: 0.1 }).hint).toBe('Jari tengah belum ditekuk')
+  // A strict calibrated "straight" bar is capped for the pistol, so a straight index still passes.
+  expect(coach('gun', [GUN_SIGN], { extend: 99, curl: th.curl }).ready).toBe(true)
 })

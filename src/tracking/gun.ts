@@ -1,4 +1,4 @@
-import { GUN_COOLDOWN_S, GUN_KICK_MIN, GUN_THUMB_OUT, GUN_KICK_SPEED, GUN_KICK_WINDOW_S, SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
+import { GUN_COOLDOWN_S, GUN_INDEX_EXTEND, GUN_KICK_MIN, GUN_SIGN_GRACE_S, GUN_THUMB_OUT, GUN_KICK_SPEED, GUN_KICK_WINDOW_S, SIGN_CURL_RATIO, SIGN_EXTEND_RATIO } from '../config'
 import type { Landmark, Vec2 } from '../types'
 import { fingerRatios } from './sign'
 
@@ -10,6 +10,9 @@ export function thumbOut(lm: Landmark[]): number {
   return palm > 0 ? d(lm[4], lm[9]) / palm : 0
 }
 
+/** How straight the pistol's index must be: the looser of the gun limit and the user's calibration. */
+export const gunIndexExtend = (th: { extend: number }) => Math.min(th.extend, GUN_INDEX_EXTEND)
+
 /** Right hand shaped like a pistol: index straight, thumb cocked out, middle/ring/pinky curled. */
 export function isGunSign(
   lm: Landmark[],
@@ -18,7 +21,21 @@ export function isGunSign(
 ): boolean {
   if (handedness !== 'Right' || lm.length !== 21) return false
   const r = fingerRatios(lm)
-  return r.index >= th.extend && thumbOut(lm) >= GUN_THUMB_OUT && r.middle < th.curl && r.ring < th.curl && r.pinky < th.curl
+  return r.index >= gunIndexExtend(th) && thumbOut(lm) >= GUN_THUMB_OUT && r.middle < th.curl && r.ring < th.curl && r.pinky < th.curl
+}
+
+/** Keeps the pistol sign on through brief dropouts (a frame or two of blur during the kick). */
+export class GunSignLatch {
+  private last = -Infinity
+
+  update(raw: boolean, tSec: number): boolean {
+    if (raw) this.last = tSec
+    return tSec - this.last <= GUN_SIGN_GRACE_S
+  }
+
+  reset(): void {
+    this.last = -Infinity
+  }
 }
 
 /** One shot, aimed (screen NDC) where the finger pointed just before the kick. */

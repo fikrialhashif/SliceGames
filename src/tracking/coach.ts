@@ -2,7 +2,7 @@ import { GUN_THUMB_OUT } from '../config'
 import type { Landmark } from '../types'
 import type { LessonId } from '../world/training'
 import type { Thresholds } from './calibration'
-import { thumbOut } from './gun'
+import { gunIndexExtend, thumbOut } from './gun'
 import { isFist, palmPose } from './palm'
 import { PINCH_ON, pinchRatio } from './pinch'
 import { fingerRatios } from './sign'
@@ -43,7 +43,7 @@ function openRules(lm: Landmark[], th: Thresholds): Rule[] {
 function gunRules(lm: Landmark[], th: Thresholds): Rule[] {
   const r = fingerRatios(lm)
   return [
-    { label: t('Telunjuk lurus', 'Index finger straight'), fix: t('Telunjuk belum lurus', 'Index finger is not straight yet'), ok: r.index >= th.extend },
+    { label: t('Telunjuk lurus', 'Index finger straight'), fix: t('Telunjuk belum lurus', 'Index finger is not straight yet'), ok: r.index >= gunIndexExtend(th) },
     { label: t('Jempol keluar', 'Thumb out'), fix: t('Jempol belum keluar', 'Thumb is not out yet'), ok: thumbOut(lm) >= GUN_THUMB_OUT },
     ...FINGERS.slice(1).map(([k, name, en]) => ({ label: t(`${name} ditekuk`, `${en} curled`), fix: t(`${name} belum ditekuk`, `${en} is not curled yet`), ok: r[k] < th.curl })),
   ]
