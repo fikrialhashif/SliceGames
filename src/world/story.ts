@@ -160,6 +160,15 @@ export const CHAPTERS: Chapter[] = [
 ]
 
 /** The two endings: what the cutscene says and the badge each gives. */
+/** The very first story cutscene, read by the narrator. */
+export const INTRO_LINES: Line[] = [
+  L('Kota-kota ini berdiri di atas rune kuno yang tertidur.', 'These cities stand on ancient runes, fast asleep.'),
+  L('Berabad-abad lamanya, tak seorang pun mendengar bisikannya.', 'For centuries, no one heard them whisper.'),
+  L('Hingga suatu senja, rune-rune itu terbangun…', 'Until one dusk, the runes awoke…'),
+  L('…dan memilihmu. Kini tanganmu memanggil energinya.', '…and chose you. Now your hands call on their power.'),
+  L('Kota menunggu untuk diuji.', 'The city awaits its trial.'),
+]
+
 export const ENDINGS: Record<Ending, { title: Line; blurb: Line; lines: Line[] }> = {
   free: {
     title: L('Bebaskan rune terakhir', 'Free the last rune'),
@@ -329,4 +338,13 @@ export function guardGates(rects: readonly Rect[], radius = 30, count = 16): { x
   const m = 2
   const clear = ring.filter((p) => !rects.some((r) => p.x > r.minX - m && p.x < r.maxX + m && p.z > r.minZ - m && p.z < r.maxZ + m))
   return clear.length ? clear : ring
+}
+
+/** Every line the narrator reads aloud (for the recorded voice files), each once. */
+export function narrationLines(): Line[] {
+  const all: Line[] = [...INTRO_LINES]
+  for (const c of CHAPTERS) all.push(...c.opening, ...c.closing, ...Object.values(c.comments).filter((l): l is Line => !!l))
+  for (const e of Object.values(ENDINGS)) all.push(...e.lines)
+  const seen = new Set<string>()
+  return all.filter((l) => (seen.has(l.id) ? false : (seen.add(l.id), true)))
 }

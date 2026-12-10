@@ -13,6 +13,7 @@ import { DIFFICULTY_NAME } from './battleHud'
 import { fmt, getLang, type Lang, t } from '../i18n'
 import { boardHtml } from './boardPanel'
 import { Narrator } from '../audio/narrator'
+import { VoiceBank } from '../audio/voiceBank'
 import { CHAPTERS, chapterUnlocked, ENDINGS, type ChapterId, type StoryProgress } from '../world/story'
 import { boardKey, type BoardMode, type RunEntry } from '../world/leaderboard'
 
@@ -368,6 +369,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
 
   let preview: StylePreview | null = null
   let sample: Narrator | null = null
+  let sampleReady: Promise<void> = Promise.resolve()
   const back = () => {
     preview?.stop()
     panel?.remove()
@@ -775,8 +777,15 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
       nvol.previousElementSibling!.querySelector('output')!.textContent = `${nvol.value}%`
       changed()
     })
-    p.querySelector('.tt-try')?.addEventListener('click', () => {
-      const n = (sample ??= new Narrator())
+    p.querySelector('.tt-try')?.addEventListener('click', async () => {
+      if (!sample) {
+        sample = new Narrator()
+        const bank = new VoiceBank(new AudioContext(), import.meta.env.BASE_URL)
+        sample.bank = bank
+        sampleReady = bank.load()
+      }
+      await sampleReady
+      const n = sample
       n.setLang(getLang())
       n.volume = s.narrationVolume
       n.say(t('Kau bisa mendengarku, Nak? Bagus… sudah berabad-abad tak ada yang bisa.', 'Can you hear me, child? Good… no one has for centuries.'))

@@ -1,6 +1,8 @@
+import type { VoiceBank } from './voiceBank'
+
 /**
- * Eco's voice: an old man reading the story aloud with the browser's own speech (Web Speech API), no files.
- * A male voice in the game's language is picked when there is one, pitched down and slowed; any other voice
+ * Eco's voice: an old man reading the story aloud. A recorded line (VoiceBank) is played when there is one;
+ * otherwise the browser's own speech (Web Speech API) reads it. A male voice in the game's language is picked when there is one, pitched down and slowed; any other voice
  * is pitched down further so it still sounds old.
  */
 
@@ -64,7 +66,10 @@ export class Narrator {
   /** Called when it starts and stops talking (to duck the music). */
   onTalk: ((talking: boolean) => void) | null = null
   private voice: SpeechSynthesisVoice | null = null
+  /** Recorded lines, when the game has them. */
+  bank: VoiceBank | null = null
   private current: SpeechSynthesisUtterance | null = null
+  private fileLine: object | null = null
   private guard = 0
   private readonly synth: SpeechSynthesis | null
 
@@ -80,7 +85,7 @@ export class Narrator {
 
   /** Still reading a line. */
   get speaking(): boolean {
-    return this.current !== null
+    return this.current !== null || this.fileLine !== null
   }
 
   private choose(): void {
@@ -97,6 +102,28 @@ export class Narrator {
   /** Read `text`; `done` runs when it ends (or at once when narration is off or impossible). */
   say(text: string, done?: () => void): void {
     this.stop()
+    if (!this.enabled || this.volume <= 0) {
+      done?.()
+      return
+    }
+    const bank = this.bank
+    if (bank?.has(this.lang, text)) {
+      const token = {}
+      this.fileLine = token
+      this.onTalk?.(true)
+      bank.play(this.lang, text, this.volume, (ok) => {
+        if (this.fileLine !== token) return
+        this.fileLine = null
+        this.onTalk?.(false)
+        if (ok) done?.()
+        else this.speak(text, done)
+      })
+      return
+    }
+    this.speak(text, done)
+  }
+
+  private speak(text: string, done?: () => void): void {
     const line = spokenText(text, this.lang)
     if (!this.synth || !this.enabled || this.volume <= 0 || !line) {
       done?.()
@@ -130,6 +157,11 @@ export class Narrator {
 
   /** Stop reading at once. */
   stop(): void {
+    if (this.fileLine) {
+      this.fileLine = null
+      this.bank?.stop()
+      this.onTalk?.(false)
+    }
     if (!this.current) return
     const u = this.current
     clearTimeout(this.guard)

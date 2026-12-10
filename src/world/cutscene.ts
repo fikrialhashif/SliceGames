@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { t } from '../i18n'
+import { INTRO_LINES, type Line } from './story'
 
 /**
  * Cutscenes: short camera moves with black bars and captions, for the start of a game, the end of one,
@@ -238,13 +239,13 @@ export function storyShots(eye: THREE.Vector3, forward: THREE.Vector3): Shot[] {
   const s4b: CameraKey = { pos: at(4, 1.4, eye.y + 0.5), look: at(0, 0, eye.y) }
   const s5a: CameraKey = { pos: at(-4, 0, eye.y + 2), look: centre }
   const s5b: CameraKey = { pos: at(-12, 0, eye.y + 22), look: centre }
-  const say = (id: string, en: string): Caption => ({ title: t(id, en), story: true })
+  const say = (l: Line): Caption => ({ title: t(l.id, l.en), story: true })
   return [
-    { dur: 3.8, from: s1a, to: s1b, caption: say('Kota-kota ini berdiri di atas rune kuno yang tertidur.', 'These cities stand on ancient runes, fast asleep.') },
-    { dur: 3.4, from: s2a, to: s2b, caption: say('Berabad-abad lamanya, tak seorang pun mendengar bisikannya.', 'For centuries, no one heard them whisper.') },
-    { dur: 3.4, from: s3a, to: s3b, caption: say('Hingga suatu senja, rune-rune itu terbangun…', 'Until one dusk, the runes awoke…') },
-    { dur: 3.6, from: s4a, to: s4b, figure: true, caption: say('…dan memilihmu. Kini tanganmu memanggil energinya.', '…and chose you. Now your hands call on their power.') },
-    { dur: 3.2, from: s5a, to: s5b, caption: say('Kota menunggu untuk diuji.', 'The city awaits its trial.') },
+    { dur: 3.8, from: s1a, to: s1b, caption: say(INTRO_LINES[0]) },
+    { dur: 3.4, from: s2a, to: s2b, caption: say(INTRO_LINES[1]) },
+    { dur: 3.4, from: s3a, to: s3b, caption: say(INTRO_LINES[2]) },
+    { dur: 3.6, from: s4a, to: s4b, figure: true, caption: say(INTRO_LINES[3]) },
+    { dur: 3.2, from: s5a, to: s5b, caption: say(INTRO_LINES[4]) },
     { dur: 1.6, from: s5b, to: 'eye' },
   ]
 }

@@ -65,6 +65,7 @@ import { handScale, PalmPush } from './tracking/push'
 import type { Vec2 } from './types'
 import { Cinematic } from './world/cinematic'
 import { CaptionVoice, Narrator } from './audio/narrator'
+import { VoiceBank } from './audio/voiceBank'
 import { type CutFrame, CutscenePlayer, dialogueShots, endingShots, lluviaShots, markStorySeen, openingShots, storySeen, storyShots, type Shot } from './world/cutscene'
 import { Silhouette } from './world/silhouette'
 import { CutsceneUi, FistSkip } from './ui/cutsceneUi'
@@ -87,7 +88,7 @@ import { fmt, getLang, t as tx } from './i18n'
 import { BattleDirector } from './npc/director'
 import type { Npc } from './npc/brain'
 import { Battle } from './npc/battle'
-import { chapter, chooseEnding, completeChapter, EcoCues, type EcoCue, ENDINGS, type Ending, GUARD_WAVES, GUARDS_AT, guardGates, loadStory, saveStory, StoryGoals, storySkills, unlockLabel, ECO, type Line, CHAPTERS } from './world/story'
+import { chapter, chooseEnding, completeChapter, EcoCues, type EcoCue, ENDINGS, type Ending, GUARD_WAVES, GUARDS_AT, guardGates, loadStory, saveStory, StoryGoals, storySkills, unlockLabel, ECO, type Line, CHAPTERS, narrationLines } from './world/story'
 import { EcoLine, showCard, showChoice } from './ui/storyUi'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
@@ -430,6 +431,17 @@ export async function startGame(
     sound?.setVolume(settings.volume * (talking ? 0.55 : 1))
   }
   const captionVoice = new CaptionVoice()
+  // Recorded lines (when the game has them), loaded ahead so the first one starts on time.
+  if (sound && story) {
+    const bank = new VoiceBank(sound.musicOutput()[0], import.meta.env.BASE_URL)
+    narrator.bank = bank
+    void bank.load().then(() => {
+      for (const l of narrationLines()) {
+        const text = tx(l.id, l.en)
+        if (bank.has(getLang(), text)) void bank.prefetch(getLang(), text)
+      }
+    })
+  }
   addEventListener('pagehide', () => narrator.stop())
   const clock = mode.kind === 'timed' ? new ChallengeClock(mode.seconds) : null
   /** Best score for this map (and, in a challenge, this duration). */
