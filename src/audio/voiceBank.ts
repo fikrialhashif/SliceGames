@@ -55,14 +55,23 @@ export class VoiceBank {
     this.base = base
   }
 
+  /** Settles once the manifest is read (or found missing). */
+  loaded: Promise<void> | null = null
+  /** True once the manifest is read (or found missing). */
+  isLoaded = false
+
   /** Read the manifest (no files: every line falls back to the browser's voice). */
-  async load(): Promise<void> {
-    try {
-      const r = await fetch(`${this.base}voice/manifest.json`)
-      if (r.ok) this.keys = (await r.json()) as VoiceManifest
-    } catch {
-      this.keys = {}
-    }
+  load(): Promise<void> {
+    this.loaded ??= (async () => {
+      try {
+        const r = await fetch(`${this.base}voice/manifest.json`)
+        if (r.ok) this.keys = (await r.json()) as VoiceManifest
+      } catch {
+        this.keys = {}
+      }
+      this.isLoaded = true
+    })()
+    return this.loaded
   }
 
   has(lang: string, text: string): boolean {

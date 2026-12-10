@@ -107,6 +107,18 @@ export class Narrator {
       return
     }
     const bank = this.bank
+    // The list of recorded lines is still on its way: wait for it (talking already, so shots hold).
+    if (bank && !bank.isLoaded) {
+      const token = {}
+      this.fileLine = token
+      this.onTalk?.(true)
+      void bank.load().then(() => {
+        if (this.fileLine !== token) return
+        this.fileLine = null
+        this.say(text, done)
+      })
+      return
+    }
     if (bank?.has(this.lang, text)) {
       const token = {}
       this.fileLine = token

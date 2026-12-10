@@ -11,7 +11,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "voice": "NODE_USE_ENV_PROXY=1 node scripts/gen-voice.mjs"
+    "voice": "node scripts/gen-voice.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
