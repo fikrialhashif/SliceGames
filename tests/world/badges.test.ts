@@ -8,7 +8,7 @@ function memory() {
 
 const ctx = (life: LifeStats, extra: Partial<BadgeContext> = {}): BadgeContext => ({
   life,
-  missionStars: { senja: { stars: 0, total: 12 }, neon: { stars: 0, total: 12 }, pelabuhan: { stars: 0, total: 12 } },
+  missionStars: { senja: { stars: 0, total: 12 }, neon: { stars: 0, total: 12 }, pelabuhan: { stars: 0, total: 12 }, reruntuhan: { stars: 0, total: 12 } },
   challengeTop: 0,
   trainingPassed: 0,
   ...extra,
@@ -70,7 +70,7 @@ test('using all six skills in one session earns Serba Bisa', () => {
 
 test('badges can come from missions and challenges too', () => {
   const book = new BadgeBook()
-  const got = book.check(ctx(new LifeStats(), { missionStars: { senja: { stars: 13, total: 13 }, neon: { stars: 3, total: 13 }, pelabuhan: { stars: 13, total: 13 } }, challengeTop: 10000 }))
+  const got = book.check(ctx(new LifeStats(), { missionStars: { senja: { stars: 13, total: 13 }, neon: { stars: 3, total: 13 }, pelabuhan: { stars: 13, total: 13 }, reruntuhan: { stars: 0, total: 13 } }, challengeTop: 10000 }))
   const ids = got.map((b) => b.id)
   expect(ids).toContain('senja-done')
   expect(ids).not.toContain('neon-done')
@@ -150,4 +150,19 @@ test('Retakan Agung: one Grieta Abisal that knocks down 8 things', () => {
   expect(book.check(ctx(l)).map((b) => b.id)).not.toContain('grieta-8')
   l.feed({ type: 'grieta', things: 8 })
   expect(book.check(ctx(l)).map((b) => b.id)).toContain('grieta-8')
+})
+
+test('battles count toward lifetime defeats and wins, and their badges', () => {
+  const l = new LifeStats()
+  for (let i = 0; i < 200; i++) l.feed({ type: 'defeat', enemy: 'wolf', by: 'slice' })
+  l.feed({ type: 'victory', difficulty: 'normal' })
+  expect(l.data.defeats).toBe(200)
+  expect(l.data.wins).toBe(1)
+  expect(l.data.hardWins).toBe(0)
+  const ids = new BadgeBook().check(ctx(l)).map((b) => b.id)
+  expect(ids).toContain('battle-win')
+  expect(ids).toContain('defeat-200')
+  expect(ids).not.toContain('battle-hard')
+  l.feed({ type: 'victory', difficulty: 'hard' })
+  expect(new BadgeBook().check(ctx(l)).map((b) => b.id)).toContain('battle-hard')
 })

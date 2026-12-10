@@ -18,7 +18,7 @@ export type AtmosphereHooks = {
 }
 
 /** Self-lit tint of the clouds: warm dusk for the cities, a cool morning white for the harbor. */
-const CLOUD_TINT: Record<MapId, number> = { senja: 0x8a6a5c, neon: 0x8a6a5c, pelabuhan: 0x7c8898 }
+const CLOUD_TINT: Record<MapId, number> = { senja: 0x8a6a5c, neon: 0x8a6a5c, pelabuhan: 0x7c8898, reruntuhan: 0x76847e }
 
 /** The parts of a map the atmosphere drives. */
 export type AtmosphereParts = {
@@ -50,12 +50,14 @@ const NIGHT: Record<MapId, Lights> = {
   senja: lights(0x9fb0e8, 0.4, 0x3a4680, 0x15141f, 0.5),
   neon: lights(0xa8b8ff, 1.1, 0x8a7cff, 0x2a1834, 0.95),
   pelabuhan: lights(0x9fb4ec, 0.4, 0x37508a, 0x121822, 0.5),
+  reruntuhan: lights(0x9fd8d0, 0.42, 0x2f5a5a, 0x101a16, 0.55),
 }
 /** Where the light comes from at night (the neon moon sits there in its sky). */
 const MOON: Record<MapId, THREE.Vector3> = {
   senja: new THREE.Vector3(0.45, 0.68, -0.58).normalize(),
   neon: new THREE.Vector3(-0.55, 0.62, 0.56).normalize(),
   pelabuhan: new THREE.Vector3(0.3, 0.7, -0.65).normalize(),
+  reruntuhan: new THREE.Vector3(-0.4, 0.72, -0.56).normalize(),
 }
 const SNOW_LIGHT = new THREE.Color(0xdfe8ff)
 const SNOW_GROUND = new THREE.Color(0xe9eef4)

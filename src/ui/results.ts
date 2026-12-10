@@ -2,6 +2,8 @@ import { MAPS, type MapId } from '../settings'
 import { SKILLS } from '../skills'
 import { favoriteSkill, formatDuration, type RunStats } from '../world/runStats'
 import { fmt, t } from '../i18n'
+import type { BattleDifficulty } from '../world/challenge'
+import { BOSS_NAME, DIFFICULTY_NAME } from './battleHud'
 
 export type ResultsData = {
   map: MapId
@@ -21,6 +23,8 @@ export type ResultsData = {
   rank?: number | null
   /** Name shown in the name field (the last one typed). */
   name?: string
+  /** Reruntuhan Rune: how the battle went (`over` null while it is still on). `wave` is the current one, 1-based. */
+  battle?: { over: 'won' | 'lost' | null; wave: number; total: number; difficulty: BattleDifficulty; defeated: number }
 }
 
 const CSS = `
@@ -68,7 +72,24 @@ export function resultsHtml(d: ResultsData): string {
   const spells = SKILLS.map(
     (k) => `<li${k.id === fav ? ' class="fav"' : ''}><b>${k.label}</b><span>${s.casts[k.id]}×</span>${k.id === fav ? `<em>${t('Favorit', 'Favorite')}</em>` : ''}</li>`,
   ).join('')
-  const head = d.challenge
+  const b = d.battle
+  const waves = b ? b.total - 1 : 0
+  const cleared = b ? (b.over === 'won' ? t(`${waves}/${waves} + bos`, `${waves}/${waves} + boss`) : `${Math.min(waves, b.wave - 1)}/${waves}`) : ''
+  const battleHead = b
+    ? `<h2 id="tj-res-title">${
+        b.over === 'won'
+          ? t('Menang!', 'Victory!')
+          : b.over === 'lost'
+            ? b.wave >= b.total
+              ? t(`Tumbang melawan ${BOSS_NAME()}`, `Fell to the ${BOSS_NAME()}`)
+              : t(`Tumbang di gelombang ${b.wave}`, `Fell in wave ${b.wave}`)
+            : t('Hasil sementara', 'Results so far')
+      }</h2>
+  <p class="sub">${mapName} · ${DIFFICULTY_NAME[b.difficulty]()}</p>`
+    : ''
+  const head = b
+    ? battleHead
+    : d.challenge
     ? `<h2 id="tj-res-title">${t('Waktu habis!', 'Time\'s up!')}</h2>
   <p class="sub">${t(`Tantangan ${d.challenge} detik`, `${d.challenge}-second challenge`)} · ${mapName}</p>`
     : `<h2 id="tj-res-title">${d.auto ? t(`${mapName} hancur!`, `${mapName} destroyed!`) : t('Hasil sementara', 'Results so far')}</h2>
@@ -81,10 +102,15 @@ export function resultsHtml(d: ResultsData): string {
       : ''
   }
   <div class="tj-res-grid">
-    <div><small>${t('Kehancuran', 'Destruction')}</small><b>${pct}</b></div>
+    ${
+      b
+        ? `<div><small>${t('Musuh dikalahkan', 'Enemies defeated')}</small><b>${n(b.defeated)}</b></div>
+    <div><small>${t('Gelombang', 'Waves')}</small><b>${cleared}</b></div>`
+        : `<div><small>${t('Kehancuran', 'Destruction')}</small><b>${pct}</b></div>`
+    }
     <div><small>${t('Waktu', 'Time')}</small><b>${formatDuration(d.challenge ?? s.playS)}</b></div>
     <div><small>${t('Combo tertinggi', 'Best combo')}</small><b>${n(s.bestCombo)}</b></div>
-    <div><small>Mantra Ganda</small><b>${n(s.mantraGanda)}</b></div>
+    ${b ? '' : `<div><small>Mantra Ganda</small><b>${n(s.mantraGanda)}</b></div>`}
   </div>
   ${d.missions ? `<p class="tj-res-miss"><span>${t('Misi selesai', 'Missions done')} <b>${d.missions.finished}</b></span><span class="star">★ ${d.missions.stars}/${d.missions.total}</span></p>` : ''}
   <div class="tj-res-cols">
@@ -134,9 +160,9 @@ export class ResultsScreen {
     p.innerHTML = `<div class="tj-pause-card" role="dialog" aria-modal="true" aria-labelledby="tj-res-title">
   ${resultsHtml(d)}
   ${
-    d.challenge
+    d.challenge || d.battle?.over
       ? `<div class="tj-res-acts">
-    <button class="tj-pause-act" data-restart>${t('Ulangi tantangan', 'Retry challenge')}</button>
+    <button class="tj-pause-act" data-restart>${d.battle ? t('Bertarung lagi', 'Fight again') : t('Ulangi tantangan', 'Retry challenge')}</button>
     <button class="tj-pause-act quit" data-quit>${t('Menu utama', 'Main menu')}</button>
   </div>`
       : `<button class="tj-btn" data-continue>${t('Lanjut menghancurkan', 'Keep wrecking')}</button>
@@ -147,7 +173,7 @@ export class ResultsScreen {
   <p class="tj-pause-foot"><kbd>Esc</kbd> ${t('untuk lanjut', 'to continue')}</p>`
   }
 </div>`
-    this.final = !!d.challenge
+    this.final = !!d.challenge || !!d.battle?.over
     p.querySelector('[data-continue]')?.addEventListener('click', () => this.close())
     p.querySelector('[data-restart]')!.addEventListener('click', () => this.opts.onRestart())
     p.querySelector('[data-quit]')!.addEventListener('click', () => this.opts.onQuit())

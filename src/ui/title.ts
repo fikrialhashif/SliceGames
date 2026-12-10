@@ -8,7 +8,8 @@ import { badgeSvg, TIER_NAME } from './badgeArt'
 import { tintHex } from '../fx/tint'
 import { ENERGY_COLORS, HOLE_COLORS, isUnlocked, SKIN_TONES, SLEEVE_COLORS, type Style, type StyleProgress, type Unlock, unlockText } from '../style'
 import type { StylePreview } from './stylePreview'
-import { CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode, TRAINING } from '../world/challenge'
+import { BATTLE_DIFFICULTIES, type BattleDifficulty, CHALLENGE_DURATIONS, type ChallengeSeconds, FREE_PLAY, type GameMode, isBattleDifficulty, TRAINING } from '../world/challenge'
+import { DIFFICULTY_NAME } from './battleHud'
 import { fmt, getLang, type Lang, t } from '../i18n'
 import { boardHtml } from './boardPanel'
 import { boardKey, type BoardMode, type RunEntry } from '../world/leaderboard'
@@ -47,6 +48,7 @@ const CSS = `
 .tt-root{position:fixed;inset:0;z-index:10;color:#f4f1ff;font:16px/1.45 system-ui,'Segoe UI',sans-serif;overflow:hidden;--a:#ffb347;--b:#ff5e3a;--glow:rgba(255,150,60,.55)}
 .tt-root[data-map=neon]{--a:#3ef2ff;--b:#ff38d4;--glow:rgba(120,90,255,.6)}
 .tt-root[data-map=pelabuhan]{--a:#3fd6c8;--b:#ff7a4a;--glow:rgba(60,190,210,.55)}
+.tt-root[data-map=reruntuhan]{--a:#4dffd2;--b:#ff6a4a;--glow:rgba(70,230,190,.5)}
 .tj-backdrop{position:fixed;inset:0;z-index:0;display:block}
 .tt-shade{position:absolute;inset:0;pointer-events:none;background:
   linear-gradient(90deg,rgba(6,6,16,.86) 0%,rgba(6,6,16,.62) 32%,rgba(6,6,16,.05) 62%,rgba(6,6,16,.35) 100%),
@@ -190,6 +192,9 @@ const CSS = `
   linear-gradient(90deg,#d8553a 0 16%,transparent 16% 18%,#2f86c4 18% 34%,transparent 34% 36%,#e8b13a 36% 52%,transparent 52% 54%,#3aa86a 54% 70%,transparent 70% 72%,#d8553a 72% 88%,transparent 88% 90%,#2f86c4 90% 100%);
   clip-path:polygon(0 40%,34% 40%,34% 0,72% 0,72% 50%,100% 50%,100% 100%,0 100%)}
 .tt-card .art.pelabuhan::before{content:'';position:absolute;left:44%;top:8%;width:46%;height:52%;background:linear-gradient(#ff7a4a,#ff7a4a) 18% 0/7% 100% no-repeat,linear-gradient(#ff7a4a,#ff7a4a) 0 6%/100% 9% no-repeat,linear-gradient(#2a2f36,#2a2f36) 78% 15%/2% 45% no-repeat,linear-gradient(#e8b13a,#e8b13a) 73% 60%/14% 12% no-repeat}
+.tt-card .art.reruntuhan{background:linear-gradient(180deg,#3d5a5c 0%,#9fbab0 50%,#c9d6cc 62%,#5d7250 63%,#3f5238 100%)}
+.tt-card .art.reruntuhan::after{content:'';position:absolute;left:0;right:0;bottom:30%;height:44%;background:#5a5a54;clip-path:polygon(4% 100%,4% 30%,9% 30%,9% 100%,16% 100%,16% 52%,21% 52%,21% 100%,30% 100%,30% 20%,33% 12%,36% 20%,36% 100%,48% 100%,48% 40%,62% 40%,62% 100%,52% 100%,52% 55%,58% 55%,58% 100%,70% 100%,70% 0,78% 0,78% 100%,86% 100%,86% 46%,91% 46%,91% 100%)}
+.tt-card .art.reruntuhan::before{content:'';position:absolute;left:51%;top:47%;width:16px;height:16px;border-radius:50%;border:3px solid #4dffd2;box-shadow:0 0 14px 4px rgba(77,255,210,.7),inset 0 0 8px rgba(77,255,210,.8);z-index:1}
 .tt-card .stars{position:absolute;left:8px;top:8px;z-index:1;padding:3px 9px;border-radius:999px;background:rgba(8,6,18,.72);border:1px solid rgba(255,255,255,.18);font:800 12px system-ui,sans-serif;letter-spacing:.04em;color:#ffd36a}
 .tt-card .info{padding:10px 12px 12px}
 .tt-card b{display:block;font-size:16px;letter-spacing:.04em}
@@ -483,7 +488,11 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
 
   const renderRecords = (p: HTMLElement) => {
     p.classList.add('wide')
-    const modes: [BoardMode, string][] = [['free', t('Main Bebas', 'Free Play')], ...CHALLENGE_DURATIONS.map((sec): [BoardMode, string] => [sec, t(`${sec} detik`, `${sec} s`)])]
+    // Reruntuhan Rune is played as a battle (per difficulty); the cities in free play.
+    const ruins = boardMap === 'reruntuhan'
+    const first: [BoardMode, string][] = ruins ? BATTLE_DIFFICULTIES.map((d): [BoardMode, string] => [d, `⚔ ${DIFFICULTY_NAME[d]()}`]) : [['free', t('Main Bebas', 'Free Play')]]
+    if (ruins !== isBattleDifficulty(boardMode)) boardMode = ruins ? 'normal' : 'free'
+    const modes: [BoardMode, string][] = [...first, ...CHALLENGE_DURATIONS.map((sec): [BoardMode, string] => [sec, t(`${sec} detik`, `${sec} s`)])]
     const rows = opts.leaderboard(boardKey(boardMap, boardMode))
     p.innerHTML = `<h2>${t('Kole<span>ksi</span>', 'Collec<span>tion</span>')}</h2>${colTabsHtml()}<p class="tt-lead">${t('5 permainan terbaik di perangkat ini, per map dan per mode.', 'The 5 best games on this device, per map and per mode.')}</p>
       <div class="tt-seg tt-board-maps">${MAPS.map((m) => `<button data-board-map="${m.id}" class="${m.id === boardMap ? 'on' : ''}">${m.name}</button>`).join('')}</div>
@@ -503,7 +512,7 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     for (const b of p.querySelectorAll<HTMLButtonElement>('[data-board-mode]'))
       b.addEventListener('click', () => {
         const v = b.dataset.boardMode!
-        boardMode = v === 'free' ? 'free' : (Number(v) as ChallengeSeconds)
+        boardMode = v === 'free' ? 'free' : isBattleDifficulty(v) ? v : (Number(v) as ChallengeSeconds)
         reopen(`[data-board-mode="${v}"]`)
       })
     p.querySelector('.tt-back')!.addEventListener('click', back)
@@ -531,15 +540,27 @@ export function showTitle(opts: TitleOptions): { root: HTMLDivElement; close: ()
     const map = MAPS.find((m) => m.id === s.map)!.name
     const tp = opts.trainingProgress()
     const status = tp.passed >= tp.total ? `✓ ${t('Lulus Latihan', 'Training Graduate')} · ${tp.passed}/${tp.total}` : t(`${tp.passed}/${tp.total} pelajaran lulus`, `${tp.passed}/${tp.total} lessons passed`)
-    p.innerHTML = `<h2>${t('Mulai <span>Main</span>', 'Start <span>Game</span>')}</h2><p class="tt-lead">${t('Pilih cara bermain.', 'Choose how to play.')}</p>
+    const battle = s.map === 'reruntuhan'
+    const blurb: Record<BattleDifficulty, string> = {
+      easy: t('Nyawa lebih banyak, musuh lebih sedikit dan lebih lemah.', 'More health, fewer and weaker enemies.'),
+      normal: t('Pertarungan seimbang: 5 gelombang, lalu Raksasa Rune.', 'A fair fight: 5 waves, then the Rune Colossus.'),
+      hard: t('Musuh lebih banyak dan lebih kuat, nyawa lebih sedikit.', 'More and stronger enemies, less health.'),
+    }
+    const first = battle
+      ? BATTLE_DIFFICULTIES.map((d) => `<button class="tt-mode" data-mode="battle" data-diff="${d}"><b>⚔ ${DIFFICULTY_NAME[d]()}</b><span>${blurb[d]}</span></button>`).join('')
+      : `<button class="tt-mode" data-mode="free"><b>${t('Main Bebas', 'Free Play')}</b><span>${t(`Hancurkan ${map} sesukamu, kumpulkan skor dan misi.`, `Wreck ${map} as you like, collect points and missions.`)}</span></button>`
+    p.innerHTML = `<h2>${t('Mulai <span>Main</span>', 'Start <span>Game</span>')}</h2><p class="tt-lead">${battle ? t('Pilih tingkat kesulitan pertarungan.', 'Choose the battle difficulty.') : t('Pilih cara bermain.', 'Choose how to play.')}</p>
       <div class="tt-modes">
-        <button class="tt-mode" data-mode="free"><b>${t('Main Bebas', 'Free Play')}</b><span>${t(`Hancurkan ${map} sesukamu, kumpulkan skor dan misi.`, `Wreck ${map} as you like, collect points and missions.`)}</span></button>
+        ${first}
         <button class="tt-mode" data-mode="training"><b>${t('Ruang Latihan', 'Training Room')}</b><span>${t('Plaza latihan dengan target yang muncul lagi. Belajar tiap gestur dengan cek jari langsung.', 'A training plaza with targets that come back. Learn each gesture with a live finger check.')}</span><em>${status}</em></button>
       </div>
       <button class="tt-back">← ${t('Kembali', 'Back')}</button>`
     for (const b of p.querySelectorAll<HTMLButtonElement>('.tt-mode')) {
       b.addEventListener('focus', () => opts.onSound('move'))
-      b.addEventListener('click', () => begin(b.dataset.mode === 'training' ? TRAINING : FREE_PLAY))
+      b.addEventListener('click', () => {
+        const d = b.dataset.diff
+        begin(b.dataset.mode === 'training' ? TRAINING : b.dataset.mode === 'battle' && isBattleDifficulty(d) ? { kind: 'battle', difficulty: d } : FREE_PLAY)
+      })
     }
     p.querySelector('.tt-back')!.addEventListener('click', back)
     p.querySelector<HTMLButtonElement>('.tt-mode')?.focus()

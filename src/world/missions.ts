@@ -22,6 +22,12 @@ export type MissionEvent =
   /** One Grieta Abisal blast knocked down this many things. */
   | { type: 'grieta'; things: number }
   | { type: 'alarm' }
+  /** Reruntuhan Rune: an enemy knocked out (its kind from the roster). */
+  | { type: 'defeat'; enemy: string; by: KnockSource }
+  /** A wave cleared (1-based; 6 is the boss), and whether the player took no hit in it. */
+  | { type: 'wave'; wave: number; unhurt: boolean }
+  /** The battle won, at a difficulty. */
+  | { type: 'victory'; difficulty: 'easy' | 'normal' | 'hard' }
 
 export type MissionDef = {
   id: string
@@ -72,6 +78,20 @@ const peak = (id: string, text: Txt, goal: number, bonus: number, value: (e: Mis
   count: value,
 })
 const comboOf = (e: MissionEvent) => (e.type === 'combo' ? e.count : 0)
+const defeat = (id: string, text: Txt, goal: number, bonus: number, what: (k: string) => boolean, by?: KnockSource): MissionDef => ({
+  id,
+  get text() {
+    return t(...text)
+  },
+  goal,
+  bonus,
+  measure: 'sum',
+  count: (e) => (e.type === 'defeat' && what(e.enemy) && (!by || e.by === by) ? 1 : 0),
+})
+const anyEnemy = () => true
+const waveOf = (e: MissionEvent) => (e.type === 'wave' ? e.wave : 0)
+const unhurtOf = (e: MissionEvent) => (e.type === 'wave' && e.unhurt ? 1 : 0)
+const hardWinOf = (e: MissionEvent) => (e.type === 'victory' && e.difficulty === 'hard' ? 1 : 0)
 const scoreOf = (e: MissionEvent) => (e.type === 'score' ? e.score : 0)
 const ratioOf = (e: MissionEvent) => (e.type === 'ratio' ? Math.floor(e.ratio * 100) : 0)
 const cutOf = (e: MissionEvent) => (e.type === 'cut' ? e.things : 0)
@@ -134,6 +154,21 @@ export const MISSIONS: Record<MapId, MissionDef[]> = {
     peak('pelabuhan-score', ['Dapatkan 10.000 poin dalam satu permainan', 'Score 10,000 points in one game'], 10000, 1800, scoreOf),
     knock('pelabuhan-cranes3', ['Robohkan ketiga derek pelabuhan', 'Knock down all three harbor cranes'], 3, 2500, (k) => k === 'crane'),
     peak('pelabuhan-grieta5', ['Robohkan 5 benda dengan satu Grieta Abisal', 'Knock down 5 objects with one Grieta Abisal'], 5, 2000, grietaOf),
+  ],
+  reruntuhan: [
+    defeat('reruntuhan-wolves', ['Kalahkan 6 serigala', 'Defeat 6 wolves'], 6, 500, (k) => k === 'wolf'),
+    defeat('reruntuhan-slice', ['Kalahkan 10 musuh dengan Corte Arcano', 'Defeat 10 enemies with Corte Arcano'], 10, 700, anyEnemy, 'slice'),
+    peak('reruntuhan-wave3', ['Bertahan sampai gelombang 3', 'Survive to wave 3'], 3, 800, waveOf),
+    defeat('reruntuhan-archers', ['Kalahkan 5 pemanah dengan Bala Ígnea', 'Defeat 5 archers with Bala Ígnea'], 5, 900, (k) => k === 'archer', 'gun'),
+    defeat('reruntuhan-golems', ['Kalahkan 2 golem dengan Vacío Eterno', 'Defeat 2 golems with Vacío Eterno'], 2, 1000, (k) => k === 'golem', 'hole'),
+    defeat('reruntuhan-flyers', ['Kalahkan 8 musuh terbang', 'Defeat 8 flying enemies'], 8, 800, (k) => k === 'bat' || k === 'hawk'),
+    defeat('reruntuhan-lift', ['Kalahkan 3 musuh dengan melemparnya (Alzar Lumen)', 'Defeat 3 enemies by throwing them (Alzar Lumen)'], 3, 1000, anyEnemy, 'lift'),
+    defeat('reruntuhan-push', ['Kalahkan 5 musuh dengan Golpe Ventis', 'Defeat 5 enemies with Golpe Ventis'], 5, 900, anyEnemy, 'push'),
+    peak('reruntuhan-combo12', ['Capai combo 12', 'Reach a 12 combo'], 12, 900, comboOf),
+    defeat('reruntuhan-grieta', ['Kalahkan 5 musuh dengan Grieta Abisal', 'Defeat 5 enemies with Grieta Abisal'], 5, 1200, anyEnemy, 'grieta'),
+    peak('reruntuhan-unhurt', ['Selesaikan satu gelombang tanpa terkena serangan', 'Clear a wave without getting hit'], 1, 1500, unhurtOf),
+    defeat('reruntuhan-boss', ['Kalahkan Raksasa Rune', 'Defeat the Rune Colossus'], 1, 2500, (k) => k === 'boss'),
+    peak('reruntuhan-hard', ['Menangkan pertempuran di tingkat Sulit', 'Win the battle on Hard'], 1, 3000, hardWinOf),
   ],
 }
 

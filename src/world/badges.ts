@@ -34,10 +34,14 @@ export type LifeData = {
   nightKnocks: number
   /** Weathers played in, one bit each (in WEATHERS order). */
   weathers: number
+  /** Reruntuhan Rune: enemies knocked out, battles won, battles won on Hard. */
+  defeats: number
+  wins: number
+  hardWins: number
 }
 
 const emptyCasts = (): Record<SpellKey, number> => ({ slice: 0, gun: 0, hole: 0, lift: 0, push: 0, grieta: 0, combo: 0, offering: 0, astral: 0 })
-const emptyLife = (): LifeData => ({ buildings: 0, trees: 0, cars: 0, casts: emptyCasts(), bestCombo: 0, bestCut: 0, bestHole: 0, bestGrieta: 0, bestRatio: 0, alarms: 0, playS: 0, allSkills: 0, stormKnocks: 0, nightKnocks: 0, weathers: 0 })
+const emptyLife = (): LifeData => ({ buildings: 0, trees: 0, cars: 0, casts: emptyCasts(), bestCombo: 0, bestCut: 0, bestHole: 0, bestGrieta: 0, bestRatio: 0, alarms: 0, playS: 0, allSkills: 0, stormKnocks: 0, nightKnocks: 0, weathers: 0, defeats: 0, wins: 0, hardWins: 0 })
 const SKILL_IDS: readonly SkillId[] = ['slice', 'gun', 'hole', 'lift', 'push', 'grieta']
 
 /** Lifetime totals, fed the same events as the missions. */
@@ -79,6 +83,11 @@ export class LifeStats {
     else if (e.type === 'grieta') d.bestGrieta = Math.max(d.bestGrieta, e.things)
     else if (e.type === 'ratio') d.bestRatio = Math.max(d.bestRatio, Math.floor(e.ratio * 100))
     else if (e.type === 'alarm') d.alarms++
+    else if (e.type === 'defeat') d.defeats++
+    else if (e.type === 'victory') {
+      d.wins++
+      if (e.difficulty === 'hard') d.hardWins++
+    }
   }
 
   playedWeather(w: WeatherId): void {
@@ -144,6 +153,9 @@ const ICON = {
   owl: '<path d="M5 20V9a7 7 0 0 1 14 0v11Z"/><circle cx="9.5" cy="10" r="2"/><circle cx="14.5" cy="10" r="2"/><path d="M11.5 13.5 12 15l.5-1.5M5 5l2 2M19 5l-2 2"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M17 7l4-4M18 3h3v3"/>',
   orb: '<circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.5"/><path d="M3 7v10M21 7v10M12 3v2M12 19v2M5.5 5.5 7 7M17 17l1.5 1.5"/>',
+  rune: '<path d="M4 21V9a8 8 0 0 1 16 0v12M2 21h20"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5v7M9.5 12h5"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="M8 12l3 3 5-6"/>',
+  sword: '<path d="M14.5 3H21v6.5L10 20.5l-6.5-6.5ZM6 13l5 5M3 21l3-3M7.5 16.5 4 20"/>',
   all: '<circle cx="12" cy="5" r="2"/><circle cx="19" cy="10" r="2"/><circle cx="16" cy="19" r="2"/><circle cx="8" cy="19" r="2"/><circle cx="5" cy="10" r="2"/>',
 }
 
@@ -194,6 +206,10 @@ export const BADGES: BadgeDef[] = [
   badge('senja-done', ['Senja Tuntas', 'Dusk Complete'], ['Selesaikan semua misi Kota Senja', 'Finish every Dusk City mission'], 'gold', 'sun', MISSIONS.senja.length, (c) => c.missionStars.senja.stars),
   badge('neon-done', ['Neon Tuntas', 'Neon Complete'], ['Selesaikan semua misi Kota Neon', 'Finish every Neon City mission'], 'gold', 'moon', MISSIONS.neon.length, (c) => c.missionStars.neon.stars),
   badge('pelabuhan-done', ['Pelabuhan Tuntas', 'Harbor Complete'], ['Selesaikan semua misi Kota Pelabuhan', 'Finish every Harbor City mission'], 'gold', 'anchor', MISSIONS.pelabuhan.length, (c) => c.missionStars.pelabuhan.stars),
+  badge('reruntuhan-done', ['Reruntuhan Tuntas', 'Ruins Complete'], ['Selesaikan semua misi Reruntuhan Rune', 'Finish every Rune Ruins mission'], 'gold', 'rune', MISSIONS.reruntuhan.length, (c) => c.missionStars.reruntuhan.stars),
+  badge('battle-win', ['Penjaga Lembah', 'Valley Warden'], ['Menangkan pertempuran di Reruntuhan Rune', 'Win the battle at Rune Ruins'], 'silver', 'shield', 1, life((d) => d.wins)),
+  badge('battle-hard', ['Penakluk Raksasa', 'Colossus Breaker'], ['Menangkan pertempuran di tingkat Sulit', 'Win the battle on Hard'], 'gold', 'crown', 1, life((d) => d.hardWins)),
+  badge('defeat-200', ['Pemburu Monster', 'Monster Hunter'], ['Kalahkan 200 musuh', 'Defeat 200 enemies'], 'silver', 'sword', 200, life((d) => d.defeats)),
   badge('challenge-10k', ['Pacu Waktu', 'Race the Clock'], ['Dapatkan 10.000 poin di Tantangan Waktu', 'Score 10,000 points in a Time Challenge'], 'silver', 'clock', 10000, (c) => c.challengeTop),
   badge('storm-25', ['Penunggang Badai', 'Storm Rider'], ['Biarkan petir merobohkan 25 benda', 'Let lightning knock down 25 objects'], 'silver', 'storm', 25, life((d) => d.stormKnocks)),
   badge('night-300', ['Penjaga Malam', 'Night Watch'], ['Robohkan 300 benda saat malam', 'Knock down 300 objects at night'], 'silver', 'owl', 300, life((d) => d.nightKnocks)),

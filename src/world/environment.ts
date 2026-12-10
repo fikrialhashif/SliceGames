@@ -11,6 +11,7 @@ import { CycleSky } from './cycleSky'
 import type { WeatherId } from './weather'
 import { CraneWork, seaMeshes, Ships } from './harbor'
 import { buildArena } from './arena'
+import { generateRuins } from './ruins'
 
 export const CITY_SEED = 1337
 
@@ -78,7 +79,9 @@ export function buildEnvironment(
     scene.add(sky.mesh)
     scene.background = new THREE.Color()
     // Soft haze: far blocks melt into the horizon colour; mountains and clouds sit beyond it, unfogged.
-    scene.fog = new THREE.Fog(0xffffff, 50, 230)
+    // Reruntuhan Rune lies in a misty valley: the haze closes in sooner.
+    const fog = map === 'reruntuhan' && !opts.arena ? { near: 28, far: 175 } : { near: 50, far: 230 }
+    scene.fog = new THREE.Fog(0xffffff, fog.near, fog.far)
     const mountains = mountainRing(CITY_SEED)
     scene.add(mountains)
     const clouds = new Clouds(scene, CITY_SEED)
@@ -87,7 +90,7 @@ export function buildEnvironment(
     // Gulls over the harbour, dark birds over the senja city.
     const birds = opts.arena ? new Birds(scene, CITY_SEED, 3) : map === 'pelabuhan' ? new Birds(scene, CITY_SEED, 4, 6, 0xf2f2ee) : new Birds(scene, CITY_SEED)
     if (map === 'pelabuhan' && !opts.arena) for (const m of seaMeshes()) scene.add(m)
-    parts = { map, sun, hemi, sky, sunDisc: disc, stars, mountains, fog: { near: 50, far: 230 } }
+    parts = { map, sun, hemi, sky, sunDisc: disc, stars, mountains, fog }
     updates.push((dt) => {
       clouds.update(dt)
       birds.update(dt)
@@ -96,14 +99,14 @@ export function buildEnvironment(
   scene.add(hemi)
   scene.add(sun, sun.target)
 
-  const objects = opts.arena ? buildArena(scene) : generateCity(CITY_SEED, scene, map)
+  const objects = opts.arena ? buildArena(scene) : map === 'reruntuhan' ? generateRuins(CITY_SEED, scene) : generateCity(CITY_SEED, scene, map)
   for (const o of objects) {
     o.mesh.receiveShadow = true
     o.mesh.castShadow = o.mesh.userData.kind !== 'ground'
   }
   let traffic: Traffic | null = null
-  if (opts.arena) {
-    // The plaza stays quiet: no cars, ships or chimney smoke.
+  if (opts.arena || map === 'reruntuhan') {
+    // The plaza and the ruins stay quiet: no cars, ships or chimney smoke.
   } else if (map === 'neon') {
     // Roadsters hop and turn over on air jets that blow out smoke.
     const jetSmoke = new StuntSmoke(scene)

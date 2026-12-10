@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, grietaBlastLayers, grietaFizzleLayers, grietaPullLayers, grietaReleaseLayers, holeBlastLayers, astralSummonLayers, meteorWhistleLayers, meteorBlastLayers, holeImplodeLayers, holeOpenLayers, holeSwallowLayers, holeTearLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { battleEndLayers, bossRoarLayers, enemyDownLayers, enemyShotLayers, playerHurtLayers, waveHornLayers, windupLayers, collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, grietaBlastLayers, grietaFizzleLayers, grietaPullLayers, grietaReleaseLayers, holeBlastLayers, astralSummonLayers, meteorWhistleLayers, meteorBlastLayers, holeImplodeLayers, holeOpenLayers, holeSwallowLayers, holeTearLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -341,5 +341,26 @@ describe('Lluvia Astral sounds', () => {
     const bright = (ls: SoundLayer[]) => ls.filter((l) => l.source === 'noise' && l.freqFrom > 3000).reduce((a, l) => a + l.gain, 0)
     expect(bright(far)).toBeLessThan(bright(near))
     expect(peak(far)).toBeLessThan(peak(near))
+  })
+})
+
+describe('battle sounds', () => {
+  const peak = (ls: SoundLayer[]) => Math.max(...ls.map((l) => l.gain))
+  test('the boss horn is longer and deeper than a wave horn', () => {
+    const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
+    expect(end(waveHornLayers(true))).toBeGreaterThan(end(waveHornLayers(false)))
+    expect(Math.min(...waveHornLayers(true).map((l) => l.freqTo))).toBeLessThan(Math.min(...waveHornLayers(false).map((l) => l.freqTo)))
+  })
+  test('near things are louder; harder hits sound heavier; nothing clips', () => {
+    expect(peak(windupLayers(1, false))).toBeGreaterThan(peak(windupLayers(0, false)))
+    expect(peak(enemyShotLayers(false, 1))).toBeGreaterThan(peak(enemyShotLayers(false, 0)))
+    expect(peak(playerHurtLayers(0.3))).toBeGreaterThan(peak(playerHurtLayers(0.02)))
+    expect(enemyDownLayers(true, 1).length).toBeGreaterThan(enemyDownLayers(false, 1).length)
+    for (const ls of [waveHornLayers(true), bossRoarLayers(), battleEndLayers(true), battleEndLayers(false), playerHurtLayers(1), enemyDownLayers(true, 1)]) expect(peak(ls)).toBeLessThanOrEqual(1)
+  })
+  test('winning rises, losing falls', () => {
+    const w = battleEndLayers(true)
+    expect(w[w.length - 1].freqFrom).toBeGreaterThan(w[0].freqFrom)
+    for (const l of battleEndLayers(false)) expect(l.freqTo).toBeLessThan(l.freqFrom)
   })
 })

@@ -5,7 +5,7 @@ import { t } from './i18n'
 /** Player options chosen on the title screen; saved in localStorage. */
 
 export type Quality = 'low' | 'medium' | 'high'
-export type MapId = 'senja' | 'neon' | 'pelabuhan'
+export type MapId = 'senja' | 'neon' | 'pelabuhan' | 'reruntuhan'
 
 /** Optional extras, each switchable in Opsi and the pause menu. */
 export interface Features {
@@ -90,6 +90,7 @@ export const MAPS: MapInfo[] = [
   { id: 'senja', get name() { return t('Kota Senja', 'Dusk City') }, get blurb() { return t('Kota tropis yang tenang saat matahari terbenam: ruko, taman, burung dan lalu lintas santai.', 'A calm tropical city at sunset: shophouses, parks, birds and easy traffic.') } },
   { id: 'neon', get name() { return t('Kota Neon', 'Neon City') }, get blurb() { return t('Metropolis malam penuh lampu neon, mobil terbang dari segala arah dan mobil sport yang melompat sambil berputar.', 'A night metropolis full of neon, flying cars from every direction and sports cars that jump and spin.') } },
   { id: 'pelabuhan', get name() { return t('Kota Pelabuhan', 'Harbor City') }, get blurb() { return t('Kota pelabuhan di pagi cerah: gudang, tumpukan kontainer, derek yang sibuk, kapal berlayar dan mercusuar di dermaga.', 'A port town on a bright morning: warehouses, container stacks, busy cranes, sailing ships and a lighthouse on the pier.') } },
+  { id: 'reruntuhan', get name() { return t('Reruntuhan Rune', 'Rune Ruins') }, get blurb() { return t('Kota batu kuno di lembah berkabut. Musuh bangkit dari gerbang rune: 5 gelombang, lalu Raksasa Rune.', 'An ancient stone city in a misty valley. Enemies rise from the rune gates: 5 waves, then the Rune Colossus.') } },
 ]
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))

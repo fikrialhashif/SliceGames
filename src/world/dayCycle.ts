@@ -1,7 +1,7 @@
 import type { MapId } from '../settings'
 
 /** Phase of the day: 0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset. Where each map starts. */
-export const START_PHASE: Record<MapId, number> = { senja: 0.7, neon: 0.95, pelabuhan: 0.36 }
+export const START_PHASE: Record<MapId, number> = { senja: 0.7, neon: 0.95, pelabuhan: 0.36, reruntuhan: 0.29 }
 /** Seconds per day at full speed; twilight runs at half speed, so a day lasts about 9 minutes. */
 const BASE_S = 480
 const MAX_ELEVATION = 62

@@ -73,3 +73,21 @@ test('a game in the top five shows its place and a name field holding the last n
   expect(resultsHtml({ map: 'senja', ratio: 0.5, score: 900, prevBest: 0, stats: stats(), auto: true })).not.toContain('data-name')
   expect(resultsHtml({ map: 'senja', ratio: 0.5, score: 9, prevBest: 0, stats: stats(), auto: true, rank: 1, name: '"><b>' })).toContain('value="&quot;&gt;&lt;b&gt;"')
 })
+
+test('a won battle: victory, difficulty, enemies defeated and the waves cleared', () => {
+  const t = text(resultsHtml({ map: 'reruntuhan', ratio: 0.2, score: 9000, prevBest: 0, stats: stats(), auto: true, battle: { over: 'won', wave: 6, total: 6, difficulty: 'hard', defeated: 57 } }))
+  expect(t).toContain('Menang!')
+  expect(t).toContain('Reruntuhan Rune · Sulit')
+  expect(t).toContain('Musuh dikalahkan 57')
+  expect(t).toContain('Gelombang 5/5 + bos')
+})
+
+test('a lost battle says where the player fell; a paused one is "so far"', () => {
+  const lost = text(resultsHtml({ map: 'reruntuhan', ratio: 0.1, score: 900, prevBest: 0, stats: stats(), auto: true, battle: { over: 'lost', wave: 3, total: 6, difficulty: 'normal', defeated: 12 } }))
+  expect(lost).toContain('Tumbang di gelombang 3')
+  expect(lost).toContain('Gelombang 2/5')
+  const boss = text(resultsHtml({ map: 'reruntuhan', ratio: 0.1, score: 900, prevBest: 0, stats: stats(), auto: true, battle: { over: 'lost', wave: 6, total: 6, difficulty: 'easy', defeated: 40 } }))
+  expect(boss).toContain('Tumbang melawan Raksasa Rune')
+  const paused = text(resultsHtml({ map: 'reruntuhan', ratio: 0.1, score: 900, prevBest: 0, stats: stats(), auto: false, battle: { over: null, wave: 2, total: 6, difficulty: 'normal', defeated: 5 } }))
+  expect(paused).toContain('Hasil sementara')
+})

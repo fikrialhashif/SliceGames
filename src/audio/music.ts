@@ -33,6 +33,7 @@ export interface Song {
 const D_MAJOR = [62, 64, 66, 67, 69, 71, 73]
 const G_MAJOR = [67, 69, 71, 72, 74, 76, 78]
 const A_MINOR = [57, 59, 60, 62, 64, 65, 67]
+const E_MINOR = [64, 66, 67, 69, 71, 72, 74]
 
 const DMAJ7 = [62, 66, 69, 73]
 const BM7 = [59, 62, 66, 69]
@@ -45,6 +46,7 @@ const CMAJ = [55, 60, 64, 67]
 const GMAJ = [55, 59, 62, 67]
 const EM = [52, 55, 59, 64]
 const DMAJ = [54, 57, 62, 66]
+const BMIN = [54, 59, 62, 66]
 
 /** Golden-hour city: slow and warm, a plucked pentatonic tune over soft pads, bells and a gentle beat when things heat up. */
 const SENJA: Song = {
@@ -115,7 +117,30 @@ const PELABUHAN: Song = {
   bassRhythm: { at: [0, 1, 2, 3], dur: 0.45 },
 }
 
-export const SONGS: Record<MapId, Song> = { senja: SENJA, neon: NEON, pelabuhan: PELABUHAN }
+/** Rune Ruins: an old, misty minor-key march; war drums and a bell call come in as the battle heats up. */
+const RERUNTUHAN: Song = {
+  bpm: 94,
+  bars: 8,
+  scale: E_MINOR,
+  chords: [EM, CMAJ, DMAJ, BMIN, EM, CMAJ, DMAJ, EM],
+  roots: [40, 36, 38, 35, 40, 36, 38, 40],
+  melody: [
+    [[0, 1.5, 76], [1.5, 0.5, 74], [2, 1, 71], [3, 1, 67]],
+    [[0, 1, 72], [1, 1, 71], [2, 2, 67]],
+    [[0, 1, 74], [1, 1, 76], [2, 1, 78], [3, 1, 74]],
+    [[0, 3, 71], [3, 1, 66]],
+    [[0, 0.5, 64], [0.5, 0.5, 67], [1, 1, 71], [2, 1.5, 76], [3.5, 0.5, 74]],
+    [[0, 2, 72], [2, 1, 71], [3, 1, 69]],
+    [[0, 1, 66], [1, 1, 69], [2, 1, 74], [3, 1, 71]],
+    [[0, 4, 64]],
+  ],
+  melodyVoice: 'lead',
+  layers: { pad: 0, bass: 0, bell: 0.25, lead: 0.4, kick: 0.3, snare: 0.55, hat: 0.7 },
+  drums: { kick: [0, 1.5, 2, 3.5], snare: [1, 3], hat: [0, 1, 2, 3] },
+  bassRhythm: { at: [0, 1.5, 2, 3], dur: 0.9 },
+}
+
+export const SONGS: Record<MapId, Song> = { senja: SENJA, neon: NEON, pelabuhan: PELABUHAN, reruntuhan: RERUNTUHAN }
 
 const ARP_ORDER = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 2, 1]
 

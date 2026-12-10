@@ -1,4 +1,4 @@
-import { CHALLENGE_OFF, FREE_PLAY, TRAINING, type GameMode, isChallengeSeconds } from '../world/challenge'
+import { CHALLENGE_OFF, FREE_PLAY, TRAINING, type GameMode, isBattleDifficulty, isChallengeSeconds } from '../world/challenge'
 import { FEATURE_INFO, type Features, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../settings'
 import { t } from '../i18n'
 
@@ -14,7 +14,7 @@ const AUTOSTART_KEY = 'tebas-jari.autostart'
 /** "Ulangi": the next page load goes straight into a fresh game in `mode`, skipping the title once. */
 export function requestAutostart(s: FlagStore, mode: GameMode = FREE_PLAY): void {
   try {
-    s.setItem(AUTOSTART_KEY, mode.kind === 'timed' ? `timed:${mode.seconds}` : mode.kind === 'training' ? 'training' : '1')
+    s.setItem(AUTOSTART_KEY, mode.kind === 'timed' ? `timed:${mode.seconds}` : mode.kind === 'training' ? 'training' : mode.kind === 'battle' ? `battle:${mode.difficulty}` : '1')
   } catch {
     /* storage unavailable: the reload shows the title instead */
   }
@@ -27,6 +27,8 @@ export function takeAutostart(s: FlagStore): GameMode | null {
     if (v === null) return null
     s.removeItem(AUTOSTART_KEY)
     if (v === 'training') return TRAINING
+    const diff = v.startsWith('battle:') ? v.slice(7) : null
+    if (isBattleDifficulty(diff)) return { kind: 'battle', difficulty: diff }
     const secs = Number(v.startsWith('timed:') ? v.slice(6) : NaN)
     return isChallengeSeconds(secs) ? { kind: 'timed', seconds: secs } : FREE_PLAY
   } catch {

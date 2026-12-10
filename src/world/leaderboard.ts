@@ -2,7 +2,7 @@ import { getLang } from '../i18n'
 import type { MapId } from '../settings'
 import type { SkillId } from '../skills'
 import { isWeatherId, type WeatherId } from './weather'
-import type { ChallengeSeconds } from './challenge'
+import type { BattleDifficulty, ChallengeSeconds } from './challenge'
 
 /** Rows kept per board. */
 export const BOARD_SIZE = 5
@@ -21,7 +21,8 @@ export interface RunEntry {
   name: string
 }
 
-export type BoardMode = 'free' | ChallengeSeconds
+/** Free play, a timed challenge, or a battle difficulty (Reruntuhan Rune). */
+export type BoardMode = 'free' | ChallengeSeconds | BattleDifficulty
 export const boardKey = (map: MapId, mode: BoardMode): string => `${map}.${mode}`
 
 const KEY = 'tebas-jari.leaderboard'

@@ -367,6 +367,60 @@ export function grietaFizzleLayers(): SoundLayer[] {
   ]
 }
 
+/** Reruntuhan Rune: a wave begins — two low horn calls (a fifth apart) over a drum thud. */
+export function waveHornLayers(boss: boolean): SoundLayer[] {
+  const root = boss ? 73 : 98
+  return [
+    gtone(root, root, 0.32, 0, 0.12, 1.1, 'sawtooth', 700),
+    gtone(root * 1.5, root * 1.5, 0.22, 0.55, 0.12, 1.3, 'sawtooth', 800),
+    gtone(90, 40, 0.6, 0, 0.005, 0.5),
+    gtone(90, 40, 0.5, 0.55, 0.005, 0.5),
+    ...(boss ? [gtone(55, 30, 0.6, 1.1, 0.3, 2.2, 'sawtooth', 300), noise('lowpass', 300, 80, 0.7, 0.4, 1.1, 0.4, 2)] : []),
+  ]
+}
+
+/** An enemy winds up: a short rising warning whine, louder up close. */
+export function windupLayers(near: number, heavy: boolean): SoundLayer[] {
+  const g = 0.08 + 0.14 * near
+  return [gtone(heavy ? 160 : 420, heavy ? 320 : 760, g, 0, 0.25, 0.15, 'triangle'), ...(heavy ? [noise('lowpass', 200, 600, 0.8, g * 1.5, 0, 0.4, 0.3)] : [])]
+}
+
+/** An arrow loosed (a twang and a hiss) or a rock hurled (a heave and a whoosh). */
+export function enemyShotLayers(rock: boolean, near: number): SoundLayer[] {
+  const g = 0.1 + 0.25 * near
+  return rock
+    ? [gtone(120, 60, g * 1.6, 0, 0.02, 0.4), noise('bandpass', 300, 900, 0.8, g, 0.05, 0.2, 0.5)]
+    : [gtone(330, 180, g, 0, 0.002, 0.18, 'triangle'), noise('highpass', 4000, 2500, 0.7, g * 0.6, 0.02, 0.01, 0.35)]
+}
+
+/** The player is struck: a dull body thud and a sharp sting, deeper when it hurt more. */
+export function playerHurtLayers(share: number): SoundLayer[] {
+  const k = Math.min(1, share * 4)
+  return [gtone(140 - 50 * k, 45, 0.5 + 0.3 * k, 0, 0.004, 0.3 + 0.2 * k), noise('bandpass', 1800, 600, 1, 0.3 + 0.2 * k, 0, 0.003, 0.2), gtone(900, 500, 0.08, 0.02, 0.01, 0.25, 'square', 2000)]
+}
+
+/** An enemy goes down: a rune-dust shimmer falling away, with a crumble for the heavy ones. */
+export function enemyDownLayers(heavy: boolean, near: number): SoundLayer[] {
+  const g = 0.12 + 0.25 * near
+  return [
+    gtone(1400, 500, g * 0.5, 0, 0.005, 0.5, 'triangle'),
+    gtone(2100, 900, g * 0.3, 0.05, 0.005, 0.45, 'sine'),
+    noise('highpass', 6000, 3000, 0.6, g * 0.4, 0, 0.01, 0.5),
+    ...(heavy ? [noise('lowpass', 500, 120, 0.8, g * 1.5, 0, 0.01, 0.9), gtone(80, 35, g * 1.4, 0, 0.005, 0.7)] : []),
+  ]
+}
+
+/** The colossus roars: a deep growl that swells and falls. */
+export function bossRoarLayers(): SoundLayer[] {
+  return [gtone(70, 48, 0.45, 0, 0.35, 1.6, 'sawtooth', 380), gtone(105, 70, 0.3, 0.05, 0.35, 1.5, 'sawtooth', 500), noise('bandpass', 400, 160, 1.2, 0.4, 0, 0.3, 1.6)]
+}
+
+/** The battle ends: a bright rising fanfare when won, a low falling chord when lost. */
+export function battleEndLayers(won: boolean): SoundLayer[] {
+  if (won) return [0, 4, 7, 12].map((s, i) => gtone(392 * 2 ** (s / 12), 392 * 2 ** (s / 12), 0.2, i * 0.16, 0.02, 1.2 - i * 0.1, 'triangle'))
+  return [0, 3, 7].map((s) => gtone(196 * 2 ** (s / 12), 98 * 2 ** (s / 12), 0.22, 0, 0.1, 2.2, 'sawtooth', 700))
+}
+
 /** Lluvia Astral summoned: a majestic chord rising in note by note (sawtooth through a lowpass, a shimmer on top) over a deep sky rumble. */
 export function astralSummonLayers(): SoundLayer[] {
   // A low D, its fifth, octave, major third above and ninth: a broad, bright chord.
@@ -836,6 +890,34 @@ export class SlashSound {
   /** The held orb going out. */
   grietaFizzle(): void {
     this.play(grietaFizzleLayers())
+  }
+
+  waveHorn(boss: boolean): void {
+    this.play(waveHornLayers(boss))
+  }
+
+  windup(near: number, heavy: boolean): void {
+    this.play(windupLayers(near, heavy))
+  }
+
+  enemyShot(rock: boolean, near: number): void {
+    this.play(enemyShotLayers(rock, near))
+  }
+
+  playerHurt(share: number): void {
+    this.play(playerHurtLayers(share))
+  }
+
+  enemyDown(heavy: boolean, near: number): void {
+    this.play(enemyDownLayers(heavy, near))
+  }
+
+  bossRoar(): void {
+    this.play(bossRoarLayers())
+  }
+
+  battleEnd(won: boolean): void {
+    this.play(battleEndLayers(won))
   }
 
   /** Lluvia Astral summoned: the rising chord and sky rumble. */

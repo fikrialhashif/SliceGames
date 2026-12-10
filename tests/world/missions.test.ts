@@ -121,3 +121,16 @@ test('Grieta Abisal has a mission on every map: throws, knocks, and the most fro
   port.feed({ type: 'grieta', things: 2 })
   expect(port.progressOf('pelabuhan-grieta5')).toBe(3)
 })
+
+test('Reruntuhan Rune missions count defeats, waves and a Hard win', () => {
+  const ids = MISSIONS.reruntuhan.map((m) => m.id)
+  expect(ids).toHaveLength(13)
+  const def = (id: string) => MISSIONS.reruntuhan.find((m) => m.id === id)!
+  expect(def('reruntuhan-wolves').count({ type: 'defeat', enemy: 'wolf', by: 'gun' })).toBe(1)
+  expect(def('reruntuhan-wolves').count({ type: 'knock', kind: 'tree', by: 'gun' })).toBe(0)
+  expect(def('reruntuhan-archers').count({ type: 'defeat', enemy: 'archer', by: 'slice' })).toBe(0)
+  expect(def('reruntuhan-wave3').count({ type: 'wave', wave: 4, unhurt: false })).toBe(4)
+  expect(def('reruntuhan-unhurt').count({ type: 'wave', wave: 2, unhurt: true })).toBe(1)
+  expect(def('reruntuhan-hard').count({ type: 'victory', difficulty: 'normal' })).toBe(0)
+  expect(def('reruntuhan-hard').count({ type: 'victory', difficulty: 'hard' })).toBe(1)
+})

@@ -47,7 +47,7 @@ import { GunSignLatch, GunTrigger, isGunSign } from './tracking/gun'
 import { Leaves } from './world/life'
 import { makeRuneTextures, RuneBursts } from './world/runeBurst'
 import { SlowMo } from './world/slowmo'
-import { BlackholeField, holeSpot, markOffering } from './combat/blackhole'
+import { BlackholeField, holeSpot, markOffering, PULL_RADIUS } from './combat/blackhole'
 import { BlackholeFx, IMPLODE_S, screenLens } from './combat/blackholeFx'
 import { HoleCaster, handPose, palmPose, type HoleState } from './tracking/palm'
 import { loadRiggedHand } from './hand/riggedHand'
@@ -73,7 +73,7 @@ import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type Tuto
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
 import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress, saveBadges, saveLife } from './world/badges'
 import { applyStyle, styleCycles } from './fx/applyStyle'
-import { AstralMeter, FINALE_RADIUS, lluviaDread, meteorPortals, meteorStrike, planMeteors, PORTAL_COUNT, rainEnd, TwoPalms, type Portal } from './combat/astral'
+import { AstralMeter, FINALE_RADIUS, lluviaDread, METEOR_RADIUS, meteorPortals, meteorStrike, planMeteors, PORTAL_COUNT, rainEnd, TwoPalms, type Portal } from './combat/astral'
 import { AstralFx, BIG_FALL_S, FALL_S } from './combat/astralFx'
 import { effectiveStyle } from './style'
 import { badgeSvg, TIER_NAME } from './ui/badgeArt'
@@ -83,6 +83,8 @@ import { LESSONS, type LessonId, loadTraining, saveTraining, TrainingBook } from
 import { arenaLayout, arenaTarget, Refill } from './world/arena'
 import { coach } from './tracking/coach'
 import { fmt, t as tx } from './i18n'
+import { BattleDirector } from './npc/director'
+import type { Npc } from './npc/brain'
 
 /** What the in-game menu asks of the page: save options, go back to the title, start over. */
 export interface GameMenuHooks {
@@ -134,7 +136,9 @@ export async function startGame(
   let stormLive = false
   // Ruang Latihan: the training plaza under a calm, clear golden-hour sky that stays put.
   const training = mode.kind === 'training'
-  const playMap = training ? 'senja' : settings.map
+  // Pertarungan: the Rune Ruins, wave after wave of enemies.
+  const battleMode = mode.kind === 'battle' ? mode : null
+  const playMap = training ? 'senja' : battleMode ? 'reruntuhan' : settings.map
   const weather = training ? 'clear' : settings.weather
   const env = buildEnvironment(playMap, scene, quality, (m) => physics.follow(m), {
     weather,
@@ -293,6 +297,23 @@ export async function startGame(
     debris.density = dust.density = glass.density = k
   }
   setDensity(effectDensity(autoQ.level))
+  // Pertarungan: enemies, the player's health and the waves; null in every other mode.
+  let battleEndAt = Infinity
+  let heldNpc: Npc | null = null
+  const director = battleMode
+    ? new BattleDirector(scene, battleMode.difficulty, {
+        scored: (size, t, kind, by) => scored(size, t, kind, by),
+        mission: (e) => mission(e),
+        sound,
+        shake: (k) => shake.kick(k),
+        flash: (k) => overlay.flashScreen(k),
+        dust: (at, n, spread) => dust.spawn(at, n, spread),
+        debris: (at, color, n) => debris.spawn(at, color, n),
+        ended: () => {
+          battleEndAt = frameT + 2.5
+        },
+      })
+    : null
   /** Extra detail when something breaks: window glass from buildings, an alarm from cars. */
   const wrecked = (kind: string, point: THREE.Vector3, size: number, t: number) => {
     if (isGlassy(kind)) {
@@ -389,7 +410,7 @@ export async function startGame(
   }
   // Local leaderboard: one row per game (keyed by its start time), never in training.
   const board = training ? null : new Leaderboard(store)
-  const boardId = boardKey(settings.map, mode.kind === 'timed' ? mode.seconds : 'free')
+  const boardId = boardKey(settings.map, mode.kind === 'timed' ? mode.seconds : mode.kind === 'battle' ? mode.difficulty : 'free')
   const runAt = Date.now()
   /** Put this game on the board (or raise its row); its place 1–5, or null. A challenge counts only once time is up. */
   const recordRun = (): number | null => {
@@ -440,7 +461,7 @@ export async function startGame(
     checkBadges(performance.now() / 1000)
     if (!training) saveLife(store, life)
     const rank = recordRun()
-    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds, rank, name: loadName(store), missions: missions ? { finished: missionsFinished, stars: missions.stars, total: missions.total } : undefined })
+    results.open({ map: settings.map, ratio, score, prevBest, stats: runStats, auto, challenge: clock?.seconds, rank, name: loadName(store), missions: missions ? { finished: missionsFinished, stars: missions.stars, total: missions.total } : undefined, battle: director?.results() })
   }
   const menu = new PauseMenu(overlay.addToHud, {
     volume: settings.volume,
@@ -797,9 +818,11 @@ export async function startGame(
       overlay.setHudVisible(false)
       energy.group.visible = false
       photoBar.open(photoHand)
+      director?.show(false)
     } else {
       photoBar.close()
       overlay.setHudVisible(true)
+      director?.show(true)
       unfreeze()
     }
   }
@@ -848,10 +871,15 @@ export async function startGame(
 
   /** Fire one energy bolt from the fingertip at the aimed screen point; the hit lands when it arrives. */
   function fire(aim: { x: number; y: number }): void {
-    const hit = findHit(camera, aim, world.objects, GUN_RANGE)
+    const worldHit = findHit(camera, aim, world.objects, GUN_RANGE)
+    const foe = director?.bolt(camera, aim, GUN_RANGE) ?? null
+    const foeFirst = foe !== null && (!worldHit || foe.dist < worldHit.point.distanceTo(camera.position))
+    const hit = foeFirst ? null : worldHit
     if (shown) hand.joint(8).getWorldPosition(muzzleAt)
     else camera.getWorldPosition(muzzleAt).add(new THREE.Vector3(0.15, -0.2, 0).applyQuaternion(camera.quaternion))
-    const to = hit
+    const to = foeFirst && foe
+      ? foe.point.clone()
+      : hit
       ? hit.point.clone()
       : new THREE.Vector3(aim.x, aim.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(GUN_RANGE).add(camera.position)
     sound?.shot()
@@ -863,7 +891,15 @@ export async function startGame(
     shake.kick(0.08)
     overlay.flashScreen(0.3, 'fire')
     overlay.pulseCam(0.6)
+    const from = muzzleAt.clone()
     bolts.spawn(muzzleAt, to, () => {
+      if (foeFirst && foe) {
+        director?.boltHit(foe.npc, from, performance.now() / 1000)
+        gunFx.impact(to, new THREE.Vector3(0, 1, 0), false, false)
+        sound?.impact(false)
+        shake.kick(0.12)
+        return
+      }
       if (!hit) return
       // The target may have been cut, shot down or faded while the bolt flew.
       const alive = world.objects.includes(hit.target) && hit.target.mesh.parent !== null
@@ -922,6 +958,7 @@ export async function startGame(
   function stomp(t: number): void {
     const feet = camera.position.clone().setY(0)
     const hits = stompWave(world, feet, t)
+    director?.blast(feet, STOMP_RADIUS, 'stomp', 1, t)
     stompFx.spawnGround(feet, STOMP_RADIUS)
     dust.spawn(feet, 12, 4)
     for (const h of hits) {
@@ -942,6 +979,8 @@ export async function startGame(
   function hentak(strength: number, t: number): void {
     const fwd = camera.getWorldDirection(new THREE.Vector3())
     const shoved = shockwave(world, camera.position, fwd, strength, t)
+    const flat = fwd.clone().setY(0).normalize()
+    director?.cone(camera.position, flat, 22, 0.6, 'push', strength, t)
     shockFx.spawn(camera.position, fwd.setY(0).normalize(), strength)
     uses.push++
     castSpell('push', t)
@@ -994,6 +1033,7 @@ export async function startGame(
       dust.spawn(h.point, Math.min(10, 3 + Math.round(h.size / 3)), Math.min(6, 1 + h.size * 0.2))
     }
     const biggest = hits.reduce((a, h) => (h.size > a.size ? h : a))
+    director?.blast(biggest.point, 4, 'combo', 1, t)
     if (biggest.torn) bigFall(biggest.point, biggest.size, t)
     shake.kick(Math.min(0.8, 0.2 + biggest.size / 40))
     sound?.impact(true)
@@ -1115,6 +1155,7 @@ export async function startGame(
       // Grand up close, gentler far away, and always over quickly so the next aim is clear.
       const near = Math.max(0.2, 1 - dist / 120)
       const hits = meteorStrike(world, at, t, grietaRadius(size))
+      director?.blast(at, grietaRadius(size), 'grieta', 0.6 + 0.8 * size, t)
       let biggest = hits[0]
       for (const h of hits) {
         scored(h.size, t, h.kind, 'grieta')
@@ -1148,6 +1189,7 @@ export async function startGame(
   function lightningStrike(top: THREE.Vector3): void {
     const ground = top.clone().setY(0)
     const hits = meteorStrike(world, ground, frameT, LIGHTNING_RADIUS)
+    director?.blast(ground, LIGHTNING_RADIUS, 'storm', 1, frameT)
     let biggest = hits[0]
     for (const h of hits) {
       scored(h.size, frameT, h.kind, 'storm')
@@ -1172,6 +1214,7 @@ export async function startGame(
     for (const m of started) sound?.meteorWhistle(camera.position.distanceTo(m.at), m.big ? BIG_FALL_S : FALL_S, m.big)
     for (const { at, big } of landed) {
       const hits = meteorStrike(world, at, t, big ? FINALE_RADIUS : undefined)
+      director?.blast(at, big ? FINALE_RADIUS : METEOR_RADIUS, 'astral', big ? 2.5 : 1, t)
       let biggest = hits[0]
       for (const h of hits) {
         scored(h.size, t, h.kind, 'astral')
@@ -1350,7 +1393,14 @@ export async function startGame(
       let g: HoldState | null = null
       if (skill !== 'lift' || blocked || hold.lost() || (result && !acceptsHand(result.handedness, playHand))) g = grip.push(null, null, t)
       else if (result && smoothed) g = grip.push(pinchRatio(smoothed), pinchPoint(smoothed), t)
-      if (g?.grabbed && g.at) {
+      const foe = g?.grabbed && g.at && !tk.held ? (director?.grabAt(g.at, camera) ?? null) : null
+      if (foe) {
+        heldNpc = foe
+        uses.lift++
+        castSpell('lift', t)
+        sound?.ready()
+        overlay.pulseCam(0.6)
+      } else if (g?.grabbed && g.at) {
         const hit = findHit(camera, g.at, world.objects, GRAB_RANGE)
         const got = hit ? tk.grab(hit.target, hit.point, camera.position) : null
         if (hit && got) {
@@ -1369,6 +1419,14 @@ export async function startGame(
         }
       }
       if (g?.holding && g.at) liftAim = g.at
+      if (heldNpc && !director?.isHeld(heldNpc)) heldNpc = null
+      if (heldNpc && g?.holding && g.at) director?.holdAt(heldNpc, g.at, camera)
+      if (heldNpc && (g?.released || !g)) {
+        director?.throwHeld(heldNpc, camera)
+        heldNpc = null
+        tutEvent('lift-throw')
+        sound?.whoosh(1.5)
+      }
       if (g?.released && tk.held) {
         const thrown = tk.release(t)
         if (thrown) markOffering(thrown.mesh, t)
@@ -1376,7 +1434,7 @@ export async function startGame(
         tutEvent('lift-throw')
         sound?.whoosh(1.5)
       }
-      if (skill === 'lift') signActive = tk.held !== null
+      if (skill === 'lift') signActive = tk.held !== null || heldNpc !== null
       // Hentak: an open palm pushed quickly toward the webcam.
       // In Alzar Lumen a push only counts just after letting go: the Mantra Ganda combo.
       const pushing = skill === 'push' || (skill === 'lift' && liftCombo.ready(t))
@@ -1410,6 +1468,17 @@ export async function startGame(
           }
           biggest = Math.max(biggest, c.size)
         })
+        const foes = director?.slice(swipe.from, swipe.to, camera, t) ?? 0
+        if (foes > 0) {
+          sound?.hit(foes)
+          shake.kick(0.3)
+          if (cut === 0) {
+            uses.slice++
+            castSpell('slice', t)
+            tutEvent('slice')
+            slowmo.burst()
+          }
+        }
         if (things > 0) mission({ type: 'cut', things })
         if (cut > 0) {
           uses.slice++
@@ -1520,6 +1589,7 @@ export async function startGame(
       // The implosion is over: blow out what is still caught.
       blastAt = Infinity
       const boost = field.blastBoost
+      director?.blast(field.center, 12, 'hole', boost, t)
       const blast = field.collapse(t)
       overlay.flashScreen(1)
       shake.kick(2.5 * boost)
@@ -1580,6 +1650,7 @@ export async function startGame(
       post.setLens({ center: rippleAt, radius: 0.05, strength: 0, ripple: 0.05 + 1.3 * x, rippleAmp: 0.035 * (1 - x) })
     } else if (lens) post.setLens({ ...lens, strength: 0.8, ripple: 0, rippleAmp: 0 })
     else post.setLens(null)
+    if (field.active) director?.pull(field.center, PULL_RADIUS, wdt, t)
     if (field.active) {
       holeDustTimer -= wdt
       if (holeDustTimer <= 0) {
@@ -1622,9 +1693,16 @@ export async function startGame(
     env.atmosphere.flare = meteors.flare
     env.atmosphere.flareColor.copy(meteors.flareColor)
     grietaHits(dt, t)
+    if (director && !blocked) director.update(wdt, t, camera, mover.yaw, obstacles)
+    director?.show(!cut.active)
+    if (t >= battleEndAt && !resultsShown) {
+      battleEndAt = Infinity
+      resultsShown = true
+      endGame(true)
+    }
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.
-    music?.setIntensity(Math.max(clock?.warning ? 0.75 : 0.15, Math.min(1, combo.current(t) / 10), field.active || meteors.active ? 0.9 : 0, cine.active ? 0.8 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
+    music?.setIntensity(Math.max(clock?.warning ? 0.75 : 0.15, Math.min(1, combo.current(t) / 10), field.active || meteors.active ? 0.9 : 0, cine.active ? 0.8 : 0, director ? 0.55 : 0, hole.phase === 'charging' ? 0.5 * hole.progress : 0))
     if (comboShown && combo.current(t) === 0) {
       comboShown = false
       overlay.showCombo(0)
@@ -1638,7 +1716,7 @@ export async function startGame(
       if (missions?.dirty) saveMissions(store, missions)
       showMissions()
       checkBadges(t)
-      if (m.milestone !== null && !training) {
+      if (m.milestone !== null && !training && !director) {
         overlay.showBanner(MILESTONE_TEXT[m.milestone], undefined, 2600)
         overlay.flashScreen(0.4)
         sound?.ready()
@@ -1649,7 +1727,7 @@ export async function startGame(
       }
       overlay.setScore(ratio, score, best)
       if (arenaSlots) refillArena(t)
-      if (!clock && !training && !resultsShown && ratio >= RESULTS_AT) {
+      if (!clock && !training && !director && !resultsShown && ratio >= RESULTS_AT) {
         resultsShown = true
         showResults(true)
       }

@@ -5,8 +5,13 @@ import { t } from '../i18n'
 export const CHALLENGE_DURATIONS = [60, 90, 120] as const
 export type ChallengeSeconds = (typeof CHALLENGE_DURATIONS)[number]
 
-/** Free play, a timed challenge of `seconds`, or the gesture training room. */
-export type GameMode = { kind: 'free' } | { kind: 'timed'; seconds: ChallengeSeconds } | { kind: 'training' }
+/** Reruntuhan Rune's battle difficulties (the same ids as the roster's). */
+export const BATTLE_DIFFICULTIES = ['easy', 'normal', 'hard'] as const
+export type BattleDifficulty = (typeof BATTLE_DIFFICULTIES)[number]
+export const isBattleDifficulty = (v: unknown): v is BattleDifficulty => typeof v === 'string' && (BATTLE_DIFFICULTIES as readonly string[]).includes(v)
+
+/** Free play, a timed challenge of `seconds`, the gesture training room, or Reruntuhan Rune's battle. */
+export type GameMode = { kind: 'free' } | { kind: 'timed'; seconds: ChallengeSeconds } | { kind: 'training' } | { kind: 'battle'; difficulty: BattleDifficulty }
 export const FREE_PLAY: GameMode = { kind: 'free' }
 export const TRAINING: GameMode = { kind: 'training' }
 

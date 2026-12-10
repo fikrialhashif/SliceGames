@@ -55,3 +55,11 @@ test('photos are saved with a sortable, dated file name', async () => {
   const { photoFileName } = await import('../../src/ui/photoMode')
   expect(photoFileName(new Date(2026, 11, 7, 9, 5, 3))).toBe('gestura-20261207-090503.png')
 })
+
+test('restarting a battle keeps its difficulty; a bad one falls back to free play', () => {
+  const s = memory()
+  requestAutostart(s, { kind: 'battle', difficulty: 'hard' })
+  expect(takeAutostart(s)).toEqual({ kind: 'battle', difficulty: 'hard' })
+  s.setItem('tebas-jari.autostart', 'battle:extreme')
+  expect(takeAutostart(s)).toEqual({ kind: 'free' })
+})
