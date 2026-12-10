@@ -135,3 +135,19 @@ test('Lluvia Astral darkens the sky: dimmer sun and sky light, a darker horizon,
   expect(env.sun.intensity).toBeCloseTo(sun0)
   expect((scene.fog as THREE.Fog).color.getHex()).toBe(fog0.getHex())
 })
+
+test('a flare (meteor light) brightens and tints the sky light, then it is gone', () => {
+  const scene = new THREE.Scene()
+  const env = buildEnvironment('senja', scene, QUALITY.high, undefined, { weather: 'clear', timeFlows: false })
+  run(env, 0.5)
+  const hemi = scene.getObjectsByProperty('type', 'HemisphereLight')[0] as THREE.HemisphereLight
+  const i0 = hemi.intensity
+  env.atmosphere.flare = 1
+  env.atmosphere.flareColor.setRGB(1, 0.3, 0)
+  run(env, 0.5)
+  expect(hemi.intensity).toBeGreaterThan(i0 + 0.3)
+  expect(hemi.intensity).toBeLessThan(i0 + 2)
+  env.atmosphere.flare = 0
+  run(env, 0.5)
+  expect(hemi.intensity).toBeCloseTo(i0)
+})

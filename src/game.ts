@@ -1573,6 +1573,8 @@ export async function startGame(
     comboHits(t)
     lluviaTick()
     meteorHits(t, dt)
+    env.atmosphere.flare = meteors.flare
+    env.atmosphere.flareColor.copy(meteors.flareColor)
     grietaHits(dt, t)
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.

@@ -37,9 +37,11 @@ const CRATER_S = 10
 /** The summoning: sparks gather into the hands for this long, the pillar stands this long (s). */
 const GATHER_S = 0.45
 const PILLAR_S = 1.05
+/** The pillar starts this far (m) out from the hands. */
+const PILLAR_GAP = 5
 
-/** The meteor light on the city (a single point light, always in the scene so no shader recompiles). */
-const LIGHT_DIST = 110
+/** How strongly the meteors light up the whole city (a flare on the sky light; no extra lights, so no blown-out highlights). */
+const FLARE = 0.4
 
 /** For built-in materials (recoloured on the CPU); shaders take ENERGY_BASE through uTint. */
 const ENERGY = energyTint.track(ENERGY_BASE.clone())
@@ -206,7 +208,7 @@ for (const g of [columnGeo, plumeGeo]) {
   const uv = g.attributes.uv
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i))
 }
-const pillarGeo = new THREE.CylinderGeometry(1, 0.04, 1, 16, 1, true).translate(0, 0.5, 0)
+const pillarGeo = new THREE.CylinderGeometry(1, 0.22, 1, 16, 1, true).translate(0, 0.5, 0)
 const ringGeo = new THREE.RingGeometry(0.86, 1, 96).rotateX(-Math.PI / 2)
 const planeGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
 
@@ -295,16 +297,16 @@ export class AstralFx {
   private readonly craters: CraterSlot[] = []
   private readonly sparks = new Sparks(MAX_SPARKS)
   private readonly pillar = new THREE.Mesh(pillarGeo, surface(PILLAR_FS, { uTime: { value: 0 }, uHot: { value: HOT } }))
-  /** The meteors' light on the city. */
-  readonly light = new THREE.PointLight(ENERGY_BASE.clone(), 0, LIGHT_DIST, 1.4)
-  private readonly lightColor = energyTint.track(new THREE.Color(1, 0.55, 0.22))
+  /** How much the meteors light up the city right now, 0..1 (the game hands it to the sky light). */
+  flare = 0
+  /** The colour of that light (the energy colour). */
+  readonly flareColor = energyTint.track(new THREE.Color(1, 0.55, 0.22))
   private summonAt = -Infinity
   private readonly hands = new THREE.Vector3()
   private readonly sky = new THREE.Vector3()
   private nextBlast = 0
   private nextCrater = 0
   private lastT = 0
-  private readonly lightPos = new THREE.Vector3()
 
   constructor(scene: THREE.Scene) {
     for (let i = 0; i < MAX_METEORS; i++) {
@@ -325,7 +327,7 @@ export class AstralFx {
     this.pillar.frustumCulled = false
     this.pillar.visible = false
     this.pillar.renderOrder = 22
-    scene.add(this.sparks.points, this.pillar, this.light)
+    scene.add(this.sparks.points, this.pillar)
   }
 
   /** Meteors falling, the summoning or an impact still burning (not the cooling craters). */
@@ -411,8 +413,6 @@ export class AstralFx {
     this.lastT = t
     const started: MeteorEvent[] = []
     const landed: MeteorEvent[] = []
-    let lightAt = false
-    const lightPos = this.lightPos
     let lightPower = 0
 
     // The summoning: sparks gather into the hands, then the pillar climbs to the sky.
@@ -429,17 +429,16 @@ export class AstralFx {
       const p = this.pillar
       p.visible = true
       const grow = fade(pk / 0.3)
+      // From a few metres out from the hands, so it does not fill the view right in front of the eyes.
       tmp.copy(this.sky).sub(this.hands)
-      const len = tmp.length()
-      p.position.copy(this.hands)
+      const len = tmp.length() - PILLAR_GAP
+      p.position.copy(this.hands).addScaledVector(tmp, PILLAR_GAP / tmp.length())
       p.quaternion.setFromUnitVectors(UP, tmp.normalize())
-      const w = 1.4 * (1 - Math.pow(pk, 3))
+      const w = 2.6 * (1 - Math.pow(pk, 3))
       p.scale.set(w, len * grow, w)
       const pu = u(p.material as THREE.Material)
       pu.uTime.value = t
       pu.uOpacity.value = Math.min(1, grow * 2) * (1 - fade((pk - 0.7) / 0.3))
-      lightAt = true
-      lightPos.copy(this.hands).lerp(this.sky, 0.06)
       lightPower = 0.4 * (1 - pk)
     } else this.pillar.visible = false
 
@@ -490,9 +489,7 @@ export class AstralFx {
       }
       if (s.group.position.y < lowest) {
         lowest = s.group.position.y
-        if (!lightAt || 0.5 + 0.5 * e > lightPower) {
-          lightAt = true
-          lightPos.copy(s.group.position)
+        if (0.5 + 0.5 * e > lightPower) {
           lightPower = (0.5 + 0.5 * e) * (s.big ? 1.6 : 1)
         }
       }
@@ -514,8 +511,6 @@ export class AstralFx {
         b.flash.scale.setScalar(sc * (3 + 9 * Math.sqrt(fk)))
         ;(b.flash.material as THREE.MeshBasicMaterial).opacity = 1 - fk
         if (1 - fk > lightPower * 0.5) {
-          lightAt = true
-          lightPos.copy(b.group.position).setY(4 * sc)
           lightPower = (1 - fk) * 2.4 * (b.big ? 2 : 1)
         }
       }
@@ -568,12 +563,8 @@ export class AstralFx {
       gu.uOpacity.value = 1.4
     }
 
-    // One light on the city: the brightest thing right now.
-    this.light.color.copy(this.lightColor)
-    if (lightAt && lightPower > 0) {
-      this.light.position.copy(lightPos)
-      this.light.intensity = 900 * lightPower
-    } else this.light.intensity = 0
+    // The city lit by the brightest thing right now.
+    this.flare = Math.min(1, FLARE * lightPower)
 
     this.sparks.update(dt)
     return { started, landed }
@@ -597,7 +588,7 @@ export class AstralFx {
     for (const c of this.craters) c.burn.visible = c.glow.visible = false
     this.summonAt = -Infinity
     this.pillar.visible = false
-    this.light.intensity = 0
+    this.flare = 0
   }
 
   /** Show or hide everything (for compiling every shader up front). */

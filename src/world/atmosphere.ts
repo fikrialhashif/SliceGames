@@ -75,6 +75,7 @@ const mixLights = (a: Lights, b: Lights, k: number): Lights => ({
  */
 /** Sky light under Lluvia Astral's darkened sky. */
 const DREAD_LIGHT = new THREE.Color(0x5a3c8c)
+const FLARE_TINT = new THREE.Color()
 
 export class Atmosphere {
   readonly clock: DayClock
@@ -95,6 +96,9 @@ export class Atmosphere {
   private skyDread = 0
   /** Lluvia Astral's darkened sky, 0..1: dims the light, deepens the sky and haze to violet. */
   dread = 0
+  /** Meteor light over the city, 0..1, in `flareColor`: brightens and tints the sky light. */
+  flare = 0
+  readonly flareColor = new THREE.Color(1, 0.55, 0.22)
 
   constructor(scene: THREE.Scene, parts: AtmosphereParts, weather: WeatherId, quality: number, hooks: AtmosphereHooks = {}, timeFlows = true) {
     this.scene = scene
@@ -181,6 +185,11 @@ export class Atmosphere {
       p.sun.intensity *= 1 - 0.72 * dread
       p.hemi.intensity *= 1 - 0.5 * dread
       p.hemi.color.lerp(DREAD_LIGHT, 0.55 * dread)
+    }
+    const flare = Math.min(1, Math.max(0, this.flare))
+    if (flare > 0) {
+      p.hemi.intensity += 1.1 * flare
+      p.hemi.color.lerp(FLARE_TINT.copy(this.flareColor), 0.6 * flare)
     }
 
     // Sky (recoloured when it has visibly changed) and what hangs in it.

@@ -94,3 +94,25 @@ test('impacts stay active a while (fire, smoke, craters cooling), then settle', 
   for (let t = 1; t < 30; t += 0.1) fx.update(t, 0.1)
   expect(fx.active).toBe(false)
 })
+
+test('no lights are added to the scene: the glow on the city is a bounded flare value, highest at an impact', () => {
+  const scene = new THREE.Scene()
+  const fx = new AstralFx(scene)
+  let lights = 0
+  scene.traverse((o) => {
+    if ((o as THREE.Light).isLight) lights++
+  })
+  expect(lights).toBe(0)
+  fx.update(0, 0.016)
+  expect(fx.flare).toBe(0)
+  fx.launch([{ at: new THREE.Vector3(0, 0, -40), delay: 0 }], 0)
+  fx.update(0.8, 0.016)
+  const falling = fx.flare
+  expect(falling).toBeGreaterThan(0)
+  fx.impact(new THREE.Vector3(0, 0, -40), true, 1)
+  fx.update(1, 0.016)
+  expect(fx.flare).toBeGreaterThan(falling)
+  expect(fx.flare).toBeLessThanOrEqual(1)
+  for (let t = 1; t < 6; t += 0.1) fx.update(t, 0.1)
+  expect(fx.flare).toBe(0)
+})
