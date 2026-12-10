@@ -73,6 +73,9 @@ const mixLights = (a: Lights, b: Lights, k: number): Lights => ({
  * Time of day and weather for one map: moves the sun (and the shadows), recolours the sky, lights, fog and
  * city glow, makes it rain or snow, and throws lightning in a storm.
  */
+/** Sky light under Lluvia Astral's darkened sky. */
+const DREAD_LIGHT = new THREE.Color(0x5a3c8c)
+
 export class Atmosphere {
   readonly clock: DayClock
   /** Unit vector towards the light (the sun, or the moon at night); `lightVersion` counts its moves. */
@@ -89,6 +92,9 @@ export class Atmosphere {
   private lightning: LightningClock | null = null
   private skyPhase = -1
   private skyDirty = true
+  private skyDread = 0
+  /** Lluvia Astral's darkened sky, 0..1: dims the light, deepens the sky and haze to violet. */
+  dread = 0
 
   constructor(scene: THREE.Scene, parts: AtmosphereParts, weather: WeatherId, quality: number, hooks: AtmosphereHooks = {}, timeFlows = true) {
     this.scene = scene
@@ -170,15 +176,22 @@ export class Atmosphere {
     p.hemi.color.copy(lit.sky).lerp(new THREE.Color(0x9aa0aa).multiplyScalar(0.3 + 0.7 * l.daylight), w.cloud * 0.6)
     p.hemi.groundColor.copy(lit.groundCol)
     p.hemi.intensity = lit.hemi * (1 - 0.25 * w.cloud) + flash * 1.2
+    const dread = Math.min(1, Math.max(0, this.dread))
+    if (dread > 0) {
+      p.sun.intensity *= 1 - 0.72 * dread
+      p.hemi.intensity *= 1 - 0.5 * dread
+      p.hemi.color.lerp(DREAD_LIGHT, 0.55 * dread)
+    }
 
     // Sky (recoloured when it has visibly changed) and what hangs in it.
-    if (this.skyDirty || flash > 0 || Math.abs(l.phase - this.skyPhase) > SKY_STEP) {
-      p.sky.setLook({ sun, daylight: l.daylight, golden: l.golden, cloud: w.cloud, flash })
+    if (this.skyDirty || flash > 0 || Math.abs(dread - this.skyDread) > 0.01 || Math.abs(l.phase - this.skyPhase) > SKY_STEP) {
+      p.sky.setLook({ sun, daylight: l.daylight, golden: l.golden, cloud: w.cloud, flash, dread })
+      this.skyDread = dread
       this.skyPhase = l.phase
       this.skyDirty = flash > 0
     }
     const clearSky = 1 - w.cloud
-    if (p.nightSky) p.sky.opacity = Math.max(l.daylight, w.cloud * 0.92, flash)
+    if (p.nightSky) p.sky.opacity = Math.max(l.daylight, w.cloud * 0.92, flash, dread)
     if (p.sunDisc) {
       p.sunDisc.position.copy(sun).multiplyScalar(420)
       p.sunDisc.lookAt(0, 0, 0)
@@ -190,13 +203,13 @@ export class Atmosphere {
       m.emissiveIntensity = 0.55 * (0.12 + 0.88 * l.daylight) * (1 - 0.4 * w.cloud)
     }
     CLOUD_MAT.emissive.setHex(CLOUD_TINT[p.map])
-    CLOUD_MAT.emissiveIntensity = 0.6 * (0.1 + 0.9 * l.daylight) + flash * 0.5
+    CLOUD_MAT.emissiveIntensity = (0.6 * (0.1 + 0.9 * l.daylight)) * (1 - 0.75 * dread) + flash * 0.5
     CLOUD_MAT.color.setHex(0xfff6ee).lerp(new THREE.Color(0x9a9ea6), w.cloud)
 
     // Fog and background follow the horizon colour.
     const fog = this.scene.fog as THREE.Fog | null
     const haze = p.sky.hazeColor()
-    if (p.nightSky) haze.lerp(p.nightSky.hazeColor(), 1 - Math.max(l.daylight, w.cloud * 0.92))
+    if (p.nightSky) haze.lerp(p.nightSky.hazeColor(), 1 - Math.max(l.daylight, w.cloud * 0.92, dread))
     if (fog) {
       fog.color.copy(haze)
       fog.near = p.fog.near * w.fogScale

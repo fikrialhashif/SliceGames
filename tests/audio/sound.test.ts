@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, grietaBlastLayers, grietaFizzleLayers, grietaPullLayers, grietaReleaseLayers, holeBlastLayers, holeImplodeLayers, holeOpenLayers, holeSwallowLayers, holeTearLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, grietaBlastLayers, grietaFizzleLayers, grietaPullLayers, grietaReleaseLayers, holeBlastLayers, astralSummonLayers, meteorWhistleLayers, meteorBlastLayers, holeImplodeLayers, holeOpenLayers, holeSwallowLayers, holeTearLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -294,5 +294,52 @@ describe('Grieta Abisal sounds', () => {
     const f = grietaFizzleLayers()
     expect(peak(f)).toBeLessThan(0.5)
     for (const l of f) expect(l.freqTo).toBeLessThan(l.freqFrom)
+  })
+})
+
+describe('Lluvia Astral sounds', () => {
+  const peak = (ls: SoundLayer[]) => Math.max(...ls.map((l) => l.gain))
+  const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
+  const lowest = (ls: SoundLayer[]) => Math.min(...ls.filter((l) => l.source === 'sine').map((l) => Math.min(l.freqFrom, l.freqTo)))
+
+  test('summoning: a chord that rises in, note after note, over a deep sky rumble', () => {
+    const s = astralSummonLayers()
+    const notes = s.filter((l) => l.source === 'sine' && l.freqFrom > 80)
+    expect(notes.length).toBeGreaterThanOrEqual(4)
+    for (const n of notes) expect(n.freqTo).toBeGreaterThanOrEqual(n.freqFrom)
+    expect(new Set(notes.map((n) => n.delay)).size).toBeGreaterThanOrEqual(3)
+    expect(s.some((l) => l.source === 'noise' && l.filter === 'lowpass' && l.freqFrom < 300 && l.decay > 1)).toBe(true)
+    expect(end(s)).toBeGreaterThan(1.8)
+  })
+
+  test('whistle: falls in pitch, swells until it lands, louder when it lands near', () => {
+    const near = meteorWhistleLayers(25, 0.85, false)
+    const far = meteorWhistleLayers(110, 0.85, false)
+    for (const l of near) expect(l.freqTo).toBeLessThan(l.freqFrom)
+    expect(peak(near)).toBeGreaterThan(peak(far))
+    // Loudest right as it lands.
+    for (const l of near) expect(l.delay + l.attack).toBeGreaterThan(0.85 * 0.6)
+    expect(end(near)).toBeLessThan(0.85 + 0.4)
+    const big = meteorWhistleLayers(50, 1.35, true)
+    expect(lowest(big)).toBeLessThan(lowest(meteorWhistleLayers(50, 0.85, false)))
+  })
+
+  test('impact: sub-bass, crack, rumble and echo; the finale is the most powerful by far', () => {
+    const small = meteorBlastLayers(false, 40)
+    const big = meteorBlastLayers(true, 40)
+    expect(lowest(small)).toBeLessThan(40)
+    expect(small.some((l) => l.source === 'noise' && l.freqFrom > 3000 && l.attack < 0.01)).toBe(true)
+    expect(small.filter((l) => l.delay >= 0.25).length).toBeGreaterThanOrEqual(1)
+    expect(peak(big)).toBeGreaterThan(peak(small))
+    expect(end(big)).toBeGreaterThan(end(small) + 1)
+    expect(lowest(big)).toBeLessThan(lowest(small))
+  })
+
+  test('a far impact is duller and quieter', () => {
+    const near = meteorBlastLayers(false, 25)
+    const far = meteorBlastLayers(false, 110)
+    const bright = (ls: SoundLayer[]) => ls.filter((l) => l.source === 'noise' && l.freqFrom > 3000).reduce((a, l) => a + l.gain, 0)
+    expect(bright(far)).toBeLessThan(bright(near))
+    expect(peak(far)).toBeLessThan(peak(near))
   })
 })

@@ -69,8 +69,8 @@ import { loadTutorialDone, saveTutorialDone, Tutorial, TUTORIAL_STEPS, type Tuto
 import { ComboCounter, DestructionMeter, loadBest, pointsFor, saveBest, standingVolume } from './world/destruction'
 import { BadgeBook, LifeStats, loadBadges, loadLife, readBadgeContext, readStyleProgress, saveBadges, saveLife } from './world/badges'
 import { applyStyle, styleCycles } from './fx/applyStyle'
-import { AstralMeter, meteorPortals, meteorStrike, planMeteors, PORTAL_COUNT, TwoPalms } from './combat/astral'
-import { AstralFx } from './combat/astralFx'
+import { AstralMeter, FINALE_RADIUS, lluviaDread, meteorPortals, meteorStrike, planMeteors, PORTAL_COUNT, rainEnd, TwoPalms, type Portal } from './combat/astral'
+import { AstralFx, BIG_FALL_S, FALL_S } from './combat/astralFx'
 import { effectiveStyle } from './style'
 import { badgeSvg, TIER_NAME } from './ui/badgeArt'
 import { type KnockSource, loadMissions, type MissionEvent, MissionBook, saveMissions } from './world/missions'
@@ -311,7 +311,7 @@ export async function startGame(
   const runeTex = makeRuneTextures()
   const runes = new RuneBursts(scene, runeTex)
   /** Lluvia Astral's sky runes, the meteors' sources: their own pool, so cut runes never close one early. */
-  const skyRunes = new RuneBursts(scene, runeTex, PORTAL_COUNT)
+  const skyRunes = new RuneBursts(scene, runeTex, PORTAL_COUNT + 1)
   // Black hole (skill 3): open palm for HOLE_CHARGE_S summons it, a fist blows it up.
   const caster = new HoleCaster()
   const holeFx = new BlackholeFx(scene)
@@ -551,6 +551,8 @@ export async function startGame(
   // Grieta Abisal (6): its cast, its orb, and where the orb is held.
   const grieta = new GrietaCast()
   const grietaFx = new GrietaFx(scene)
+  /** Lluvia Astral's summoning, meteors and impacts. */
+  const meteors = new AstralFx(scene)
   const orbAt = new THREE.Vector3()
   const orbFwd = new THREE.Vector3()
   /** Fingertips of both hands (thumb to little finger), where the orb's threads start. */
@@ -589,6 +591,7 @@ export async function startGame(
   shockFx.warmUp(true)
   stompFx.warmUp(true)
   grietaFx.warmUp(true)
+  meteors.warmUp(true)
   renderer.compile(scene, camera)
   shadows.update(0, 0, true) // also compiles the shadow-depth shaders now
   // Both outputs: straight to screen (sRGB, also compiles the sky background) and through bloom.
@@ -610,6 +613,7 @@ export async function startGame(
   shockFx.warmUp(false)
   stompFx.warmUp(false)
   grietaFx.warmUp(false)
+  meteors.warmUp(false)
   // Graphics quality (Options): fewer effects on weaker machines; B still toggles them.
   post.bloom = quality.bloom
   shadows.enabled = quality.shadows
@@ -987,9 +991,10 @@ export async function startGame(
     }
   }
   const twoPalms = new TwoPalms()
-  const meteors = new AstralFx(scene)
   /** Play time (s) that stops while paused, so meteors do not all land at once after the pause menu. */
   let playT = 0
+  /** The current Lluvia Astral: when it was cast (play time), when its last meteor lands, runes still to open. */
+  let lluvia: { at: number; end: number; runes: Portal[] } | null = null
   function lluviaAstral(t: number): void {
     if (!astral.spend()) return
     // The training room keeps the meter full so the cast can be practised again and again.
@@ -998,17 +1003,42 @@ export async function startGame(
     castSpell('astral', t)
     const fwd = camera.getWorldDirection(new THREE.Vector3())
     const plan = planMeteors(camera.position, fwd, Math.random)
-    // Rune circles open across the sky beyond the targets; each meteor streaks out of its own rune.
+    // Rune circles open one after another across the sky beyond the targets; each meteor streaks out of its own rune.
     const { portals, from } = meteorPortals(plan, camera.position)
-    for (const p of portals) skyRunes.spawn(p.at, p.face, camera.position.clone().sub(p.at).normalize(), camera, p.life)
+    lluvia = { at: playT, end: playT + rainEnd(plan), runes: [...portals] }
     meteors.launch(plan, playT, camera.position, from)
-    overlay.flashScreen(0.8)
-    shake.kick(1.2)
-    slowmo.burst()
-    holeFovKick = Math.max(holeFovKick, 8)
-    sound?.runeBoom(60)
+    // The summoning: light gathers into the hands and climbs to the big rune.
+    const hands = hand.joint(9).getWorldPosition(new THREE.Vector3())
+    if (offHand.group.visible) hands.lerp(offHand.joint(9).getWorldPosition(tipB), 0.5)
+    else hands.copy(camera.position).addScaledVector(fwd, 0.5).add(new THREE.Vector3(0, -0.2, 0))
+    const big = portals.find((p) => p.big) ?? portals[0]
+    meteors.summon(hands, big.at, playT)
+    overlay.flashScreen(0.35)
+    shake.kick(0.6)
+    slowmo.burst(0.8, 0.3)
+    holeFovKick = Math.max(holeFovKick, 6)
+    sound?.astralSummon()
     sound?.ready()
   }
+
+  /** Lluvia Astral's timeline: open its runes on time, keep the sky dark until it is over. */
+  function lluviaTick(): void {
+    if (!lluvia) {
+      env.atmosphere.dread = 0
+      return
+    }
+    const since = playT - lluvia.at
+    for (let i = lluvia.runes.length - 1; i >= 0; i--) {
+      const p = lluvia.runes[i]
+      if (since < p.open) continue
+      skyRunes.spawn(p.at, p.face, camera.position.clone().sub(p.at).normalize(), camera, Math.max(0.3, p.life - p.open))
+      sound?.runeBoom(p.big ? 80 : 40)
+      lluvia.runes.splice(i, 1)
+    }
+    env.atmosphere.dread = lluviaDread(since, lluvia.end - lluvia.at)
+    if (since > lluvia.end - lluvia.at + 4) lluvia = null
+  }
+
   /** Where an orb aimed at screen point `aim` lands, and whether something breakable is there. */
   function grietaGoal(aim: Vec2): { to: THREE.Vector3; hot: boolean } {
     camera.updateMatrixWorld()
@@ -1091,22 +1121,33 @@ export async function startGame(
     }
   }
 
-  /** Meteors that hit the ground this frame: tear and throw what stands there. */
-  function meteorHits(t: number): void {
-    for (const at of meteors.update(playT)) {
-      const hits = meteorStrike(world, at, t)
+  /** Meteors setting off (their whistle) and hitting the ground this frame: tear and throw what stands there. */
+  function meteorHits(t: number, dt: number): void {
+    meteors.setViewHeight(renderer.domElement.height)
+    const { started, landed } = meteors.update(playT, dt)
+    for (const m of started) sound?.meteorWhistle(camera.position.distanceTo(m.at), m.big ? BIG_FALL_S : FALL_S, m.big)
+    for (const { at, big } of landed) {
+      const hits = meteorStrike(world, at, t, big ? FINALE_RADIUS : undefined)
       let biggest = hits[0]
       for (const h of hits) {
         scored(h.size, t, h.kind, 'astral')
         wrecked(h.kind, h.point, h.size, t)
         if (h.size > biggest.size) biggest = h
       }
+      const dist = camera.position.distanceTo(at)
+      // Near hits shake hard, far ones barely; the finale shakes most but briefly.
+      const near = Math.max(0, 1 - dist / 130)
+      meteors.impact(at, big, playT)
       gunFx.impact(at.clone().setY(0.5), new THREE.Vector3(0, 1, 0), true, true)
-      dust.spawn(at, 14, 7)
-      debris.spawn(at.clone().setY(1), new THREE.Color(0x6a6058), 18)
-      shake.kick(Math.max(0.3, 0.9 - camera.position.distanceTo(at) / 150))
-      overlay.flashScreen(0.25, 'fire')
-      sound?.impact(true)
+      dust.spawn(at, big ? 18 : 12, big ? 10 : 7)
+      debris.spawn(at.clone().setY(1), new THREE.Color(0x4a4048), big ? 50 : 18)
+      shake.kick(big ? 0.7 + 0.8 * near : 0.12 + 0.6 * near * near)
+      overlay.flashScreen(big ? 0.45 : 0.08 + 0.18 * near, 'fire')
+      if (big) {
+        overlay.lightSweep()
+        holeFovKick = Math.max(holeFovKick, 7)
+      }
+      sound?.meteorBlast(big, dist)
       sound?.collapse(Math.min(40, 14 + (biggest?.size ?? 0)))
       if (biggest) bigFall(biggest.point, biggest.size, t)
       if (hits.length) {
@@ -1530,7 +1571,8 @@ export async function startGame(
       }
     }
     comboHits(t)
-    meteorHits(t)
+    lluviaTick()
+    meteorHits(t, dt)
     grietaHits(dt, t)
     world.pieces.update(t)
     // Music follows the action: combos, an open black hole, a cinematic.

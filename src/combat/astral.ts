@@ -11,6 +11,19 @@ export const METEOR_COUNT = 12
 export const RAIN_S = 4
 /** A meteor tears loose what stands within this (m). */
 export const METEOR_RADIUS = 14
+/** The summoning (sky darkening, light pillar, runes opening) before the first meteor (s). */
+export const OPEN_S = 0.9
+/** Seconds a meteor takes from its rune to the ground; the finale falls slower, it is so big. */
+export const FALL_S = 0.85
+export const BIG_FALL_S = 1.35
+/** The finale lands this long after the last of the rain sets off, this far ahead (m), and tears up this much (m). */
+const FINALE_GAP = 0.9
+const FINALE_D = 52
+export const FINALE_RADIUS = 26
+const FINALE_MAX = 26
+/** After the finale, the darkened sky clears over this long (s). */
+export const DREAD_FADE_S = 2.6
+const DREAD_RISE_S = 0.35
 /** Biggest thing (m, box diagonal) one meteor tears loose. */
 const TEAR_SIZE = 90
 const MAX_PER_STRIKE = 12
@@ -75,7 +88,28 @@ export class TwoPalms {
   }
 }
 
-export type Meteor = { at: THREE.Vector3; delay: number }
+/** Where a meteor lands, when it sets off (s after the cast), and whether it is the giant finale. */
+export type Meteor = { at: THREE.Vector3; delay: number; big?: boolean }
+
+/** How long this meteor falls (s). */
+export const fallTime = (m: Meteor): number => (m.big ? BIG_FALL_S : FALL_S)
+
+/** When the last meteor lands (s after the cast). */
+export function rainEnd(plan: readonly Meteor[]): number {
+  return plan.reduce((e, m) => Math.max(e, m.delay + fallTime(m)), 0)
+}
+
+/**
+ * How dark the sky is (0..1) `since` s after the cast, the last meteor landing at `end`: it darkens fast,
+ * stays dark through the rain, then clears slowly after the finale.
+ */
+export function lluviaDread(since: number, end: number): number {
+  if (since <= 0) return 0
+  if (since < end) return Math.min(1, since / DREAD_RISE_S)
+  const k = (since - end) / DREAD_FADE_S
+  if (k >= 1) return 0
+  return 0.5 + 0.5 * Math.cos(Math.PI * k)
+}
 
 /** Sky runes the meteors come out of: how many, and each one's share of the rain. */
 export const PORTAL_COUNT = 4
@@ -84,35 +118,48 @@ const PORTAL_FACE = 12
 const PORTAL_BACK = 100
 const PORTAL_Y = 72
 const PORTAL_GAP = 38
+/** The finale's rune: bigger, higher, in the middle. */
+const BIG_FACE = 22
+const BIG_Y = 96
+/** The runes open one after another: the big one first, then from the middle outwards. */
+const OPEN_FIRST = 0.28
+const OPEN_STEP = 0.11
 /** A rune stays open this long after its last meteor has left it. */
 const PORTAL_HOLD_S = 0.6
 
-/** A sky rune: centre, rune size (`face`, for RuneBursts) and drawn radius (m), and how long it stays open (s). */
-export type Portal = { at: THREE.Vector3; face: number; radius: number; life: number }
+/** A sky rune: centre, rune size (`face`, for RuneBursts) and drawn radius (m), when it opens and closes (s after the cast), and whether it is the finale's. */
+export type Portal = { at: THREE.Vector3; face: number; radius: number; open: number; life: number; big: boolean }
 
 /**
  * Open {@link PORTAL_COUNT} runes in a row across the sky beyond the targets, and hand each the meteors
- * landing on its side (left-most rune, left-most meteors). Returns the runes, each meteor's start point
- * (inside its rune) and which rune it leaves from.
+ * landing on its side (left-most rune, left-most meteors); the finale gets a big rune of its own above the
+ * middle. Returns the runes, each meteor's start point (inside its rune) and which rune it leaves from.
  */
 export function meteorPortals(plan: readonly Meteor[], eye: THREE.Vector3, n = PORTAL_COUNT): { portals: Portal[]; from: THREE.Vector3[]; portalOf: number[] } {
-  const mid = plan.reduce((a, m) => a.add(m.at), new THREE.Vector3()).divideScalar(Math.max(1, plan.length))
+  const rain = plan.map((_, i) => i).filter((i) => !plan[i].big)
+  const big = plan.map((_, i) => i).filter((i) => plan[i].big)
+  const mid = rain.reduce((a, i) => a.add(plan[i].at), new THREE.Vector3()).divideScalar(Math.max(1, rain.length))
   const away = mid.clone().sub(eye).setY(0)
   if (away.lengthSq() < 1e-9) away.set(0, 0, -1)
   away.normalize()
   const side = new THREE.Vector3(-away.z, 0, away.x)
   const centre = mid.clone().addScaledVector(away, PORTAL_BACK).setY(PORTAL_Y)
   const radius = runeRadius(PORTAL_FACE)
-  const portals: Portal[] = Array.from({ length: n }, (_, k) => ({
-    at: centre.clone().addScaledVector(side, (k - (n - 1) / 2) * PORTAL_GAP),
+  // From the middle outwards: rank of each rune by its distance from the centre.
+  const offs = Array.from({ length: n }, (_, k) => k - (n - 1) / 2)
+  const rankOut = offs.map((o, k) => offs.filter((p, j) => Math.abs(p) < Math.abs(o) || (Math.abs(p) === Math.abs(o) && j < k)).length)
+  const portals: Portal[] = offs.map((o, k) => ({
+    at: centre.clone().addScaledVector(side, o * PORTAL_GAP),
     face: PORTAL_FACE,
     radius,
+    open: OPEN_FIRST + (rankOut[k] + (big.length ? 1 : 0)) * OPEN_STEP,
     life: 0,
+    big: false,
   }))
-  const order = plan.map((_, i) => i).sort((a, b) => plan[a].at.dot(side) - plan[b].at.dot(side))
-  const per = Math.ceil(plan.length / n)
+  const per = Math.ceil(rain.length / n)
   const from: THREE.Vector3[] = []
   const portalOf: number[] = []
+  const order = [...rain].sort((a, b) => plan[a].at.dot(side) - plan[b].at.dot(side))
   order.forEach((i, rank) => {
     const k = Math.min(n - 1, Math.floor(rank / per))
     const j = rank % per
@@ -122,6 +169,15 @@ export function meteorPortals(plan: readonly Meteor[], eye: THREE.Vector3, n = P
     from[i] = p.at.clone().addScaledVector(side, (j - (per - 1) / 2) * radius * 0.25)
     p.life = Math.max(p.life, plan[i].delay + PORTAL_HOLD_S)
   })
+  if (big.length) {
+    const p: Portal = { at: centre.clone().setY(BIG_Y), face: BIG_FACE, radius: runeRadius(BIG_FACE), open: OPEN_FIRST, life: 0, big: true }
+    portals.push(p)
+    for (const i of big) {
+      portalOf[i] = portals.length - 1
+      from[i] = p.at.clone()
+      p.life = Math.max(p.life, plan[i].delay + PORTAL_HOLD_S)
+    }
+  }
   return { portals, from, portalOf }
 }
 
@@ -134,11 +190,13 @@ export function planMeteors(eye: THREE.Vector3, forward: THREE.Vector3, rand: ()
   const out: Meteor[] = []
   for (let i = 0; i < METEOR_COUNT; i++) {
     // Even slots in time with a little jitter; depth and side at random.
-    const delay = Math.min(RAIN_S, ((i + 0.2 + rand() * 0.6) / METEOR_COUNT) * RAIN_S)
+    const delay = OPEN_S + Math.min(RAIN_S, ((i + 0.2 + rand() * 0.6) / METEOR_COUNT) * RAIN_S)
     const d = NEAR + (FAR - NEAR) * rand()
     const s = (rand() * 2 - 1) * SPREAD
     out.push({ at: eye.clone().setY(0).addScaledVector(fwd, d).addScaledVector(side, s), delay })
   }
+  // The finale: one giant meteor straight ahead, after a breath.
+  out.push({ at: eye.clone().setY(0).addScaledVector(fwd, FINALE_D), delay: out[out.length - 1].delay + FINALE_GAP, big: true })
   return out
 }
 
@@ -149,7 +207,7 @@ const sizeV = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 
 /** One meteor (or a lightning bolt, with a smaller `radius`) lands at `at` (ground): what stands near is torn loose and thrown out and up, nearest first. */
-export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number, radius = METEOR_RADIUS): Struck[] {
+export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number, radius = METEOR_RADIUS, max = radius >= FINALE_RADIUS ? FINALE_MAX : MAX_PER_STRIKE): Struck[] {
   const near: { o: SliceWorld['objects'][number]; c: THREE.Vector3; d: number; size: number }[] = []
   for (const o of w.objects) {
     if (!o.cuttable || o.mesh.userData.kind === 'ground' || o.mesh.parent === null) continue
@@ -164,7 +222,7 @@ export function meteorStrike(w: SliceWorld, at: THREE.Vector3, tSec: number, rad
   }
   near.sort((a, b) => a.d - b.d)
   const out: Struck[] = []
-  for (const { o, c, d, size } of near.slice(0, MAX_PER_STRIKE)) {
+  for (const { o, c, d, size } of near.slice(0, max)) {
     const torn = !o.dynamic
     if (torn) {
       o.dynamic = true

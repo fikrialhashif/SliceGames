@@ -11,7 +11,12 @@ export type SkyLook = {
   cloud: number
   /** Lightning flash 0..1. */
   flash: number
+  /** Lluvia Astral's darkened sky 0..1. */
+  dread?: number
 }
+
+/** The summoned dark: a deep violet night over the city. */
+const DREAD = new THREE.Color(0x150c26)
 
 type Palette = { zenith: THREE.Color; mid: THREE.Color; warm: THREE.Color; cool: THREE.Color; glow: THREE.Color }
 const pal = (zenith: number, mid: number, warm: number, cool: number, glow: number): Palette => ({
@@ -87,6 +92,7 @@ export class CycleSky {
       const grey = GREY_NIGHT.clone().lerp(GREY_DAY, l.daylight).multiplyScalar(0.85 + 0.25 * up)
       c.lerp(grey, l.cloud)
     }
+    if (l.dread) c.lerp(DREAD, l.dread * (0.8 + 0.12 * up))
     if (l.flash > 0) c.lerp(FLASH, l.flash * 0.7)
     return c
   }

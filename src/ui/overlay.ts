@@ -106,6 +106,7 @@ const CSS = `
 .tj-hint.go{padding:4px 26px;background:none;border-color:transparent;font:900 italic 44px/1 system-ui,'Arial Black',sans-serif;letter-spacing:.02em;color:transparent;background-image:linear-gradient(100deg,#fff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 3px 0 rgba(0,0,0,.45)) drop-shadow(0 0 14px var(--b))}
 .tj-flash{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(circle at 50% 45%,rgba(248,236,255,.95),rgba(176,96,255,.55) 45%,rgba(120,40,220,0) 80%)}
 .tj-flash.fire{background:radial-gradient(circle at 50% 50%,rgba(255,240,200,0) 35%,rgba(255,150,40,.45) 75%,rgba(255,90,10,.75))}
+.tj-sweep{position:fixed;inset:-10% -60%;pointer-events:none;z-index:3;opacity:0;background:linear-gradient(100deg,rgba(255,220,160,0) 30%,rgba(255,236,200,.5) 47%,rgba(255,250,235,.62) 50%,rgba(255,200,120,.45) 53%,rgba(255,180,90,0) 70%);transform:translateX(-60%)}
 .tj-bar{height:6px;margin-top:9px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
 .tj-bar>i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--a),var(--b));transition:width .15s linear}
 .tj-fps{position:fixed;right:16px;top:70px;white-space:pre;line-height:1.4;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#eee;font:12px ui-monospace,monospace;z-index:6}
@@ -693,6 +694,25 @@ export function flashScreen(strength: number, tint: 'rune' | 'fire' = 'rune'): v
   f.style.opacity = String(Math.min(1, Math.max(0, strength)))
   void f.offsetWidth // restart the transition from the new opacity
   f.style.transition = 'opacity .4s ease-out'
+  f.style.opacity = '0'
+}
+
+let sweepBox: HTMLDivElement | null = null
+
+/** A band of light sweeping across the screen (Lluvia Astral's finale); never covers it whole. */
+export function lightSweep(): void {
+  if (!sweepBox) {
+    sweepBox = document.createElement('div')
+    sweepBox.className = 'tj-sweep'
+    ensureRoot().appendChild(sweepBox)
+  }
+  const f = sweepBox
+  f.style.transition = 'none'
+  f.style.transform = 'translateX(-60%)'
+  f.style.opacity = '1'
+  void f.offsetWidth // restart from the left
+  f.style.transition = 'transform .75s cubic-bezier(.3,.1,.3,1), opacity .35s ease-in .45s'
+  f.style.transform = 'translateX(60%)'
   f.style.opacity = '0'
 }
 

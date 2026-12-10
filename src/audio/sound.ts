@@ -367,6 +367,65 @@ export function grietaFizzleLayers(): SoundLayer[] {
   ]
 }
 
+/** Lluvia Astral summoned: a majestic chord rising in note by note (sawtooth through a lowpass, a shimmer on top) over a deep sky rumble. */
+export function astralSummonLayers(): SoundLayer[] {
+  // A low D, its fifth, octave, major third above and ninth: a broad, bright chord.
+  const notes = [73.4, 110, 146.8, 185, 220, 329.6]
+  return [
+    ...notes.map((f, i) => gtone(f * 0.94, f, 0.16 - i * 0.012, i * 0.09, 0.55, 1.9, 'sawtooth', 900 + i * 260)),
+    gtone(587, 659, 0.05, 0.35, 0.6, 1.4),
+    gtone(880, 988, 0.035, 0.45, 0.6, 1.3),
+    gtone(36, 48, 0.5, 0, 0.5, 2.2),
+    noise('lowpass', 90, 260, 0.8, 0.5, 0, 0.6, 2.4),
+    noise('bandpass', 400, 1600, 1.2, 0.12, 0.2, 0.7, 1.2),
+  ]
+}
+
+/**
+ * A meteor falling for `fall` s, landing `dist` m away: a whistle that falls in pitch and swells until it lands
+ * (louder when it lands near); the finale (`big`) roars lower.
+ */
+export function meteorWhistleLayers(dist: number, fall: number, big: boolean): SoundLayer[] {
+  const d = Number.isFinite(dist) ? Math.max(0, dist) : 0
+  const g = Math.max(0.15, 1 - d / 150) * (big ? 1.3 : 1)
+  const up = fall * 0.92
+  const pitch = big ? 0.55 : 1
+  return [
+    gtone(1700 * pitch, 380 * pitch, 0.1 * g, fall * 0.1, up - fall * 0.1, 0.12),
+    gtone(1250 * pitch, 300 * pitch, 0.06 * g, fall * 0.2, up - fall * 0.2, 0.12, 'triangle', 2400),
+    noise('bandpass', 3800 * pitch, 700 * pitch, 2.2, 0.22 * g, fall * 0.05, up - fall * 0.05, 0.15),
+    noise('lowpass', 900 * pitch, 200 * pitch, 0.8, (big ? 0.5 : 0.2) * g, fall * 0.3, up - fall * 0.3, 0.2),
+  ]
+}
+
+/**
+ * A meteor landing `dist` m away: sub-bass boom, sharp crack, long rumble and an echo off the city; duller and
+ * quieter far away. The finale (`big`) is far more powerful, deeper and longer.
+ */
+export function meteorBlastLayers(big: boolean, dist: number): SoundLayer[] {
+  const d = Number.isFinite(dist) ? Math.max(0, dist) : 0
+  const near = Math.max(0.25, 1 - d / 140)
+  const bright = Math.max(0.1, 1 - d / 80)
+  const g = (big ? 1 : 0.62) * near
+  const len = big ? 4.2 : 1.9
+  const out = [
+    gtone(big ? 85 : 110, big ? 18 : 28, 1 * g, 0, 0.004, big ? 2.4 : 1.1),
+    gtone(big ? 50 : 62, big ? 16 : 26, 0.7 * g, 0.05, 0.01, len),
+    noise('highpass', 5600, 2800, 0.8, 0.55 * g * bright, 0, 0.002, 0.09),
+    noise('bandpass', 3200, 700, 1.0, 0.4 * g * bright, 0.01, 0.004, big ? 0.6 : 0.35),
+    noise('lowpass', 2600, 140, 0.7, 0.6 * g, 0, 0.005, big ? 1.4 : 0.7),
+    noise('lowpass', 380, 38, 0.9, 0.5 * g, 0.1, big ? 0.6 : 0.3, len),
+    noise('bandpass', 1400, 320, 1.4, 0.15 * g, 0.32, 0.02, 0.4),
+  ]
+  if (big)
+    out.push(
+      noise('lowpass', 1000, 110, 1.0, 0.25 * g, 0.65, 0.04, 0.9),
+      gtone(44, 20, 0.3 * g, 0.7, 0.04, 1.6),
+      noise('lowpass', 220, 30, 1.0, 0.35 * g, 1.2, 0.8, 3.5),
+    )
+  return out
+}
+
 /** Black hole collapse: a huge sub boom, a cracking blast and a long rolling rumble. */
 export function holeBlastLayers(): SoundLayer[] {
   return [
@@ -777,6 +836,21 @@ export class SlashSound {
   /** The held orb going out. */
   grietaFizzle(): void {
     this.play(grietaFizzleLayers())
+  }
+
+  /** Lluvia Astral summoned: the rising chord and sky rumble. */
+  astralSummon(): void {
+    this.play(astralSummonLayers())
+  }
+
+  /** A meteor sets off: its whistle swells until it lands `fall` s later, `dist` m away. */
+  meteorWhistle(dist: number, fall: number, big: boolean): void {
+    this.play(meteorWhistleLayers(dist, fall, big))
+  }
+
+  /** A meteor lands `dist` m away (`big`: the finale). */
+  meteorBlast(big: boolean, dist: number): void {
+    this.play(meteorBlastLayers(big, dist))
   }
 
   /** Charge riser while the palm is held open: call every frame with 0..1, null to stop. */

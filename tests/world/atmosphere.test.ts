@@ -118,3 +118,20 @@ test('harbor morning clouds are a cool white, the dusk clouds stay warm', () => 
   run(senja, 0.5)
   expect(CLOUD_MAT.emissive.r).toBeGreaterThan(CLOUD_MAT.emissive.b)
 })
+
+test('Lluvia Astral darkens the sky: dimmer sun and sky light, a darker horizon, and it all comes back', () => {
+  const scene = new THREE.Scene()
+  const env = buildEnvironment('senja', scene, QUALITY.high, undefined, { weather: 'clear', timeFlows: false })
+  run(env, 0.5)
+  const sun0 = env.sun.intensity
+  const fog0 = (scene.fog as THREE.Fog).color.clone()
+  env.atmosphere.dread = 1
+  run(env, 0.5)
+  expect(env.sun.intensity).toBeLessThan(sun0 * 0.5)
+  const fog1 = (scene.fog as THREE.Fog).color
+  expect(fog1.r + fog1.g + fog1.b).toBeLessThan((fog0.r + fog0.g + fog0.b) * 0.6)
+  env.atmosphere.dread = 0
+  run(env, 0.5)
+  expect(env.sun.intensity).toBeCloseTo(sun0)
+  expect((scene.fog as THREE.Fog).color.getHex()).toBe(fog0.getHex())
+})

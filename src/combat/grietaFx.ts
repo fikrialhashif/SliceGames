@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { energyTint } from '../fx/palette'
+import { additive, ENERGY_BASE, flat, HOT, NOISE, RIM_FS, Sparks, sphereGeo, surface, u } from '../fx/glowKit'
 import { GRIETA_SPEED } from './grieta'
 
 /**
@@ -38,29 +39,8 @@ const MAX_SPARKS = 700
 const THREADS = 10
 const THREAD_SEGS = 7
 
-/** Energy colours (linear, HDR so bloom picks them up), recoloured with the chosen energy colour. */
-const ENERGY_BASE = new THREE.Color(1.6, 0.62, 0.12)
 /** For built-in materials (recoloured on the CPU); shaders take ENERGY_BASE through uTint. */
 const ENERGY = energyTint.track(ENERGY_BASE.clone())
-const HOT = new THREE.Color(3.2, 2.7, 2.2)
-
-const NOISE = /* glsl */ `
-float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise3(vec3 x) {
-  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}`
-
-const SURFACE_VS = /* glsl */ `
-varying vec3 vN; varying vec3 vV; varying vec3 vP;
-void main() {
-  vP = position;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vN = normalize(normalMatrix * normal);
-  vV = normalize(-mv.xyz);
-  gl_Position = projectionMatrix * mv;
-}`
 
 /** The abyss core: near-black, an energy rim, and thin glowing cracks that swirl over it. */
 const CORE_FS = /* glsl */ `
@@ -78,19 +58,6 @@ void main() {
   vec3 col = vec3(0.018, 0.0, 0.04) + energy * (fres * 2.6 + crack * (0.5 + fres) * 1.8) * uPower;
   gl_FragColor = vec4(col, uOpacity);
 }`
-
-/** A soft glowing shell, brightest at its edge (halo, dome). */
-const RIM_FS = /* glsl */ `
-uniform float uOpacity; uniform float uPower; uniform vec3 uEnergy; uniform mat3 uTint;
-varying vec3 vN; varying vec3 vV; varying vec3 vP;
-void main() {
-  float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), uPower);
-  gl_FragColor = vec4(uTint * uEnergy * fres * uOpacity, 1.0);
-}`
-
-const FLAT_VS = /* glsl */ `
-varying vec2 vUv;
-void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
 
 /** Glowing cracks radiating from the blast over the ground. */
 const SCAR_FS = /* glsl */ `
@@ -121,58 +88,10 @@ void main() {
   gl_FragColor = vec4(0.03, 0.02, 0.03, a);
 }`
 
-const SPARK_VS = /* glsl */ `
-attribute float aSize; attribute float aAlpha; attribute float aHot;
-uniform float uHalfH;
-varying float vAlpha; varying float vHot;
-void main() {
-  vAlpha = aAlpha; vHot = aHot;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = max(1.0, aSize * projectionMatrix[1][1] * uHalfH / max(0.05, -mv.z));
-  gl_Position = projectionMatrix * mv;
-}`
-
-const SPARK_FS = /* glsl */ `
-uniform vec3 uEnergy; uniform vec3 uHot; uniform mat3 uTint;
-varying float vAlpha; varying float vHot;
-void main() {
-  float d = length(gl_PointCoord - 0.5);
-  float a = smoothstep(0.5, 0.0, d) * vAlpha;
-  if (a < 0.003) discard;
-  gl_FragColor = vec4(mix(uTint * uEnergy, uHot, vHot) * a, 1.0);
-}`
-
-const tintU = () => energyTint.uniform
-const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const
-
-function surface(fs: string, extra: Record<string, THREE.IUniform>, opts: THREE.ShaderMaterialParameters = additive): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: { uOpacity: { value: 1 }, uPower: { value: 1 }, uEnergy: { value: ENERGY_BASE }, uTint: tintU(), ...extra },
-    vertexShader: SURFACE_VS,
-    fragmentShader: fs,
-    ...opts,
-  })
-}
-
-function flat(fs: string, opts: THREE.ShaderMaterialParameters): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: { uOpacity: { value: 1 }, uSeed: { value: 0 }, uEnergy: { value: ENERGY_BASE }, uTint: tintU() },
-    vertexShader: FLAT_VS,
-    fragmentShader: fs,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-    ...opts,
-  })
-}
-
-const sphereGeo = new THREE.SphereGeometry(1, 40, 24)
 const domeGeo = new THREE.SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2)
 const ringGeo = new THREE.TorusGeometry(1, 0.035, 6, 64)
 const flatRingGeo = new THREE.RingGeometry(0.9, 1, 96).rotateX(-Math.PI / 2)
 const planeGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
-
-const u = (m: THREE.Material) => (m as THREE.ShaderMaterial).uniforms
 
 /** One orb: abyss core, halo, two crossing rings. */
 class Orb {
@@ -213,80 +132,6 @@ class Orb {
 
   hide(): void {
     this.group.visible = false
-  }
-}
-
-/** Additive spark particles (trails, bursts, the inward rush), updated on the CPU. */
-class Sparks {
-  readonly points: THREE.Points
-  private readonly pos = new Float32Array(MAX_SPARKS * 3)
-  private readonly vel = new Float32Array(MAX_SPARKS * 3)
-  private readonly size = new Float32Array(MAX_SPARKS)
-  private readonly alpha = new Float32Array(MAX_SPARKS)
-  private readonly hot = new Float32Array(MAX_SPARKS)
-  private readonly age = new Float32Array(MAX_SPARKS)
-  private readonly life = new Float32Array(MAX_SPARKS)
-  private readonly base = new Float32Array(MAX_SPARKS)
-  private readonly drag = new Float32Array(MAX_SPARKS)
-  private readonly grav = new Float32Array(MAX_SPARKS)
-  private next = 0
-  readonly halfH = { value: 360 }
-
-  constructor() {
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage))
-    g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage))
-    g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage))
-    g.setAttribute('aHot', new THREE.BufferAttribute(this.hot, 1).setUsage(THREE.DynamicDrawUsage))
-    this.points = new THREE.Points(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: { uEnergy: { value: ENERGY_BASE }, uHot: { value: HOT }, uTint: tintU(), uHalfH: this.halfH },
-        vertexShader: SPARK_VS,
-        fragmentShader: SPARK_FS,
-        ...additive,
-      }),
-    )
-    this.points.frustumCulled = false
-    this.life.fill(1)
-    this.age.fill(1)
-  }
-
-  /** One spark at p moving at v (m/s): size (m), life (s), how white-hot (0..1), drag (1/s), gravity (m/s²). */
-  emit(p: THREE.Vector3, v: THREE.Vector3, size: number, life: number, hot: number, drag = 0, grav = 0): void {
-    const i = this.next
-    this.next = (this.next + 1) % MAX_SPARKS
-    p.toArray(this.pos, i * 3)
-    v.toArray(this.vel, i * 3)
-    this.base[i] = size
-    this.life[i] = life
-    this.age[i] = 0
-    this.hot[i] = hot
-    this.drag[i] = drag
-    this.grav[i] = grav
-  }
-
-  update(dt: number): void {
-    for (let i = 0; i < MAX_SPARKS; i++) {
-      if (this.age[i] >= this.life[i]) {
-        this.alpha[i] = 0
-        continue
-      }
-      this.age[i] += dt
-      const k = Math.min(1, this.age[i] / this.life[i])
-      const f = Math.max(0, 1 - this.drag[i] * dt)
-      const j = i * 3
-      this.vel[j] *= f
-      this.vel[j + 1] = this.vel[j + 1] * f - this.grav[i] * dt
-      this.vel[j + 2] *= f
-      this.pos[j] += this.vel[j] * dt
-      this.pos[j + 1] += this.vel[j + 1] * dt
-      this.pos[j + 2] += this.vel[j + 2] * dt
-      this.alpha[i] = (1 - k) * (1 - k)
-      this.size[i] = this.base[i] * (1 - 0.5 * k)
-    }
-    const a = this.points.geometry.attributes
-    a.position.needsUpdate = a.aSize.needsUpdate = a.aAlpha.needsUpdate = a.aHot.needsUpdate = true
   }
 }
 
@@ -332,7 +177,7 @@ export class GrietaFx {
   private readonly heldAt = new THREE.Vector3()
   private readonly flights: Flight[] = []
   private readonly blasts: BlastSlot[] = []
-  private readonly sparks = new Sparks()
+  private readonly sparks = new Sparks(MAX_SPARKS)
   /** Threads of energy from the fingertips into the held orb. */
   private readonly threads: THREE.LineSegments
   private readonly threadPos = new Float32Array(THREADS * THREAD_SEGS * 2 * 3)

@@ -41,3 +41,13 @@ test('a new stroke can start right after a long one', () => {
   run(s, 0.5, false)
   expect(run(s, 0.4, true)).toBeCloseTo(SLOWMO_DRAW, 2)
 })
+
+test('a longer, gentler burst for a big moment: slowed for its hold, then back to normal', () => {
+  const s = new SlowMo()
+  s.burst(0.8, 0.3)
+  expect(s.update(0.1, false)).toBeCloseTo(0.3)
+  for (let t = 0.1; t < 0.75; t += 0.1) expect(s.update(0.1, false)).toBeCloseTo(0.3)
+  let k = 0
+  for (let i = 0; i < 60; i++) k = s.update(1 / 60, false)
+  expect(k).toBe(1)
+})

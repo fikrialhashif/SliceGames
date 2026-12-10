@@ -17,10 +17,10 @@ export class SlowMo {
   private drawingFor = 0
   private burstLeft = 0
 
-  /** Trigger the freeze-frame of a landed cut. */
-  burst(): void {
-    this.burstLeft = BURST_HOLD_S
-    this.scale = BURST_SCALE
+  /** Trigger the freeze-frame of a landed cut, or a longer, gentler slow-down (`hold` s real time at `scale`). */
+  burst(hold = BURST_HOLD_S, scale = BURST_SCALE): void {
+    this.burstLeft = hold
+    this.scale = scale
   }
 
   /** Advance by real `dt`; returns the scale to multiply world dt by. */
