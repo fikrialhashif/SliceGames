@@ -307,6 +307,66 @@ export function holeTearLayers(size: number): SoundLayer[] {
   ]
 }
 
+/**
+ * Grieta Abisal thrown: a deep kick in the chest, a tight punch, and the orb
+ * whistling away (noise sweeping up); a bigger orb hits harder and rings longer.
+ */
+export function grietaReleaseLayers(size: number): SoundLayer[] {
+  const k = Math.min(1, Math.max(0, size))
+  const g = 0.55 + 0.45 * k
+  return [
+    gtone(110, 38, 0.9 * g, 0, 0.003, 0.35 + 0.25 * k),
+    gtone(220, 70, 0.35 * g, 0, 0.002, 0.12),
+    noise('lowpass', 1800, 200, 0.8, 0.45 * g, 0, 0.002, 0.18),
+    noise('bandpass', 600, 5200, 2.2, 0.4 * g, 0.02, 0.18, 0.22),
+    noise('highpass', 3000, 9000, 0.8, 0.18 * g, 0.03, 0.12, 0.3),
+    gtone(300, 900 + 500 * k, 0.12 * g, 0.02, 0.15, 0.2, 'sawtooth', 2400),
+  ]
+}
+
+/** The beat before the blast: air and pitch sucked up into the point. */
+export function grietaPullLayers(size: number): SoundLayer[] {
+  const k = Math.min(1, Math.max(0, size))
+  return [
+    noise('bandpass', 220, 3800, 1.6, 0.35 + 0.25 * k, 0, 0.24, 0.03),
+    noise('highpass', 1200, 8000, 0.7, 0.15 + 0.1 * k, 0.04, 0.2, 0.03),
+    gtone(45, 220, 0.3 + 0.2 * k, 0, 0.25, 0.03),
+  ]
+}
+
+/**
+ * Grieta Abisal blast at `dist` m: a sub-bass boom you feel, a sharp crack, a
+ * splintering mid burst, a long rolling rumble, and two echoes off the city.
+ * Bigger orbs are louder and longer; far blasts lose their crack and some level.
+ */
+export function grietaBlastLayers(size: number, dist: number): SoundLayer[] {
+  const k = Math.min(1, Math.max(0, size))
+  const d = Number.isFinite(dist) ? Math.max(0, dist) : 0
+  const near = Math.max(0.25, 1 - d / 120)
+  const bright = Math.max(0.1, 1 - d / 70)
+  const g = (0.6 + 0.4 * k) * near
+  const len = 1.6 + 1.6 * k
+  return [
+    gtone(95, 24, 1 * g, 0, 0.004, 1.2 + 0.8 * k),
+    gtone(58, 21, 0.7 * g, 0.05, 0.01, len),
+    noise('highpass', 5200, 2600, 0.8, 0.6 * g * bright, 0, 0.002, 0.08),
+    noise('bandpass', 3400, 900, 1.0, 0.45 * g * bright, 0.01, 0.004, 0.35),
+    noise('lowpass', 2400, 160, 0.7, 0.6 * g, 0, 0.005, 0.7),
+    noise('lowpass', 420, 45, 0.9, 0.5 * g, 0.12, 0.35, len),
+    noise('bandpass', 1500, 350, 1.4, 0.16 * g, 0.3 + 0.1 * k, 0.02, 0.35),
+    noise('lowpass', 900, 120, 1.0, 0.18 * g, 0.55 + 0.15 * k, 0.03, 0.6),
+    gtone(48, 24, 0.22 * g, 0.6 + 0.15 * k, 0.03, 0.9),
+  ]
+}
+
+/** The held orb going out (hands lost, skill changed): a soft hiss falling away. */
+export function grietaFizzleLayers(): SoundLayer[] {
+  return [
+    noise('bandpass', 3000, 400, 1.2, 0.25, 0, 0.01, 0.4),
+    gtone(260, 70, 0.15, 0, 0.01, 0.35),
+  ]
+}
+
 /** Black hole collapse: a huge sub boom, a cracking blast and a long rolling rumble. */
 export function holeBlastLayers(): SoundLayer[] {
   return [
@@ -330,6 +390,15 @@ export class SlashSound {
   private ambience: { stop: () => void } | null = null
   private rain: { stop: () => void } | null = null
   private hole: { stop: () => void } | null = null
+  private grieta: {
+    gain: GainNode
+    bp: BiquadFilterNode
+    sawA: OscillatorNode
+    sawB: OscillatorNode
+    sub: OscillatorNode
+    lfo: OscillatorNode
+    nodes: AudioScheduledSourceNode[]
+  } | null = null
   private charge: {
     gain: GainNode
     lp: BiquadFilterNode
@@ -627,6 +696,87 @@ export class SlashSound {
   /** Something torn loose by the black hole. */
   holeTear(size: number): void {
     this.play(holeTearLayers(size))
+  }
+
+  /**
+   * Grieta Abisal's orb humming between the hands: call every frame with its size
+   * 0..1, null to stop. A low drone of two beating saws through a resonant filter
+   * that opens and rises with the orb, a sub underneath, and a crackle that
+   * flutters faster as it grows.
+   */
+  grietaCharge(k: number | null): void {
+    const ctx = this.ctx
+    const now = ctx.currentTime
+    if (k === null) {
+      if (this.grieta) {
+        this.grieta.gain.gain.setTargetAtTime(0.0001, now, 0.06)
+        for (const o of this.grieta.nodes) o.stop(now + 0.4)
+        this.grieta = null
+      }
+      return
+    }
+    if (!this.grieta) {
+      const gain = ctx.createGain()
+      gain.gain.value = 0.0001
+      gain.connect(this.out)
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.Q.value = 5
+      bp.connect(gain)
+      const sawA = ctx.createOscillator()
+      const sawB = ctx.createOscillator()
+      sawA.type = sawB.type = 'sawtooth'
+      sawB.detune.value = 14
+      sawA.connect(bp)
+      sawB.connect(bp)
+      const sub = ctx.createOscillator()
+      const subG = ctx.createGain()
+      subG.gain.value = 0.7
+      sub.connect(subG).connect(gain)
+      const crackle = ctx.createBufferSource()
+      crackle.buffer = this.noise
+      crackle.loop = true
+      const hp = ctx.createBiquadFilter()
+      hp.type = 'highpass'
+      hp.frequency.value = 2500
+      const flutter = ctx.createGain()
+      flutter.gain.value = 0.12
+      const lfo = ctx.createOscillator()
+      const lfoDepth = ctx.createGain()
+      lfoDepth.gain.value = 0.1
+      lfo.connect(lfoDepth).connect(flutter.gain)
+      crackle.connect(hp).connect(flutter).connect(gain)
+      for (const o of [sawA, sawB, sub, crackle, lfo]) o.start(now)
+      this.grieta = { gain, bp, sawA, sawB, sub, lfo, nodes: [sawA, sawB, sub, crackle, lfo] }
+    }
+    const c = this.grieta
+    const kk = Math.min(1, Math.max(0, k))
+    c.gain.gain.setTargetAtTime(0.05 + 0.22 * kk, now, 0.06)
+    c.sawA.frequency.setTargetAtTime(55 + 75 * kk, now, 0.06)
+    c.sawB.frequency.setTargetAtTime(55 + 75 * kk, now, 0.06)
+    c.sub.frequency.setTargetAtTime(32 + 20 * kk, now, 0.06)
+    c.bp.frequency.setTargetAtTime(220 + 1600 * kk * kk, now, 0.06)
+    c.lfo.frequency.setTargetAtTime(6 + 16 * kk, now, 0.06)
+  }
+
+  /** The orb hurled (size 0..1). */
+  grietaRelease(size: number): void {
+    this.play(grietaReleaseLayers(size))
+  }
+
+  /** The beat before the blast. */
+  grietaPull(size: number): void {
+    this.play(grietaPullLayers(size))
+  }
+
+  /** The blast, `dist` m away. */
+  grietaBlast(size: number, dist: number): void {
+    this.play(grietaBlastLayers(size, dist))
+  }
+
+  /** The held orb going out. */
+  grietaFizzle(): void {
+    this.play(grietaFizzleLayers())
   }
 
   /** Charge riser while the palm is held open: call every frame with 0..1, null to stop. */

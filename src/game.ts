@@ -553,6 +553,9 @@ export async function startGame(
   const grietaFx = new GrietaFx(scene)
   const orbAt = new THREE.Vector3()
   const orbFwd = new THREE.Vector3()
+  /** Fingertips of both hands (thumb to little finger), where the orb's threads start. */
+  const TIP_IDS = [4, 8, 12, 16, 20]
+  const orbTips = Array.from({ length: 10 }, () => new THREE.Vector3())
   /** Grieta aim on screen now, recent aims, and where the held orb would land. */
   let grietaAimNow: Vec2 | null = null
   const grietaAims = new AimMemory()
@@ -1025,13 +1028,19 @@ export async function startGame(
     shake.kick(0.4 + 0.4 * size)
     overlay.pulseCam(1)
     holeFovKick = Math.max(holeFovKick, 4 * size)
-    sound?.whoosh(2 + 2 * size)
+    sound?.grietaCharge(null)
+    sound?.grietaRelease(size)
   }
-  /** Orbs that reached their target this frame: the blast tears and throws what is around. */
+  /** Orbs in flight: the rush-in as one reaches its target, then the blast that tears and throws what is around. */
   function grietaHits(dt: number, t: number): void {
-    for (const { at, size } of grietaFx.update(dt, t)) {
-      const radius = grietaRadius(size)
-      const hits = meteorStrike(world, at, t, radius)
+    grietaFx.setViewHeight(renderer.domElement.height)
+    const { pulls, blasts } = grietaFx.update(dt, t)
+    for (const p of pulls) sound?.grietaPull(p.size)
+    for (const { at, size } of blasts) {
+      const dist = camera.position.distanceTo(at)
+      // Grand up close, gentler far away, and always over quickly so the next aim is clear.
+      const near = Math.max(0.2, 1 - dist / 120)
+      const hits = meteorStrike(world, at, t, grietaRadius(size))
       let biggest = hits[0]
       for (const h of hits) {
         scored(h.size, t, h.kind, 'grieta')
@@ -1039,14 +1048,21 @@ export async function startGame(
         if (h.size > biggest.size) biggest = h
       }
       mission({ type: 'grieta', things: hits.length })
-      grietaFx.blast(at, radius)
       gunFx.impact(at.clone(), new THREE.Vector3(0, 1, 0), true, true)
-      dust.spawn(at.clone().setY(0), 10 + Math.round(10 * size), 4 + 5 * size)
-      debris.spawn(at, new THREE.Color(0x6a6058), 10 + Math.round(14 * size))
-      shake.kick(Math.max(0.3, 1.1 * size - camera.position.distanceTo(at) / 150))
-      overlay.flashScreen(0.25 + 0.35 * size, 'fire')
-      sound?.impact(true)
-      sound?.collapse(Math.min(40, 10 + 20 * size + (biggest?.size ?? 0)))
+      // Dust kept light: the view clears quickly for the next aim.
+      dust.spawn(at.clone().setY(0), 8 + Math.round(8 * size), 3 + 4 * size)
+      debris.spawn(at, new THREE.Color(0x6a6058), 14 + Math.round(20 * size))
+      shake.kick(Math.min(1.2, Math.max(0.15, (0.5 + 0.9 * size) * near)))
+      overlay.flashScreen(Math.min(0.55, (0.2 + 0.4 * size) * near), 'fire')
+      holeFovKick = Math.max(holeFovKick, (3 + 5 * size) * near)
+      // The air ripples out from the blast, if it is on screen.
+      const lens = screenLens(camera, at, 1)
+      if (lens && dist < 90) {
+        rippleAt = lens.center
+        rippleAge = 0
+      }
+      sound?.grietaBlast(size, dist)
+      if (biggest) sound?.collapse(Math.min(40, 8 + biggest.size), 0.25)
       if (biggest) bigFall(biggest.point, biggest.size, t)
       if (hits.length) {
         obstacles = obstacleBoxes(world.objects)
@@ -1228,7 +1244,10 @@ export async function startGame(
       // Aim: where the orb is between the hands on screen, as it was just before the push.
       grietaAimNow = bothHands(pair) ? grietaAim(pair.play, pair.off) : null
       if (grietaAimNow) grietaAims.push(grietaAimNow, t)
+      const wasGrowing = grieta.phase === 'growing'
       const thrown = grieta.push({ gap: handGap(pair), open: twoOpen, scale: span }, t, skill === 'grieta' && !blocked)
+      // The orb went out without being thrown (hands lost, skill changed): a soft fizzle.
+      if (wasGrowing && !thrown && grieta.phase === 'idle') sound?.grietaFizzle()
       if (skill === 'grieta') signActive = grieta.phase !== 'idle'
       if (thrown) throwGrieta(thrown.size, t, grietaAims.before(t, AIM_LEAD_S) ?? grietaAimNow ?? { x: 0, y: 0 })
       if (thrown || grieta.phase === 'idle') grietaAims.clear()
@@ -1354,11 +1373,17 @@ export async function startGame(
       hand.joint(9).getWorldPosition(orbAt)
       orbAt.lerp(offHand.joint(9).getWorldPosition(tipB), 0.5)
       orbAt.addScaledVector(camera.getWorldDirection(orbFwd), 0.03)
-      grietaFx.hold(orbAt, Math.max(0.05, grieta.size), t)
+      for (let i = 0; i < 5; i++) {
+        hand.joint(TIP_IDS[i]).getWorldPosition(orbTips[i])
+        offHand.joint(TIP_IDS[i]).getWorldPosition(orbTips[i + 5])
+      }
+      grietaFx.hold(orbAt, Math.max(0.05, grieta.size), t, orbTips)
       grietaFx.aim(grietaShot ? orbAt : null, grietaShot?.to ?? orbAt, grietaRadius(grieta.size), t)
+      sound?.grietaCharge(Math.max(0.05, grieta.size))
     } else {
       grietaFx.hold(null, 0, t)
       grietaFx.aim(null, orbAt, 0, t)
+      sound?.grietaCharge(null)
     }
     if (features.skillMeter) {
       const gr = gun.readiness(t)

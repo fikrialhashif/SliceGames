@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, holeBlastLayers, holeImplodeLayers, holeOpenLayers, holeSwallowLayers, holeTearLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
+import { describe, expect, test } from 'vitest'
+import { collapseLayers, menuLayers, outputGain, gunImpactLayers, gunReadyLayers, gunShotLayers, grietaBlastLayers, grietaFizzleLayers, grietaPullLayers, grietaReleaseLayers, holeBlastLayers, holeImplodeLayers, holeOpenLayers, holeSwallowLayers, holeTearLayers, layerEnd, runeBoomLayers, sliceLayers, whooshLayers, whooshSampleParams, type SoundLayer } from '../../src/audio/sound'
 
 const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
 const loud = (ls: SoundLayer[]) => ls.reduce((s, l) => s + l.gain, 0)
@@ -247,4 +247,52 @@ test('movement sounds: soft footsteps (heavier when running), a jump puff, a lan
   expect(loud(moveLayers('land', 12, 0.5))).toBeGreaterThan(loud(moveLayers('land', 5, 0.5)))
   expect(Math.max(...moveLayers('dash', 0, 0.5).map(layerEnd))).toBeGreaterThan(0.2)
   expect(moveLayers('jump', 0, 0.5).length).toBeGreaterThan(0)
+})
+
+describe('Grieta Abisal sounds', () => {
+  const peak = (ls: SoundLayer[]) => Math.max(...ls.map((l) => l.gain))
+  const end = (ls: SoundLayer[]) => Math.max(...ls.map(layerEnd))
+  const lowest = (ls: SoundLayer[]) => Math.min(...ls.filter((l) => l.source === 'sine').map((l) => Math.min(l.freqFrom, l.freqTo)))
+
+  test('release: a bass kick and a rushing whistle; a bigger orb hits harder', () => {
+    const small = grietaReleaseLayers(0.2)
+    const big = grietaReleaseLayers(1)
+    expect(lowest(big)).toBeLessThan(60)
+    expect(peak(big)).toBeGreaterThan(peak(small))
+    expect(big.some((l) => l.source === 'noise' && l.freqFrom < l.freqTo)).toBe(true)
+  })
+
+  test('pull before the blast: everything rises into the point, short', () => {
+    const p = grietaPullLayers(1)
+    expect(end(p)).toBeLessThan(0.4)
+    for (const l of p) expect(l.freqTo).toBeGreaterThan(l.freqFrom)
+  })
+
+  test('blast: sub-bass boom, sharp crack, long rumble and a city echo; bigger is longer and louder', () => {
+    const big = grietaBlastLayers(1, 20)
+    const small = grietaBlastLayers(0.2, 20)
+    expect(lowest(big)).toBeLessThan(35)
+    expect(end(big)).toBeGreaterThan(end(small))
+    expect(end(big)).toBeGreaterThan(2.5)
+    expect(peak(big)).toBeGreaterThan(peak(small))
+    // A crack: a very fast bright layer.
+    expect(big.some((l) => l.source === 'noise' && l.freqFrom > 3000 && l.attack < 0.01)).toBe(true)
+    // Echoes come back later off the buildings.
+    expect(big.filter((l) => l.delay >= 0.25).length).toBeGreaterThanOrEqual(2)
+  })
+
+  test('far away: duller and quieter, but still a boom', () => {
+    const near = grietaBlastLayers(1, 10)
+    const far = grietaBlastLayers(1, 70)
+    const bright = (ls: SoundLayer[]) => ls.filter((l) => l.source === 'noise' && l.freqFrom > 3000).reduce((a, l) => a + l.gain, 0)
+    expect(bright(far)).toBeLessThan(bright(near))
+    expect(peak(far)).toBeLessThan(peak(near))
+    expect(lowest(far)).toBeLessThan(35)
+  })
+
+  test('fizzle: a soft falling hiss', () => {
+    const f = grietaFizzleLayers()
+    expect(peak(f)).toBeLessThan(0.5)
+    for (const l of f) expect(l.freqTo).toBeLessThan(l.freqFrom)
+  })
 })
